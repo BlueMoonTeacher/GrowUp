@@ -1,6 +1,7 @@
 
 import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import { createPortal } from 'react-dom';
+import DotLinkSettings from './DotLinkSettings';
 import { getHolidayPreset } from '@hyunbinseo/holidays-kr';
 import { firestore, auth, storage } from '../firebase';
 import { ScheduleEvent, ScheduleSettings, ScheduleCategoryDef, ChecklistItem, ChecklistType, ChecklistCompletion, ScheduleAttachment } from '../types';
@@ -482,6 +483,7 @@ const SettingsModal = ({ currentSettings, onSave, onClose }: { currentSettings: 
                 </div>
 
                 <div className="p-6 overflow-y-auto custom-scrollbar">
+                    <DotLinkSettings />
                     <div className="mb-6">
                         <label className="block text-sm font-bold text-gray-700 mb-3">분류(Category) 관리</label>
                         <div className="space-y-3">

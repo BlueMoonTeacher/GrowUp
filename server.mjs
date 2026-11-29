@@ -1,4 +1,5 @@
 import express from 'express';
+import { dotRouter } from './services/dotBrief.mjs';
 import { getApps, initializeApp } from 'firebase-admin/app';
 import { getAuth } from 'firebase-admin/auth';
 import { FieldValue, getFirestore } from 'firebase-admin/firestore';
@@ -126,6 +127,8 @@ async function decryptApiKey(ciphertext) {
 app.get('/api/health', (_req, res) => {
   res.json({ ok: true });
 });
+
+app.use('/api/dot', dotRouter(db, requireFirebaseUser));
 
 app.get('/api/gemini-key', requireFirebaseUser, requireKmsConfiguration, async (req, res) => {
   try {

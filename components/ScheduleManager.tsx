@@ -98,6 +98,7 @@ interface ScheduleImagePreview {
 const DAILY_RANK_VISIBLE_KEY = 'growup-daily-checklist-show-rank';
 /** 터치에서는 길게 눌러야 끌기가 시작되어 목록 스크롤과 구분된다. */
 const CHECKLIST_TOUCH_DRAG_DELAY_MS = 280;
+const CHECKLIST_HOLD_MS = 500;
 const CHECKLIST_MOUSE_DRAG_THRESHOLD_PX = 4;
 const CHECKLIST_TOUCH_CANCEL_THRESHOLD_PX = 8;
 const CALENDAR_WHEEL_THRESHOLD = 40;
@@ -168,51 +169,74 @@ const ChecklistSection = ({ title, dateLabel, type, items, onAdd, onComplete, on
     }, [sortedItems, dailyOrdering]);
 
     const listRef = useRef<HTMLDivElement>(null);
+    const [deleteAction, setDeleteAction] = useState<{ id: string; keyboard: boolean } | null>(null);
+    const deleteButton = useRef<HTMLButtonElement>(null);
+    const suppressClick = useRef(false);
     const pointerDragRef = useRef<{
         pointerId: number;
         pointerType: string;
+        dragReadyAt: number | null;
         from: number;
         over: number;
         startX: number;
         startY: number;
         active: boolean;
-        timer: number | null;
-        row: HTMLElement;
+        timer: number;
     } | null>(null);
 
     const resetPointerDrag = useCallback(() => {
-        const state = pointerDragRef.current;
-        if (state?.timer) window.clearTimeout(state.timer);
+        window.clearTimeout(pointerDragRef.current?.timer);
         pointerDragRef.current = null;
         setDragIndex(null);
         setDragOverIndex(null);
     }, []);
 
-    useEffect(() => () => {
-        const state = pointerDragRef.current;
-        if (state?.timer) window.clearTimeout(state.timer);
-    }, []);
+    useEffect(() => {
+        const cancel = () => {
+            resetPointerDrag();
+            setDeleteAction(null);
+        };
+        window.addEventListener('blur', cancel);
+        return () => {
+            window.removeEventListener('blur', cancel);
+            window.clearTimeout(pointerDragRef.current?.timer);
+        };
+    }, [resetPointerDrag]);
+
+    useEffect(() => {
+        if (!deleteAction) return;
+        const button = deleteButton.current;
+        if (!button) return;
+        if (deleteAction.keyboard) button.focus();
+        const dismiss = (e: Event) => {
+            if (e.type === 'focusin' && button.parentElement?.contains(e.target as Node)) return;
+            if (!button.contains(e.target as Node)) setDeleteAction(null);
+        };
+        const onKeyDown = (e: KeyboardEvent) => {
+            if (e.key !== 'Escape') return;
+            if (button === document.activeElement) button.parentElement?.querySelector('button')?.focus();
+            setDeleteAction(null);
+        };
+        document.addEventListener('pointerdown', dismiss, true);
+        document.addEventListener('focusin', dismiss);
+        document.addEventListener('keydown', onKeyDown);
+        return () => {
+            document.removeEventListener('pointerdown', dismiss, true);
+            document.removeEventListener('focusin', dismiss);
+            document.removeEventListener('keydown', onKeyDown);
+        };
+    }, [deleteAction]);
 
     useEffect(() => {
         const list = listRef.current;
         if (!list || !enableDailyOrder) return;
         const blockScrollWhileDragging = (e: TouchEvent) => {
-            if (pointerDragRef.current?.active) e.preventDefault();
+            const state = pointerDragRef.current;
+            if (state?.dragReadyAt != null && performance.now() >= state.dragReadyAt && e.cancelable) e.preventDefault();
         };
         list.addEventListener('touchmove', blockScrollWhileDragging, { passive: false });
         return () => list.removeEventListener('touchmove', blockScrollWhileDragging);
     }, [enableDailyOrder]);
-
-    const activatePointerDrag = () => {
-        const state = pointerDragRef.current;
-        if (!state || state.active) return;
-        state.active = true;
-        state.timer = null;
-        try { state.row.setPointerCapture(state.pointerId); } catch { /* ignore */ }
-        if (state.pointerType !== 'mouse') navigator.vibrate?.(15);
-        setDragIndex(state.from);
-        setDragOverIndex(state.from);
-    };
 
     const getIndexAtPoint = (x: number, y: number): number | null => {
         const row = document.elementFromPoint(x, y)?.closest<HTMLElement>('[data-checklist-index]');
@@ -221,20 +245,31 @@ const ChecklistSection = ({ title, dateLabel, type, items, onAdd, onComplete, on
         return Number.isNaN(index) ? null : index;
     };
 
-    const handleRowPointerDown = (e: React.PointerEvent<HTMLDivElement>, index: number) => {
-        if (!enableDailyOrder || e.button !== 0) return;
-        if ((e.target as HTMLElement).closest('button, input, a')) return;
+    const handleRowPointerDown = (e: React.PointerEvent<HTMLDivElement>, index: number, id: string) => {
+        if (!e.isPrimary) return;
+        suppressClick.current = false;
+        if (e.button !== 0 || deleteButton.current?.contains(e.target as Node)) return;
         resetPointerDrag();
+        const row = e.currentTarget;
+        const targetButton = (e.target as Element).closest('button');
+        const canDrag = enableDailyOrder && !targetButton;
+        const delay = e.pointerType === 'mouse' ? 0 : CHECKLIST_TOUCH_DRAG_DELAY_MS;
+        // 완료 버튼은 짧게 눌렀을 때 원래 버튼이 클릭 대상이어야 한다.
+        (targetButton ?? row).setPointerCapture(e.pointerId);
         pointerDragRef.current = {
             pointerId: e.pointerId,
             pointerType: e.pointerType,
+            dragReadyAt: canDrag ? performance.now() + delay : null,
             from: index,
             over: index,
             startX: e.clientX,
             startY: e.clientY,
             active: false,
-            timer: e.pointerType === 'mouse' ? null : window.setTimeout(activatePointerDrag, CHECKLIST_TOUCH_DRAG_DELAY_MS),
-            row: e.currentTarget,
+            timer: window.setTimeout(() => {
+                if (!row.isConnected) return;
+                suppressClick.current = true;
+                setDeleteAction({ id, keyboard: false });
+            }, CHECKLIST_HOLD_MS),
         };
     };
 
@@ -243,12 +278,20 @@ const ChecklistSection = ({ title, dateLabel, type, items, onAdd, onComplete, on
         if (!state || state.pointerId !== e.pointerId) return;
         if (!state.active) {
             const distance = Math.hypot(e.clientX - state.startX, e.clientY - state.startY);
-            if (state.pointerType === 'mouse') {
-                if (distance > CHECKLIST_MOUSE_DRAG_THRESHOLD_PX) activatePointerDrag();
-            } else if (distance > CHECKLIST_TOUCH_CANCEL_THRESHOLD_PX) {
+            const threshold = state.pointerType === 'mouse' ? CHECKLIST_MOUSE_DRAG_THRESHOLD_PX : CHECKLIST_TOUCH_CANCEL_THRESHOLD_PX;
+            if (distance <= threshold) return;
+            suppressClick.current = true;
+            if (state.dragReadyAt === null || performance.now() < state.dragReadyAt) {
                 resetPointerDrag();
+                return;
             }
-            if (!pointerDragRef.current?.active) return;
+            // 일일 항목을 누른 채 끌면 삭제 버튼 대신 순서 변경으로 전환한다.
+            window.clearTimeout(state.timer);
+            state.active = true;
+            setDeleteAction(null);
+            if (state.pointerType !== 'mouse') navigator.vibrate?.(15);
+            setDragIndex(state.from);
+            setDragOverIndex(state.from);
         }
         e.preventDefault();
 
@@ -339,23 +382,37 @@ const ChecklistSection = ({ title, dateLabel, type, items, onAdd, onComplete, on
             {/* Items List - Dynamic Height */}
             <div ref={listRef} className={`schedule-checklist-list min-h-[15rem] overflow-y-auto custom-scrollbar transition-all duration-300 ease-in-out ${isExpanded ? 'max-h-[800px]' : 'max-h-[19rem]'} space-y-1 mb-3 pr-0.5`}>
                 {currentItems.length > 0 ? (
-                    currentItems.map(item => {
-                        const globalIndex = sortedItems.findIndex(x => x.id === item.id);
+                    currentItems.map((item, globalIndex) => {
                         const isDragging = enableDailyOrder && dragIndex === globalIndex;
                         const isOver = enableDailyOrder && dragOverIndex === globalIndex;
                         return (
                             <div
                                 key={item.id}
                                 data-checklist-index={enableDailyOrder ? globalIndex : undefined}
-                                onPointerDown={e => handleRowPointerDown(e, globalIndex)}
+                                onPointerDown={e => handleRowPointerDown(e, globalIndex, item.id)}
                                 onPointerMove={handleRowPointerMove}
                                 onPointerUp={handleRowPointerUp}
                                 onPointerCancel={resetPointerDrag}
-                                onContextMenu={e => { if (pointerDragRef.current && pointerDragRef.current.pointerType !== 'mouse') e.preventDefault(); }}
-                                title={enableDailyOrder ? '끌어서 순서 변경 (터치: 길게 누른 뒤 끌기)' : undefined}
-                                style={enableDailyOrder ? { WebkitTouchCallout: 'none' } : undefined}
+                                onLostPointerCapture={resetPointerDrag}
+                                onContextMenu={e => {
+                                    e.preventDefault();
+                                    if (pointerDragRef.current?.active) return;
+                                    suppressClick.current = true;
+                                    setDeleteAction({ id: item.id, keyboard: false });
+                                }}
+                                onKeyDown={e => {
+                                    if (e.key === 'ContextMenu' || (e.shiftKey && e.key === 'F10')) {
+                                        e.preventDefault();
+                                        setDeleteAction({ id: item.id, keyboard: true });
+                                    }
+                                }}
+                                onClickCapture={e => {
+                                    // 길게 눌렀다 뗄 때 생기는 클릭으로 완료 또는 삭제하지 않는다.
+                                    if (suppressClick.current && e.detail > 0) e.stopPropagation();
+                                }}
+                                title={enableDailyOrder ? '끌어서 순서 변경 · 우클릭하거나 길게 눌러 삭제 버튼 표시' : '우클릭하거나 길게 눌러 삭제 버튼 표시'}
                                 className={`group flex items-center gap-1.5 text-sm animate-[fadeIn_0.2s_ease-out] p-1.5 rounded-lg hover:bg-white/80 hover:shadow-sm transition-all
-                                    ${enableDailyOrder ? 'select-none cursor-grab active:cursor-grabbing' : ''}
+                                    ${enableDailyOrder ? 'cursor-grab active:cursor-grabbing' : ''}
                                     ${isDragging ? 'opacity-60 bg-white shadow-md ring-1 ring-red-200' : ''}
                                     ${isOver && dragIndex !== globalIndex ? 'ring-1 ring-red-300/80 bg-white/90' : ''}
                                 `}
@@ -370,22 +427,33 @@ const ChecklistSection = ({ title, dateLabel, type, items, onAdd, onComplete, on
                                 <button
                                     type="button"
                                     aria-label={item.content + " 완료"}
+                                    aria-keyshortcuts="Shift+F10"
+                                    aria-description="Shift+F10으로 삭제 버튼 표시"
                                     title="완료하면 목록에서 숨겨지고 완료 기록에 남습니다"
                                     onClick={() => onComplete(item)}
                                     className="h-4 w-4 shrink-0 rounded border flex items-center justify-center transition-colors bg-white border-gray-300 hover:border-red-400 hover:bg-red-50"
                                 />
-                                <span className="min-w-0 flex-1 break-words leading-tight text-gray-700 font-medium">
+                                <span className="checklist-text min-w-0 flex-1 leading-tight text-gray-700 font-medium">
                                     {item.content}
                                 </span>
-                                <button
-                                    type="button"
-                                    onClick={() => onDelete(item.id)}
-                                    className="planning-remove" aria-label={item.content + " 삭제"}
-                                >
-                                    <svg xmlns="http://www.w3.org/2000/svg" className="h-4 w-4" viewBox="0 0 20 20" fill="currentColor">
-                                        <path fillRule="evenodd" d="M4.293 4.293a1 1 0 011.414 0L10 8.586l4.293-4.293a1 1 0 111.414 1.414L11.414 10l4.293 4.293a1 1 0 01-1.414 1.414L10 11.414l-4.293 4.293a1 1 0 01-1.414-1.414L8.586 10 4.293 5.707a1 1 0 010-1.414z" clipRule="evenodd" />
-                                    </svg>
-                                </button>
+                                {deleteAction?.id === item.id && (
+                                    <button
+                                        ref={deleteButton}
+                                        type="button"
+                                        className="checklist-delete"
+                                        aria-label={item.content + " 삭제"}
+                                        onClick={() => {
+                                            setDeleteAction(null);
+                                            onDelete(item.id);
+                                        }}
+                                    >
+                                        <svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" fill="none"
+                                            stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+                                            <path d="M3 6h18m-12 0V3h6v3M5 6l1 14a1 1 0 0 0 1 1h10a1 1 0 0 0 1-1l1-14m-9 4v7m4-7v7"/>
+                                        </svg>
+                                        삭제
+                                    </button>
+                                )}
                             </div>
                         );
                     })
@@ -1601,6 +1669,7 @@ const ScheduleManager = ({ appSettings }: { appSettings: AppSettings }): React.R
             setChecklists(prev => prev.filter(item => item.id !== id));
         } catch (error) {
             console.error("Error deleting checklist:", error);
+            await showAlert('항목을 삭제하지 못했습니다. 네트워크 연결을 확인하고 다시 시도해 주세요.');
         }
     };
 

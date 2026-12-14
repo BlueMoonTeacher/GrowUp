@@ -1,6 +1,10 @@
 import React, { useId, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
+import type { SubjectSetting } from '../types';
+import { subjectStyle } from '../utils/subjectColors';
 import './SubjectSelect.css';
+
+export const SubjectSettingsContext = React.createContext<SubjectSetting[] | undefined>(undefined);
 
 interface SubjectSelectProps {
   label: string;
@@ -16,6 +20,7 @@ export function SubjectSelect({
   label, value, onChange, options, placeholder, className = '', disabled = false
 }: SubjectSelectProps) {
   const listId = useId();
+  const settings = React.useContext(SubjectSettingsContext);
   const trigger = useRef<HTMLButtonElement>(null);
   const list = useRef<HTMLDivElement>(null);
   const choices = [...new Set(placeholder === undefined ? options : ['', ...options])];
@@ -120,6 +125,7 @@ export function SubjectSelect({
 
   return <>
     <button ref={trigger} type="button" role="combobox" className={'subject-select ' + className}
+      data-subject={value || undefined} style={subjectStyle(value, settings)}
       aria-label={label} aria-haspopup="listbox" disabled={blocked}
       aria-expanded={expanded} aria-controls={expanded ? listId : undefined}
       aria-activedescendant={expanded ? listId + '-' + active : undefined}
@@ -135,6 +141,7 @@ export function SubjectSelect({
         onMouseDown={event => event.preventDefault()}>
         {choices.map((subject, i) =>
           <div key={subject} id={listId + '-' + i} role="option" aria-selected={subject === value}
+            data-subject={subject || undefined} style={subjectStyle(subject, settings)}
             data-active={i === active} onClick={() => choose(subject)}>
             <span>{display(subject)}</span>
             {subject === value && <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 4.8 4.8L19 7" /></svg>}

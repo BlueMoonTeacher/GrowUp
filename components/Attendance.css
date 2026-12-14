@@ -25,7 +25,7 @@
 .att-mark[data-kind="인정"]{color:#00634e}
 .att-mark[data-kind="기타"]{color:#7042a3}
 .att-mark[data-kind="미인정"]{color:#a73232}
-.att-scroll,.att-fields,.att-calendar,.att-notes {overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:#b9cfc5 transparent}
+.att-scroll,.att-fields,.att-calendar,.att-notes {overflow:auto;overscroll-behavior:contain}
 .att-overview {display:flex;flex-direction:column;gap:var(--gap)}
 .att-head,.att-inline {flex-wrap:wrap}
 .att-head-actions {margin-left:auto;flex-wrap:wrap}

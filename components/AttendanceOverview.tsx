@@ -16,7 +16,7 @@ interface AttendanceOverviewProps {
 
 type OverviewPanel = 'table' | 'missingDocs' | 'specialNotes';
 
-// Reserve fixed columns and leave room for a vertical scrollbar before showing a full month.
+// Keep the fixed columns and at least 24px per day.
 const numberWidth = 42;
 const nameWidth = 90;
 const summaryWidth = 74;
@@ -147,7 +147,7 @@ const AttendanceOverview = ({ students, settings, onSelectStudent, onUpdateStude
   useEffect(() => {
     const element = wrapper.current;
     if (!element) return;
-    const observer = new ResizeObserver(([entry]) => setNarrow(entry.contentRect.width < registerWidth(daysInMonth) + 20));
+    const observer = new ResizeObserver(([entry]) => setNarrow(entry.contentRect.width < registerWidth(daysInMonth)));
     observer.observe(element);
     return () => observer.disconnect();
   }, [daysInMonth]);

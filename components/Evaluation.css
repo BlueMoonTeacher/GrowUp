@@ -55,7 +55,7 @@
 .ev-status label:not(.ev-select) { color:var(--muted); }
 .ev-status input { width:1.2em; height:1.2em; accent-color:var(--ev-green); }
 .ev-status .ev-select { margin-left:auto; }
-.ev-roster { display:flex; align-items:stretch; flex:1; overflow:auto; scroll-padding-top:var(--ev-key-height); scrollbar-color:#b4cac1 transparent; }
+.ev-roster { display:flex; align-items:stretch; flex:1; overflow:auto; scroll-padding-top:var(--ev-key-height); }
 .ev-sheet { flex:1; min-width:0; min-height:100%; height:max-content; container-type:inline-size; }
 .ev-sheet+.ev-sheet { border-left:1px solid #c9dad2; }
 .ev-line {
@@ -84,7 +84,7 @@
 .ev-line>select:invalid { border-color:#ad702c; color:#93520f; }
 .ev-criteria {
     width:clamp(320px,23vw,465px); overflow-y:auto; flex:none; padding-inline:1.4em;
-    scrollbar-color:#b4cac1 transparent; max-width:100%;
+    max-width:100%;
 }
 .ev-criteria header,.ev-criteria h4 { justify-content:space-between; font-weight:700; }
 .ev-criteria header { position:sticky; top:0; background:white; height:var(--bar-height); font-size:1.15em; }

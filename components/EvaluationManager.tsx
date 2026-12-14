@@ -2,7 +2,9 @@
 import './Evaluation.css';
 import './EvaluationReview.css';
 import SeteukBatchModal from './SeteukBatchModal';
-import { SubjectSelect } from './SubjectSelect';
+import { SubjectSelect, SubjectSettingsContext } from './SubjectSelect';
+import { subjectStyle } from '../utils/subjectColors';
+import { useBasicSchedule } from '../hooks/useBasicSchedule';
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { firestore, auth } from '../firebase';
 import { Student, Assessment, EvaluationRecord, EvaluationLevel, EvaluationExceptionReason } from '../types';
@@ -28,23 +30,6 @@ const EVALUATION_EXCEPTION_LABELS: Record<EvaluationExceptionReason, string> = {
 // --- Constants & Helpers ---
 
 const SUBJECT_ORDER = ['국어', '수학', '사회', '과학', '음악', '미술', '도덕', '실과', '체육', '영어'];
-
-const SUBJECT_COLORS: Record<string, string> = {
-    '국어': 'bg-red-100 text-red-800 border-red-200',
-    '수학': 'bg-blue-100 text-blue-800 border-blue-200',
-    '사회': 'bg-yellow-100 text-yellow-800 border-yellow-200',
-    '과학': 'bg-green-100 text-green-800 border-green-200',
-    '영어': 'bg-purple-100 text-purple-800 border-purple-200',
-    '음악': 'bg-pink-100 text-pink-800 border-pink-200',
-    '미술': 'bg-orange-100 text-orange-800 border-orange-200',
-    '체육': 'bg-teal-100 text-teal-800 border-teal-200',
-    '실과': 'bg-indigo-100 text-indigo-800 border-indigo-200',
-    '도덕': 'bg-gray-100 text-gray-800 border-gray-200',
-    '창체': 'bg-lime-100 text-lime-800 border-lime-200',
-    '안전': 'bg-amber-100 text-amber-800 border-amber-200',
-};
-
-const getSubjectColor = (subject: string) => SUBJECT_COLORS[subject] || 'bg-white border-base-300 text-base-content';
 
 const sortSubjects = (a: string, b: string) => {
     const indexA = SUBJECT_ORDER.indexOf(a);
@@ -285,6 +270,7 @@ const AssessmentSetup = ({
     settings: AppSettings
 }) => {
     const { showAlert } = useModal();
+    const subjectSettings = React.useContext(SubjectSettingsContext);
     const fileInputRef = useRef<HTMLInputElement>(null);
     const [isProcessing, setIsProcessing] = useState(false);
     const [processingProgress, setProcessingProgress] = useState(0);
@@ -655,7 +641,7 @@ const AssessmentSetup = ({
                                         </td>
                                     )}
                                     <td className="px-2 py-2.5 text-center">
-                                        <span className={`inline-block px-2 py-0.5 rounded font-bold text-xs badge-no-wrap ${getSubjectColor(a.subject)}`}>
+                                        <span className="subject-label" style={subjectStyle(a.subject, subjectSettings)}>
                                             {a.subject}
                                         </span>
                                         {a.timing && <div className="text-[10px] text-gray-500 mt-1 font-bold">{a.timing}</div>}
@@ -1105,6 +1091,7 @@ const MissingEvaluationView = ({ students, assessments, evaluations, onNavigateT
 ) => {
     const [semester, setSemester] = useState(getCurrentSemester);
     const [subject, setSubject] = useState('');
+    const subjectSettings = React.useContext(SubjectSettingsContext);
     const [selectedId, setSelectedId] = useState<string | null>('');
     const [onlyMissing, setOnlyMissing] = useState(false);
     const [inline, setInline] = useState(() => window.matchMedia(inlineRosterQuery).matches);
@@ -1142,7 +1129,9 @@ const MissingEvaluationView = ({ students, assessments, evaluations, onNavigateT
     const roster = active && (
         <section className="review-detail" key={active.assessment.id} aria-label="선택한 평가의 학생 명단">
             <header>
-                <p>{active.assessment.subject}{active.assessment.domain && ' · ' + active.assessment.domain}</p>
+                <p><strong className="subject-label" style={subjectStyle(active.assessment.subject, subjectSettings)}>
+                    {active.assessment.subject}
+                </strong>{active.assessment.domain && <span>{active.assessment.domain}</span>}</p>
                 <h2>{active.assessment.evaluationElement || active.assessment.achievementStandard}</h2>
             </header>
             <div className="review-names">
@@ -1196,7 +1185,8 @@ const MissingEvaluationView = ({ students, assessments, evaluations, onNavigateT
                     const selected = row === active;
                     const done = students.length - missing.length;
                     return <React.Fragment key={a.id}>
-                        <button className="review-row" aria-pressed={inline ? undefined : selected}
+                        <button className="review-row" style={subjectStyle(a.subject, subjectSettings)}
+                            aria-pressed={inline ? undefined : selected}
                             aria-expanded={inline ? selected : undefined}
                             onClick={event => {
                                 const button = event.currentTarget;
@@ -1206,7 +1196,7 @@ const MissingEvaluationView = ({ students, assessments, evaluations, onNavigateT
                                     button.scrollIntoView({block:'nearest'});
                                 });
                             }}>
-                            <strong>{a.subject}</strong>
+                            <strong className="subject-label">{a.subject}</strong>
                             <span className="review-topic">{a.evaluationElement || a.achievementStandard}
                                 {exceptions.length > 0 && <small>미실시 사유 {exceptions.length}건</small>}
                             </span>
@@ -1529,6 +1519,7 @@ const SubjectCommentManager = ({ students, assessments, evaluations, settings, n
 
 const EvaluationManager = ({ students, settings }: EvaluationManagerProps): React.ReactElement => {
   const { showAlert, showConfirm } = useModal();
+  const [basicSchedule] = useBasicSchedule();
   const [activeTab, setActiveTab] = useState<Tab>('entry');
   const [entryTargetAssessmentId, setEntryTargetAssessmentId] = useState<string | undefined>(undefined);
   const [assessments, setAssessments] = useState<Assessment[]>([]);
@@ -1681,6 +1672,7 @@ const EvaluationManager = ({ students, settings }: EvaluationManagerProps): Reac
   };
 
   return (
+    <SubjectSettingsContext.Provider value={basicSchedule.subjectSettings}>
     <div className="ev-manager">
         {(activeTab === 'missing' || activeTab === 'setup') && <EvaluationBar active={activeTab} navigate={navigate} />}
         <div className={activeTab === 'setup' ? 'ev-content ev-secondary' : 'ev-content'}>
@@ -1736,6 +1728,7 @@ const EvaluationManager = ({ students, settings }: EvaluationManagerProps): Reac
             )}
         </div>
     </div>
+    </SubjectSettingsContext.Provider>
   );
 };
 

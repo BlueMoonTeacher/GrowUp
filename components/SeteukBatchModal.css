@@ -86,8 +86,6 @@
   border-block: 1px solid var(--rule);
   overflow-y: auto;
   overscroll-behavior: contain;
-  scrollbar-width: thin;
-  scrollbar-color: #9bb9ab transparent;
   scroll-padding-block: .4em;
 }
 .seteuk-batch-list p { grid-column: 1/-1; text-align: center; color: var(--muted); padding: 1em; }

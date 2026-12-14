@@ -1,0 +1,65 @@
+.growth-logo {
+  display: block;
+  height: auto;
+  flex: none;
+}
+
+/* A still, fully grown mark is also the reduced-motion version. */
+.growth-logo .growth-drop,
+.growth-logo .growth-bud { opacity: 0; }
+.growth-logo .growth-first { transform-origin: 56px 67px; transform: scaleY(.7); }
+.growth-logo .growth-leaves { transform-origin: 56px 51px; }
+.growth-logo .growth-bud { transform-origin: 56px 35px; }
+.growth-logo .growth-sun { transform-origin: 91px 21px; }
+.growth-logo .growth-blossom { transform-origin: 56px 23px; }
+
+@media (prefers-reduced-motion: no-preference) {
+  .growth-logo :is(g, path)[class] {
+    animation-duration: 12s;
+    animation-iteration-count: infinite;
+    animation-timing-function: cubic-bezier(.28, .07, .19, 1);
+  }
+  .growth-first { animation-name: growth-first; }
+  .growth-drop { animation-name: growth-water; animation-delay: .38s; }
+  .growth-drop:first-child { animation-delay: 0s; }
+  .growth-drop:last-child { animation-delay: .76s; }
+  .growth-stem { stroke-dasharray: 1; animation-name: growth-stem; }
+  .growth-leaves { animation-name: growth-leaves; }
+  .growth-bud { animation-name: growth-bud; }
+  .growth-sun { animation-name: growth-sun; }
+  .growth-blossom { animation-name: growth-blossom; }
+}
+
+@keyframes growth-first {
+  0%, 29%, 100% { transform: scaleY(1); }
+  44%, 94% { transform: scaleY(.7); }
+}
+@keyframes growth-water {
+  0%, 16%, 29%, 100% { opacity: 0; transform: translateY(-8px); }
+  18% { opacity: 1; transform: translateY(-3px); animation-timing-function: ease-in; }
+  25% { opacity: 1; transform: translateY(15px); }
+  28% { opacity: 0; transform: translateY(25px); }
+}
+@keyframes growth-stem {
+  0%, 29%, 100% { stroke-dashoffset: 1; }
+  41%, 50% { stroke-dashoffset: .48; }
+  60%, 94% { stroke-dashoffset: 0; }
+}
+@keyframes growth-leaves {
+  0%, 36%, 100% { opacity: 0; transform: scale(.05); }
+  43% { opacity: 1; transform: scale(.72); }
+  55%, 94% { opacity: 1; transform: scale(1); }
+}
+@keyframes growth-bud {
+  0%, 53%, 84%, 100% { opacity: 0; transform: scale(.25); }
+  60%, 79% { opacity: 1; transform: scale(1); }
+}
+@keyframes growth-sun {
+  0%, 65%, 100% { opacity: 0; transform: translateY(8px) rotate(-25deg) scale(.6); }
+  73% { opacity: 1; transform: none; }
+  94% { opacity: 1; transform: rotate(26deg); }
+}
+@keyframes growth-blossom {
+  0%, 79%, 99%, 100% { opacity: 0; transform: translateY(6px) scale(.22); }
+  86%, 94% { opacity: 1; transform: none; }
+}

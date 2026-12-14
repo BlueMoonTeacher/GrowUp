@@ -20,13 +20,25 @@
 .workspace .lesson-calendar button{display:grid;place-items:center;width:100%;max-width:var(--control-height);height:var(--control-height);border-radius:9px;font-size:calc(var(--ui-size) - 1px);box-shadow:none;transform:none}
 .workspace .lesson-calendar button[aria-pressed=true]{color:#fff;background:var(--pine)}
 .workspace .lesson-calendar button:hover:not([aria-pressed=true]){background:#e6f3ed}
-.lesson-list{padding:0 0 env(safe-area-inset-bottom)}
-.lesson-row{display:flex;position:relative;align-items:center;gap:var(--gap);padding:min(12px,var(--gap)) calc(var(--gap) + 37px) min(12px,var(--gap)) var(--gap);border-bottom:1px solid var(--rule)}
-.lesson-row:last-child{border:0}
+.lesson-list{padding:0 0 env(safe-area-inset-bottom);gap:5px;background:#e9f0ed}
+.lesson-list>button{background:white}
+.lesson-row{
+  --subject-color:#8ba59a; --subject-ink:var(--ink); --subject-fill:#eef5f1;
+  display:flex;position:relative;align-items:center;flex:none;gap:min(14px,var(--gap));
+  padding-right:calc(var(--gutter) + 40px);background:white;
+  border-block:1px solid var(--rule);
+}
+.lesson-row:first-child{border-top:0}
 .lesson-row:is(:hover,:focus-within){background:#f6fbf8}
-.lesson-period{display:flex;flex-direction:column;align-items:center;min-width:3.5em}
-.workspace .lesson-period>span:first-child{font-weight:700;font-size:calc(var(--ui-size) + 1px);background:none;border:0;color:var(--ink);box-shadow:none;white-space:nowrap;padding:0}
-.workspace .lesson-period>span+span{background:#ebe9f7;color:#574889;box-shadow:none;font-size:calc(var(--ui-size) - 3px);white-space:nowrap}
+.lesson-period{
+  display:flex;flex-direction:column;align-self:stretch;align-items:center;justify-content:center;
+  min-width:4.65em;gap:3px;border-left:5px solid var(--subject-color);
+  background:var(--subject-fill);color:var(--subject-ink);
+  font-weight:700;white-space:nowrap;
+}
+.lesson-period b{font-size:1.32em;font-weight:750;margin-right:.1em;line-height:1.35}
+.lesson-period small{font-size:max(14px,.82em);font-weight:600}
+.lesson-row .lesson-fields{padding-block:clamp(6px,calc(var(--gap) * .55),11px)}
 .lesson-fields{flex:1;min-width:0;display:grid;grid-template-columns:clamp(142px,19%,210px) minmax(0,1.8fr) minmax(144px,1fr);gap:5px min(14px,var(--gap));align-items:end}
 .lesson-fields>div{min-width:0}
 .workspace .lesson-field-label{display:block;margin-bottom:5px;font-size:calc(var(--ui-size) - 1px);line-height:1.4;font-weight:650;color:var(--muted)}
@@ -54,17 +66,18 @@
  .lesson-memo{grid-column:2/4}
 }
 @container lesson (max-width:682px){
- .lesson-row{align-items:start;padding-block:10px;padding-right:var(--gap);gap:10px}
+ .lesson-row{align-items:start;padding-right:var(--gutter);gap:10px}
  .lesson-fields{grid-template-columns:clamp(134px,30%,166px) minmax(0,1fr);gap:6px 10px}
  .lesson-link{grid-column:1/-1}
  .lesson-mode{justify-content:start}
  .lesson-remove{top:auto;bottom:10px;transform:none}
- .lesson-period{margin-top:24px}
+ .lesson-period{min-width:4em}
 }
 @container lesson (max-width:530px){
- .lesson-row{flex-direction:column;align-items:stretch}
- .lesson-period{flex-direction:row;gap:8px;margin:0;min-height:30px}
- .lesson-remove{top:10px;bottom:auto}
+ .lesson-row{flex-direction:column;align-items:stretch;padding:0;gap:0}
+ .lesson-period{flex-direction:row;justify-content:start;gap:8px;min-height:42px;padding-inline:10px}
+ .lesson-row .lesson-fields{padding-inline:10px}
+ .lesson-remove{top:5px;bottom:auto}
  .lesson-actions{margin-left:auto}
 }
 @container lesson (max-width:412px){

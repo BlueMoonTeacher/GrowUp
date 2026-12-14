@@ -106,20 +106,14 @@
         }
       }
 
+      /* Keep native scrolling for touch, keyboard and trackpad without visible bars. */
       *::-webkit-scrollbar {
         display: none;
+        width: 0;
+        height: 0;
       }
 
       * {
-        -ms-overflow-style: none;
-        scrollbar-width: none;
-      }
-
-      .custom-scrollbar::-webkit-scrollbar {
-        display: none;
-      }
-
-      .custom-scrollbar {
         -ms-overflow-style: none;
         scrollbar-width: none;
       }

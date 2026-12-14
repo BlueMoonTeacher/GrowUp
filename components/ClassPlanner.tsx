@@ -1,34 +1,17 @@
 
 import './Planning.css';
-import React, { useState, useEffect, useRef, useMemo } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { firestore, auth } from '../firebase';
 import { ClassPlan, PeriodPlan, BasicSchedule, SubjectSetting, TeacherMode } from '../types';
 import { useModal } from '../context/ModalContext';
-import { SubjectSelect } from './SubjectSelect';
+import { SubjectSelect, SubjectSettingsContext } from './SubjectSelect';
+import { ALL_DEFAULT_SUBJECTS, getSubjectHex, subjectStyle } from '../utils/subjectColors';
+import { useBasicSchedule } from '../hooks/useBasicSchedule';
 
 const PERIODS = [1, 2, 3, 4, 5, 6];
 const DAYS_OF_WEEK = ['일', '월', '화', '수', '목', '금', '토'];
 // Days for the timetable (Mon-Fri)
 const SCHOOL_DAYS = [1, 2, 3, 4, 5];
-
-const ALL_DEFAULT_SUBJECTS: SubjectSetting[] = [
-    { name: '국어', color: 'bg-red-100 text-red-800 border-red-200' },
-    { name: '수학', color: 'bg-blue-100 text-blue-800 border-blue-200' },
-    { name: '사회', color: 'bg-yellow-100 text-yellow-800 border-yellow-200' },
-    { name: '과학', color: 'bg-green-100 text-green-800 border-green-200' },
-    { name: '영어', color: 'bg-purple-100 text-purple-800 border-purple-200' },
-    { name: '음악', color: 'bg-pink-100 text-pink-800 border-pink-200' },
-    { name: '미술', color: 'bg-orange-100 text-orange-800 border-orange-200' },
-    { name: '체육', color: 'bg-teal-100 text-teal-800 border-teal-200' },
-    { name: '실과', color: 'bg-indigo-100 text-indigo-800 border-indigo-200' },
-    { name: '도덕', color: 'bg-gray-100 text-gray-800 border-gray-200' },
-    { name: '창체', color: 'bg-lime-100 text-lime-800 border-lime-200' },
-    { name: '안전', color: 'bg-amber-100 text-amber-800 border-amber-200' },
-    // 1-2학년 과목 추가
-    { name: '바생', color: 'bg-emerald-100 text-emerald-800 border-emerald-200' },
-    { name: '슬생', color: 'bg-cyan-100 text-cyan-800 border-cyan-200' },
-    { name: '즐생', color: 'bg-rose-100 text-rose-800 border-rose-200' },
-];
 
 const SUBJECTS_BY_GRADE: Record<string, string[]> = {
     '1': ['국어', '수학', '바생', '슬생', '즐생', '창체', '안전'],
@@ -64,31 +47,6 @@ const getInitialSubjects = (initialSchedule: BasicSchedule, grade?: string) => {
     return storedSubjects.filter(subject =>
         !systemSubjects.has(subject.name) || gradeSubjects.has(subject.name) || scheduledSubjects.has(subject.name)
     );
-};
-
-const SUBJECT_COLOR_HEX: Record<string, string> = {
-    red: '#EF4444', orange: '#F97316', amber: '#F59E0B', yellow: '#EAB308', lime: '#84CC16',
-    green: '#22C55E', emerald: '#10B981', teal: '#14B8A6', cyan: '#06B6D4', sky: '#0EA5E9',
-    blue: '#3B82F6', indigo: '#6366F1', violet: '#8B5CF6', purple: '#A855F7', fuchsia: '#D946EF',
-    pink: '#EC4899', rose: '#F43F5E', slate: '#64748B', gray: '#6B7280', white: '#FFFFFF',
-};
-
-const getSubjectHex = (subject?: SubjectSetting) => {
-    if (subject?.customColor && /^#[0-9a-f]{6}$/i.test(subject.customColor)) return subject.customColor;
-    const colorName = subject?.color.match(/bg-([a-z]+)(?:-|$)/)?.[1] || 'slate';
-    return SUBJECT_COLOR_HEX[colorName] || SUBJECT_COLOR_HEX.slate;
-};
-
-const getSubjectStyle = (subject?: SubjectSetting): React.CSSProperties | undefined => {
-    if (!subject?.customColor) return undefined;
-    const hex = getSubjectHex(subject);
-    const red = parseInt(hex.slice(1, 3), 16);
-    const green = parseInt(hex.slice(3, 5), 16);
-    const blue = parseInt(hex.slice(5, 7), 16);
-    return {
-        backgroundColor: `rgba(${red}, ${green}, ${blue}, 0.18)`,
-        color: `rgb(${Math.round(red * 0.42)}, ${Math.round(green * 0.42)}, ${Math.round(blue * 0.42)})`,
-    };
 };
 
 const getTodayString = () => new Date().toLocaleDateString('en-CA');
@@ -131,14 +89,6 @@ const BasicScheduleModal = ({ initialSchedule, grade, onSave, onClose }: { initi
             homeroomHours: totalHours - specialistHours
         };
     }, [schedule]);
-
-    const getSubjectColor = (subjectName: string) => {
-        const found = subjects.find(s => s.name === subjectName);
-        return found ? found.color : 'bg-white border-base-300 text-base-content';
-    };
-
-    const getCurrentSubjectStyle = (subjectName: string) =>
-        getSubjectStyle(subjects.find(subject => subject.name === subjectName));
 
     const handleDragStart = (subjectName: string) => {
         setDraggedSubject(subjectName);
@@ -326,11 +276,8 @@ const BasicScheduleModal = ({ initialSchedule, grade, onSave, onClose }: { initi
                                         onDragEnd={() => setDraggedSubject(null)}
                                         draggable
                                         onDragStart={() => handleDragStart(subj.name)}
-                                        style={getSubjectStyle(subj)}
-                                        className={`
-                                             min-w-0 flex-1 px-2 py-1.5 rounded-md border font-bold text-center cursor-grab active:cursor-grabbing
-                                            ${subj.color}
-                                        `}
+                                        style={subjectStyle(subj.name, subjects)}
+                                        className="subject-tint min-w-0 flex-1 px-2 py-1.5 rounded-md border font-bold text-center cursor-grab active:cursor-grabbing"
                                     >
                                         {subj.name}
                                     </button>
@@ -402,8 +349,6 @@ const BasicScheduleModal = ({ initialSchedule, grade, onSave, onClose }: { initi
                                             const dayStr = String(dayIdx);
                                              const plan = getPeriodData(dayStr, period);
                                              const hasSubject = plan && plan.subject;
-                                             const colorClass = hasSubject ? getSubjectColor(plan.subject) : 'bg-white';
-                                             const colorStyle = hasSubject ? getCurrentSubjectStyle(plan.subject) : undefined;
                                             const teacherMode = plan?.teacherMode || 'general';
 
                                             return (
@@ -411,10 +356,10 @@ const BasicScheduleModal = ({ initialSchedule, grade, onSave, onClose }: { initi
                                                     key={`${dayIdx}-${period}`}
                                                     onDrop={() => handleDrop(dayStr, period)}
                                                      onDragOver={handleDragOver}
-                                                     style={colorStyle}
+                                                    style={hasSubject ? subjectStyle(plan.subject, subjects) : undefined}
                                                     className={`
                                                         relative flex flex-col items-center justify-center p-1 transition-all group
-                                                        ${colorClass}
+                                                        ${hasSubject ? 'subject-tint' : 'bg-white'}
                                                         ${!hasSubject ? 'hover:bg-primary/5' : 'cursor-pointer hover:brightness-95'}
                                                         ${dIdx !== SCHOOL_DAYS.length - 1 ? 'border-r border-slate-200' : ''}
                                                         ${pIdx !== PERIODS.length - 1 ? 'border-b border-slate-200' : ''}
@@ -554,7 +499,7 @@ const ClassPlanner = ({ grade }: { grade?: string }): React.ReactElement => {
     const [calendarDate, setCalendarDate] = useState(new Date());
 
     // Basic Schedule State
-    const [basicSchedule, setBasicSchedule] = useState<BasicSchedule>({});
+    const [basicSchedule, setBasicSchedule] = useBasicSchedule();
     const [isBasicScheduleModalOpen, setIsBasicScheduleModalOpen] = useState(false);
 
     const subjectNames = useMemo(
@@ -576,23 +521,6 @@ const ClassPlanner = ({ grade }: { grade?: string }): React.ReactElement => {
             disabled: false
         }));
     };
-
-    useEffect(() => {
-        const fetchBasicSchedule = async () => {
-            const user = auth.currentUser;
-            if (!user) return;
-            try {
-                const docRef = firestore.collection('users').doc(user.uid).collection('appData').doc('basicSchedule');
-                const doc = await docRef.get();
-                if (doc.exists) {
-                    setBasicSchedule(doc.data() as BasicSchedule);
-                }
-            } catch (e) {
-                console.error("Error loading basic schedule", e);
-            }
-        };
-        fetchBasicSchedule();
-    }, []);
 
     useEffect(() => {
         fetchPlan(selectedDate);
@@ -797,6 +725,7 @@ const ClassPlanner = ({ grade }: { grade?: string }): React.ReactElement => {
                     </div>
                 </div>
 
+                <SubjectSettingsContext.Provider value={basicSchedule.subjectSettings}>
                 <div className="lesson-list flex min-h-0 flex-1 flex-col overflow-y-auto">
                     {isWeekend && (
                         <div className="bg-orange-50 border border-orange-100 rounded-xl p-3 text-center shrink-0">
@@ -836,7 +765,8 @@ const ClassPlanner = ({ grade }: { grade?: string }): React.ReactElement => {
                         return (
                             <div
                                 key={plan.period}
-                                className="lesson-row" data-specialist={isSpecialistView}
+                                className="lesson-row" role="group" aria-label={plan.period + '교시'}
+                                style={subjectStyle(plan.subject, basicSchedule.subjectSettings)}
                             >
                                 <button
                                     onClick={() => updatePlan(index, 'disabled', true)}
@@ -849,14 +779,10 @@ const ClassPlanner = ({ grade }: { grade?: string }): React.ReactElement => {
                                 </button>
 
                                 <div className="lesson-period">
-                                    <span className={`text-xs font-bold px-2 py-1 rounded-md border
-                            ${isSpecialistView ? 'bg-purple-100 text-purple-700 border-purple-200 shadow-sm' : 'bg-secondary text-secondary-content border-green-100'}
-                        `}>
-                                        {plan.period}교시
-                                    </span>
-                                    {teacherMode === 'specialist' && <span className="text-[10px] bg-purple-600 text-white px-1.5 py-0.5 rounded mt-1 font-bold shadow-sm">전담</span>}
-                                    {teacherMode === 'native' && <span className="text-[10px] bg-indigo-600 text-white px-1.5 py-0.5 rounded mt-1 font-bold shadow-sm">원어민</span>}
-                                    {teacherMode === 'sports' && <span className="text-[10px] bg-cyan-600 text-white px-1.5 py-0.5 rounded mt-1 font-bold shadow-sm">스강</span>}
+                                    <span><b>{plan.period}</b>교시</span>
+                                    {teacherMode !== 'general' && <small>
+                                        {teacherMode === 'specialist' ? '전담' : teacherMode === 'native' ? '원어민' : '스강'}
+                                    </small>}
                                 </div>
 
                                 <div className="lesson-fields">
@@ -975,6 +901,7 @@ const ClassPlanner = ({ grade }: { grade?: string }): React.ReactElement => {
                         )
                     })}
                 </div>
+                </SubjectSettingsContext.Provider>
             </div>
 
             <div className={`lesson-calendar shrink-0 flex-col order-1 md:order-2 min-h-0 ${!isMobileCalendarOpen ? 'hidden md:flex' : 'flex'}`}>

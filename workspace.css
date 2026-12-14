@@ -1,7 +1,7 @@
 /* 표시 밀도는 창에 맞추거나 이 기기에서 직접 선택한다. */
 .workspace {
   --pine:#10594d; --ink:#18372f; --muted:#475f57; --rule:#d7e4dd; --active:#08735c;
-  --gap:16px; --gutter:clamp(16px,2.55vw,56px);
+  --gap:16px; --gutter:clamp(8px,.7vw,12px);
   --row-height:44px; --control-height:40px; --bar-height:58px; --ui-size:1.0625rem;
   height:100dvh; min-width:0; display:flex; flex-direction:column; overflow:hidden;
   background:#f0f6f3; color:var(--ink);
@@ -15,7 +15,7 @@
  .workspace[data-density="auto"] {--gap:10px;--row-height:37px;--control-height:38px;--bar-height:48px;--ui-size:1rem}
 }
 .workspace[data-density="roomy"] {--gap:20px;--row-height:54px;--control-height:46px;--bar-height:64px;--ui-size:1.1875rem}
-.workspace[data-density="compact"] {--gap:10px;--row-height:36px;--control-height:36px;--bar-height:48px;--ui-size:1rem;--gutter:clamp(12px,1.6vw,32px)}
+.workspace[data-density="compact"] {--gap:10px;--row-height:36px;--control-height:36px;--bar-height:48px;--ui-size:1rem;--gutter:8px}
 .workspace .text-base{font-size:var(--ui-size)}
 .workspace .text-sm{font-size:max(.9375rem,calc(var(--ui-size) - 1px));line-height:1.5}
 .workspace .text-xs{font-size:max(.875rem,calc(var(--ui-size) - 3px));line-height:1.45}
@@ -30,9 +30,6 @@
 .workspace :is(.rounded-xl,.rounded-2xl){border-radius:13px}
 .workspace .bg-gradient-to-r.from-primary{background:var(--active)}
 .workspace .text-green-600{color:var(--active)}
-.workspace :is(.overflow-y-auto,.overflow-auto,.roster-list,.student-details){
-  scrollbar-width:thin;scrollbar-color:#b4cbc0 transparent;
-}
 .site-header,.work-bar {padding-inline:var(--gutter);flex-shrink:0;display:flex;align-items:center}
 .site-header {position:relative;z-index:80;min-height:calc(var(--bar-height) + 10px);background:var(--pine);color:white;justify-content:space-between;gap:16px}
 .site-brand,.site-brand>button,.site-header .class-picker,.site-tools,.site-tools>button,.site-nav,.site-nav button,.work-tabs,.work-actions,.work-button,.work-primary{display:flex;align-items:center}
@@ -133,7 +130,7 @@
  .today-label{display:none}
 }
 @media(max-width:767px){
- .workspace[data-density]{--gutter:12px;--gap:10px}
+ .workspace[data-density]{--gutter:6px;--gap:10px}
  .student-workspace .add-student{display:none}
  .work-bar{gap:12px}
  .student-workspace .work-title{font-size:1.15em;padding-right:0;border:none}

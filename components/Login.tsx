@@ -63,8 +63,8 @@ const Login = (): React.ReactElement => {
   };
 
   return (
-    <div className="min-h-[100dvh] bg-neutral flex items-center justify-center p-4">
-      <div className="w-full max-w-md bg-base-100 rounded-2xl border border-base-300 px-6 py-10 sm:px-9 text-center">
+    <div className="app-entry h-[100dvh] overflow-y-auto bg-neutral flex justify-center">
+      <div className="my-auto w-full max-w-md bg-base-100 rounded-2xl border border-base-300 px-6 py-10 sm:px-9 text-center">
 
         <div className="flex justify-center mb-5 text-primary-focus">
           <GrowthLogo variant="login" />

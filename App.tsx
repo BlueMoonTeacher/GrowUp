@@ -172,7 +172,7 @@ const App = (): React.ReactElement => {
 
   if (authLoading || (user && isDataLoading)) {
     return (
-      <div className="h-[100dvh] bg-neutral flex flex-col items-center justify-center gap-4" role="status">
+      <div className="app-entry h-[100dvh] bg-neutral flex flex-col items-center justify-center gap-4" role="status">
         <GrowthLogo variant="login" />
         <p className="text-base font-semibold text-base-content-secondary">
           {authLoading ? '로그인 확인 중…' : '학급 자료를 불러오는 중…'}
@@ -221,7 +221,7 @@ const App = (): React.ReactElement => {
             <span>{settings.school || '학급 성장 기록장'}</span>
           </button>
           {settings.grade && settings.class && (
-            <div ref={classMenuRef} className="relative shrink-0">
+            <div ref={classMenuRef} className="md:relative shrink-0">
               <button type="button" className="class-picker" onClick={() => { closeHeaderMenu(); setIsClassMenuOpen(v => !v); }}
                 disabled={isClassSwitching} aria-expanded={isClassMenuOpen} title="등록된 학급 전환">
                 {isClassSwitching && <span className="loading loading-spinner loading-xs" />}
@@ -231,7 +231,7 @@ const App = (): React.ReactElement => {
                 </svg>
               </button>
                   {isClassMenuOpen && (
-                    <div className="class-popover absolute top-full z-[120] mt-2 w-64 text-base-content overflow-hidden rounded-xl border border-base-300 bg-white shadow-2xl">
+                    <div className="class-popover absolute top-full z-[120] md:mt-2 flex w-64 flex-col text-base-content overflow-hidden rounded-xl border border-base-300 bg-white shadow-2xl">
                       <div className="border-b border-base-200 px-3 py-2">
                         <p className="text-xs font-bold text-base-content-secondary">학년도·학급 전환</p>
                       </div>

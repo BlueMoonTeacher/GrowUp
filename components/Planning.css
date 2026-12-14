@@ -20,7 +20,11 @@
 .workspace .lesson-calendar button{display:grid;place-items:center;width:100%;max-width:var(--control-height);height:var(--control-height);border-radius:9px;font-size:calc(var(--ui-size) - 1px);box-shadow:none;transform:none}
 .workspace .lesson-calendar button[aria-pressed=true]{color:#fff;background:var(--pine)}
 .workspace .lesson-calendar button:hover:not([aria-pressed=true]){background:#e6f3ed}
-.lesson-list{padding:0 0 env(safe-area-inset-bottom);gap:5px;background:#e9f0ed}
+.lesson-list{gap:5px;background:#e9f0ed}
+/* 홈 화면 앱에서는 .app-main이 하단 안전 영역을 이미 확보한다. */
+@media (display-mode:browser){
+ .lesson-list{padding-bottom:var(--sab)}
+}
 .lesson-list>button{background:white}
 .lesson-row{
   --subject-color:#8ba59a; --subject-ink:var(--ink); --subject-fill:#eef5f1;
@@ -185,7 +189,9 @@
 }
 @media(max-width:1279px){
  .workspace .schedule-calendar-panel{height:max(662px,calc(100% - 350px));min-height:0;max-height:none}
- .workspace .schedule-checklist-grid{padding-bottom:env(safe-area-inset-bottom)}
+}
+@media(max-width:1279px) and (display-mode:browser){
+ .workspace .schedule-checklist-grid{padding-bottom:var(--sab)}
 }
 @container agenda (max-width:890px){
  .workspace .schedule-tools>div:first-child{display:none}

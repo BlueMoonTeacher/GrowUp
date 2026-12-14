@@ -1,0 +1,263 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-14T02:44:37Z",
+  "title": "학급 성장 기록장",
+  "extensions": {
+    "colorMeta": {
+      "pine": {
+        "role": "primary",
+        "displayName": "짙은 솔잎색",
+        "tonalRamp": [
+          "oklch(15% 0.0322 178.7)",
+          "oklch(26% 0.0517 178.7)",
+          "oklch(38% 0.0659 178.7)",
+          "oklch(49% 0.0708 178.7)",
+          "oklch(61% 0.0667 178.7)",
+          "oklch(72% 0.0546 178.7)",
+          "oklch(84% 0.0341 178.7)",
+          "oklch(95% 0.0111 178.7)"
+        ]
+      },
+      "active": {
+        "role": "primary",
+        "displayName": "선택 녹색",
+        "tonalRamp": [
+          "oklch(15% 0.0427 172.1)",
+          "oklch(26% 0.0685 172.1)",
+          "oklch(38% 0.0874 172.1)",
+          "oklch(49% 0.0940 172.1)",
+          "oklch(61% 0.0884 172.1)",
+          "oklch(72% 0.0724 172.1)",
+          "oklch(84% 0.0453 172.1)",
+          "oklch(95% 0.0147 172.1)"
+        ]
+      },
+      "focus": {
+        "role": "secondary",
+        "displayName": "선택 행 민트색",
+        "tonalRamp": [
+          "oklch(15% 0.0113 164.4)",
+          "oklch(26% 0.0181 164.4)",
+          "oklch(38% 0.0231 164.4)",
+          "oklch(49% 0.0248 164.4)",
+          "oklch(61% 0.0234 164.4)",
+          "oklch(72% 0.0192 164.4)",
+          "oklch(84% 0.0120 164.4)",
+          "oklch(95% 0.0039 164.4)"
+        ]
+      },
+      "missing": {
+        "role": "tertiary",
+        "displayName": "미입력 갈색",
+        "tonalRamp": [
+          "oklch(15% 0.0514 59.1)",
+          "oklch(26% 0.0826 59.1)",
+          "oklch(38% 0.1053 59.1)",
+          "oklch(49% 0.1132 59.1)",
+          "oklch(61% 0.1066 59.1)",
+          "oklch(72% 0.0873 59.1)",
+          "oklch(84% 0.0546 59.1)",
+          "oklch(95% 0.0177 59.1)"
+        ]
+      },
+      "ink": {
+        "role": "neutral",
+        "displayName": "본문 먹색",
+        "tonalRamp": [
+          "oklch(15% 0.0182 174.7)",
+          "oklch(26% 0.0292 174.7)",
+          "oklch(38% 0.0372 174.7)",
+          "oklch(49% 0.0400 174.7)",
+          "oklch(61% 0.0376 174.7)",
+          "oklch(72% 0.0308 174.7)",
+          "oklch(84% 0.0193 174.7)",
+          "oklch(95% 0.0063 174.7)"
+        ]
+      },
+      "muted": {
+        "role": "neutral",
+        "displayName": "보조 글자 회녹색",
+        "tonalRamp": [
+          "oklch(15% 0.0145 170.1)",
+          "oklch(26% 0.0232 170.1)",
+          "oklch(38% 0.0296 170.1)",
+          "oklch(49% 0.0319 170.1)",
+          "oklch(61% 0.0300 170.1)",
+          "oklch(72% 0.0246 170.1)",
+          "oklch(84% 0.0154 170.1)",
+          "oklch(95% 0.0050 170.1)"
+        ]
+      },
+      "rule": {
+        "role": "neutral",
+        "displayName": "구분선",
+        "tonalRamp": [
+          "oklch(15% 0.0076 162.7)",
+          "oklch(26% 0.0122 162.7)",
+          "oklch(38% 0.0156 162.7)",
+          "oklch(49% 0.0168 162.7)",
+          "oklch(61% 0.0158 162.7)",
+          "oklch(72% 0.0129 162.7)",
+          "oklch(84% 0.0081 162.7)",
+          "oklch(95% 0.0026 162.7)"
+        ]
+      },
+      "canvas": {
+        "role": "neutral",
+        "displayName": "바탕",
+        "tonalRamp": [
+          "oklch(15% 0.0034 164.9)",
+          "oklch(26% 0.0055 164.9)",
+          "oklch(38% 0.0070 164.9)",
+          "oklch(49% 0.0075 164.9)",
+          "oklch(61% 0.0070 164.9)",
+          "oklch(72% 0.0058 164.9)",
+          "oklch(84% 0.0036 164.9)",
+          "oklch(95% 0.0012 164.9)"
+        ]
+      },
+      "paper": {
+        "role": "neutral",
+        "displayName": "표면",
+        "tonalRamp": [
+          "oklch(15% 0.0000 89.9)",
+          "oklch(26% 0.0000 89.9)",
+          "oklch(38% 0.0000 89.9)",
+          "oklch(49% 0.0000 89.9)",
+          "oklch(61% 0.0000 89.9)",
+          "oklch(72% 0.0000 89.9)",
+          "oklch(84% 0.0000 89.9)",
+          "oklch(95% 0.0000 89.9)"
+        ]
+      }
+    },
+    "typographyMeta": {
+      "body": {
+        "displayName": "본문",
+        "purpose": "자동 기본 밀도에서 학생 명단과 기록 내용"
+      },
+      "title": {
+        "displayName": "업무 제목",
+        "purpose": "하위 메뉴 앞의 화면 이름"
+      },
+      "label": {
+        "displayName": "버튼",
+        "purpose": "저장과 보조 동작"
+      }
+    },
+    "shadows": [
+      {
+        "name": "메뉴",
+        "value": "0 10px 36px #103f312a",
+        "purpose": "표시 설정 메뉴"
+      },
+      {
+        "name": "평가 기준",
+        "value": "0 6px 26px #143c312e",
+        "purpose": "명단 위에 펼쳐진 평가 기준"
+      }
+    ],
+    "motion": [
+      {
+        "name": "탭 글자색",
+        "value": "color .15s ease",
+        "purpose": "활성 탭과 마우스를 올린 탭"
+      }
+    ],
+    "breakpoints": [
+      {
+        "name": "주 메뉴 두 줄 이하",
+        "value": "980px"
+      },
+      {
+        "name": "학생 선택 상자 이하",
+        "value": "1220px"
+      },
+      {
+        "name": "평가 기준 기본 펼침 이상",
+        "value": "1600px"
+      },
+      {
+        "name": "출결 달력과 입력 폼 분리 이하",
+        "value": "785px"
+      },
+      {
+        "name": "미입력 명단을 선택 행 아래에 표시",
+        "value": "1150px"
+      },
+      {
+        "name": "세특 명단 두 열 이상",
+        "value": "1650px"
+      }
+    ]
+  },
+  "components": [
+    {
+      "name": "저장",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "평가 입력 내용을 저장한다.",
+      "html": "<button class=\"ds-button\">저장하기</button>",
+      "css": ".ds-button{font:650 16.15px/1.5 \"Pretendard\", \"Apple SD Gothic Neo\", \"Malgun Gothic\", system-ui, sans-serif;cursor:pointer;letter-spacing:-.02em;padding:0 14px;min-height:40px;border-radius:8px}.ds-button:focus-visible{outline:2px solid #08735c;outline-offset:2px}.ds-button{border:1px solid transparent;background:#10594d;color:white}.ds-button:not(:disabled):hover{background:#073e34}.ds-button:disabled{background:#e1ebe5;color:#4f665e;border-color:#d7e4dd;cursor:default}"
+    },
+    {
+      "name": "평가 기준",
+      "kind": "button",
+      "refersTo": "button-secondary",
+      "description": "기준을 펼쳐 확인한다.",
+      "html": "<button class=\"ds-button\">평가 기준 보기</button>",
+      "css": ".ds-button{font:650 16.15px/1.5 \"Pretendard\", \"Apple SD Gothic Neo\", \"Malgun Gothic\", system-ui, sans-serif;cursor:pointer;letter-spacing:-.02em;padding:0 14px;min-height:40px;border-radius:8px}.ds-button:focus-visible{outline:2px solid #08735c;outline-offset:2px}.ds-button{border:1px solid #c8dcd1;background:white;color:#10594d}.ds-button:hover{background:#ebf6f1}"
+    },
+    {
+      "name": "출결 비고",
+      "kind": "input",
+      "refersTo": "input-note",
+      "description": "출결 사유를 적는다.",
+      "html": "<label class=\"ds-note\">비고<input type=\"text\" aria-label=\"비고\"></label>",
+      "css": ".ds-note{color:#18372f;font:680 17px/1.5 \"Pretendard\", \"Apple SD Gothic Neo\", \"Malgun Gothic\", system-ui, sans-serif}.ds-note input{display:block;font:500 17px/1.5 \"Pretendard\", \"Apple SD Gothic Neo\", \"Malgun Gothic\", system-ui, sans-serif;color:#18372f;background:white;border-radius:8px;border:1px solid #bacec4;margin-top:8px;padding:10px 12px}.ds-note input:focus-visible{outline:2px solid #966414;outline-offset:-2px}"
+    },
+    {
+      "name": "주 메뉴",
+      "kind": "nav",
+      "refersTo": "navigation",
+      "description": "현재 업무에 밑줄을 표시한다.",
+      "html": "<nav class=\"ds-tabs\" aria-label=\"주 메뉴\"><button>생활기록</button><button>출결관리</button><button aria-current=\"page\">학생평가</button></nav>",
+      "css": ".ds-tabs{background:#10594d;display:flex;gap:18px;min-height:68px;padding:0 16px}.ds-tabs button{background:transparent;border:none;padding:0 2px;color:#d0e8de;cursor:pointer;font:600 18px/1.5 \"Pretendard\", \"Apple SD Gothic Neo\", \"Malgun Gothic\", system-ui, sans-serif;transition:color .15s ease;white-space:nowrap}.ds-tabs button:hover,.ds-tabs button[aria-current]{color:white}.ds-tabs button[aria-current]{font-weight:750;box-shadow:inset 0 -3px #a7ebc8}.ds-tabs button:focus-visible{outline:2px solid #dcffea;outline-offset:-2px}"
+    },
+    {
+      "name": "평가 기준",
+      "kind": "card",
+      "refersTo": "sheet",
+      "description": "평가요소와 성취기준을 구분해 표시한다.",
+      "html": "<section class=\"ds-criteria\"><strong>평가 기준</strong><div>의견을 조정하며 토의하기<p>서로의 의견을 비교하고 조정하며 토의한다.</p></div></section>",
+      "css": ".ds-criteria{font:500 17px/1.5 \"Pretendard\", \"Apple SD Gothic Neo\", \"Malgun Gothic\", system-ui, sans-serif;color:#18372f;background:white;border:1px solid #d7e4dd;padding:0 1.4em;border-radius:14px}.ds-criteria strong{display:flex;align-items:center;min-height:58px;font-size:1.15em}.ds-criteria div{border-top:1px solid #d7e4dd;padding:1.1em 0;font-weight:700}.ds-criteria p{margin:.5em 0 0;color:#36584d;line-height:1.7;font-weight:500}"
+    },
+    {
+      "name": "성취수준",
+      "kind": "custom",
+      "refersTo": "level-selected",
+      "description": "체크 표시와 선택 행을 함께 강조한다.",
+      "html": "<button aria-label=\"잘함\" aria-pressed=\"true\" class=\"ds-level\"><svg width=\"16\" height=\"16\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"m5 12 4.8 4.8L19 7\"/></svg></button>",
+      "css": ".ds-level{cursor:pointer;display:grid;place-items:center;border:0;background:#e1f5eb;min-height:44px;width:72px;color:white}.ds-level svg{background:#08735c;border-radius:50%;padding:4px}.ds-level:hover{background:#eaf6f0}.ds-level:focus-visible{outline:2px solid #08735c;outline-offset:-3px}"
+    }
+  ],
+  "narrative": {
+    "northStar": "학생 명단과 기록을 함께 읽는 화면",
+    "overview": "짙은 녹색 상단 메뉴에서 업무를 고르면 학생 명단과 기록이 흰 바탕에 표시된다. 표시 설정에서 글자 크기와 행 간격을 함께 조절할 수 있다.",
+    "keyCharacteristics": [
+      "학급과 다섯 업무를 표시하는 상단 메뉴",
+      "학생 이름과 입력 칸을 함께 강조하는 행",
+      "창 크기에 맞추는 자동 설정과 두 가지 수동 밀도"
+    ],
+    "rules": [],
+    "dos": [
+      "선택한 메뉴는 굵은 글자와 밑줄로 함께 표시한다.",
+      "학생 번호와 날짜에는 폭이 일정한 숫자를 쓴다."
+    ],
+    "donts": [
+      "미입력 상태를 색상만으로 구분하지 않는다.",
+      "평가표 열 수를 기기 이름만으로 결정하지 않는다.",
+      "장식용 이모지를 쓰지 않는다."
+    ]
+  }
+}

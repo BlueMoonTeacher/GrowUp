@@ -193,11 +193,11 @@ const TrendChart = ({ data }: { data: MonthlyTrend[] }) => {
                     {sortedData.map((d, i) => (
                          <div 
                             key={`val-${i}`}
-                            className="absolute text-[10px] font-bold text-red-500 text-center z-20"
+                            className="absolute text-xs font-bold text-red-700 text-center z-20"
                             style={{ 
                                 left: `${getXPct(i)}%`, 
                                 top: `${getYPct(d.negativeIntensity)}%`,
-                                transform: 'translate(-50%, -180%)'
+                                transform: 'translate(-50%, -135%)'
                             }}
                         >
                             {d.negativeIntensity}
@@ -208,7 +208,7 @@ const TrendChart = ({ data }: { data: MonthlyTrend[] }) => {
                     {sortedData.map((d, i) => (
                         <div 
                             key={`xlabel-${i}`}
-                            className="absolute text-xs font-extrabold text-gray-800 text-center"
+                            className="absolute text-xs font-bold text-gray-800 text-center whitespace-nowrap"
                             style={{ 
                                 left: `${getXPct(i)}%`, 
                                 bottom: '5px', 
@@ -458,48 +458,47 @@ const AnalysisModal = ({ student, onClose, onSaveAnalysis, onUpdateStudent, sett
       <div className="bg-base-100 rounded-2xl shadow-2xl w-full max-w-[90vw] h-[90vh] flex flex-col overflow-hidden border border-base-300" onClick={e => e.stopPropagation()}>
         
         {/* Header */}
-        <div className="px-6 py-4 border-b border-base-300 flex justify-between items-center bg-gradient-to-r from-base-100 to-base-200 shrink-0">
-          <div className="flex items-center space-x-3">
-            <div className="bg-primary/10 p-2 rounded-lg text-2xl">✨</div>
+        <div className="px-4 sm:px-6 py-4 border-b border-base-300 flex justify-between items-start bg-white shrink-0">
+          <div className="min-w-0">
             <div>
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2">
                   <h2 className="text-xl font-bold text-base-content">AI 행동 발달 분석 및 기록 초안</h2>
                   {result && (
-                    <span className="text-[10px] bg-base-200 px-2 py-0.5 rounded-full text-base-content-secondary border border-base-300">
+                    <span className="text-xs bg-base-200 px-2 py-0.5 rounded-full text-base-content-secondary border border-base-300">
                         최근 분석: {new Date(result.lastUpdated).toLocaleDateString()}
                     </span>
                   )}
               </div>
-              <p className="text-xs text-base-content-secondary font-medium mt-0.5">
+              <p className="text-sm text-base-content-secondary font-medium mt-0.5">
                   {student.grade}학년 {student.class}반 {student.name.hangul} 학생
               </p>
-              <div className="mt-2 flex rounded-lg border border-base-300 bg-white p-0.5 w-fit">
-                <button type="button" onClick={() => handleModeChange('semester1')} title="3월부터 8월까지의 기록만 분석" className={`rounded-md px-2.5 py-1 text-[11px] font-bold ${analysisMode === 'semester1' ? 'bg-primary text-white' : 'text-base-content-secondary hover:bg-base-100'}`}>1학기용 · 3~8월</button>
-                <button type="button" onClick={() => handleModeChange('yearEnd')} title="학년도 전체 누적 기록을 분석" className={`rounded-md px-2.5 py-1 text-[11px] font-bold ${analysisMode === 'yearEnd' ? 'bg-primary text-white' : 'text-base-content-secondary hover:bg-base-100'}`}>학년말용 · 전체</button>
+              <div className="mt-2 flex flex-wrap rounded-lg border border-base-300 bg-white p-0.5 w-fit">
+                <button type="button" onClick={() => handleModeChange('semester1')} title="3월부터 8월까지의 기록만 분석" className={`rounded-md px-2.5 py-1 text-xs font-bold ${analysisMode === 'semester1' ? 'bg-primary text-white' : 'text-base-content-secondary hover:bg-base-100'}`}>1학기용 · 3~8월</button>
+                <button type="button" onClick={() => handleModeChange('yearEnd')} title="학년도 전체 누적 기록을 분석" className={`rounded-md px-2.5 py-1 text-xs font-bold ${analysisMode === 'yearEnd' ? 'bg-primary text-white' : 'text-base-content-secondary hover:bg-base-100'}`}>학년말용 · 전체</button>
               </div>
               <div className="mt-2 flex flex-wrap items-center gap-1.5">
                 <button
                   type="button"
                   onClick={() => setIsTraitsModalOpen(true)}
-                  className="rounded-lg border border-indigo-200 bg-indigo-50 px-2.5 py-1 text-[11px] font-bold text-indigo-700 transition-colors hover:bg-indigo-100"
+                  className="rounded-lg border border-base-300 bg-secondary px-2.5 py-1 text-xs font-bold text-primary transition-colors hover:bg-secondary-focus"
                   title="초안 생성에 참고할 학생 특성 설정"
                 >
                   학생 특성 {selectedStudentTraits.length}개
                 </button>
                 {selectedStudentTraits.slice(0, 3).map(trait => (
-                  <span key={trait} className={`rounded-full border px-2 py-0.5 text-[10px] font-bold ${traitToneClass(trait)}`}>
+                  <span key={trait} className={`rounded-full border px-2 py-0.5 text-xs font-bold ${traitToneClass(trait)}`}>
                     {trait}
                   </span>
                 ))}
                 {selectedStudentTraits.length > 3 && (
-                  <span className="rounded-full bg-base-200 px-2 py-0.5 text-[10px] font-bold text-base-content-secondary">
+                  <span className="rounded-full bg-base-200 px-2 py-0.5 text-xs font-bold text-base-content-secondary">
                     +{selectedStudentTraits.length - 3}
                   </span>
                 )}
               </div>
             </div>
           </div>
-          <button onClick={onClose} className="text-base-content-secondary hover:text-base-content p-2 rounded-full hover:bg-base-200 transition-colors">
+          <button onClick={onClose} aria-label="분석 창 닫기" className="text-base-content-secondary hover:text-base-content p-2 rounded-full hover:bg-base-200 transition-colors">
             <svg xmlns="http://www.w3.org/2000/svg" className="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
             </svg>
@@ -510,30 +509,28 @@ const AnalysisModal = ({ student, onClose, onSaveAnalysis, onUpdateStudent, sett
         <div className="flex-1 overflow-hidden bg-base-50 relative">
           {loading ? (
             <div className="flex flex-col items-center justify-center h-full space-y-6 absolute inset-0 z-10 bg-base-50">
-              <div className="relative w-20 h-20">
+              <div className="relative w-12 h-12">
                  <div className="absolute top-0 left-0 w-full h-full border-4 border-primary/20 rounded-full"></div>
                  <div className="absolute top-0 left-0 w-full h-full border-4 border-primary rounded-full animate-spin border-t-transparent"></div>
-                 <div className="absolute top-1/2 left-1/2 transform -translate-x-1/2 -translate-y-1/2 text-2xl">🌱</div>
               </div>
               <div className="text-center">
-                  <p className="text-xl font-bold text-base-content animate-pulse">Gemini가 기록을 분석하고 있습니다</p>
+                  <p className="text-xl font-bold text-base-content">Gemini가 기록을 분석하고 있습니다</p>
                   <p className="text-sm text-base-content-secondary mt-2">{analysisMode === 'semester1' ? '1학기' : '학년말'} 행동특성 및 종합의견 초안을 작성 중입니다...</p>
               </div>
             </div>
           ) : error ? (
             <div className="flex flex-col items-center justify-center h-full space-y-4 text-center p-8">
-                <span className="text-5xl mb-2">⚠️</span>
-                <p className="text-lg font-bold text-base-content">{error}</p>
+                <p className="text-lg font-bold text-red-700" role="alert">{error}</p>
                 <p className="text-sm text-base-content-secondary max-w-md">네트워크 문제이거나 기록 내용이 부족할 수 있습니다.</p>
                 <button onClick={handleAnalyze} className="btn bg-primary text-primary-content px-6 py-2.5 rounded-lg hover:bg-primary-focus font-bold shadow-md mt-4 text-sm">다시 시도</button>
             </div>
           ) : result ? (
-            <div className="h-full p-5 overflow-hidden">
+            <div className="h-full p-4 xl:p-5 overflow-y-auto">
                 {/* Grid Layout Changed: Left (4 cols) - Center (4 cols) - Right (4 cols) for better spacing */}
-                <div className="grid grid-cols-1 xl:grid-cols-12 gap-5 h-full">
+                <div className="grid grid-cols-1 xl:grid-cols-12 gap-5 xl:h-full">
                     
                     {/* LEFT COLUMN (4/12): Visuals & Data -> Increased Width */}
-                    <div className="xl:col-span-4 flex flex-col h-full gap-3 overflow-hidden">
+                    <div className="xl:col-span-4 flex flex-col xl:min-h-0 gap-3 xl:overflow-y-auto">
                          {/* 1. Keywords */}
                          <div className="bg-white p-3 rounded-xl shadow-sm border border-base-200 shrink-0">
                             <h3 className="text-xs font-bold text-base-content-secondary uppercase tracking-wider mb-2 flex items-center gap-1.5">
@@ -544,7 +541,7 @@ const AnalysisModal = ({ student, onClose, onSaveAnalysis, onUpdateStudent, sett
                             </h3>
                             <div className="flex flex-wrap gap-1.5">
                                 {(result.keywords || []).slice(0, 6).map((tag, idx) => (
-                                    <span key={idx} className="px-2 py-0.5 bg-secondary/60 text-secondary-content rounded-md text-[11px] font-bold border border-green-100/50 hover:bg-secondary transition-colors cursor-default">
+                                    <span key={idx} className="px-2 py-0.5 bg-secondary/60 text-secondary-content rounded-md text-xs font-bold border border-green-100/50 hover:bg-secondary transition-colors cursor-default">
                                     #{formatAnalysisTag(tag)}
                                     </span>
                                 ))}
@@ -552,29 +549,24 @@ const AnalysisModal = ({ student, onClose, onSaveAnalysis, onUpdateStudent, sett
                         </div>
 
                         {/* Student Traits */}
-                        <div className="bg-white p-3 rounded-xl shadow-sm border border-indigo-100 shrink-0">
+                        <div className="bg-white p-3 rounded-xl shadow-sm border border-base-300 shrink-0">
                             <div className="mb-2 flex items-center justify-between gap-2">
-                                <h3 className="text-xs font-bold text-indigo-800 uppercase tracking-wider flex items-center gap-1.5">
-                                    <svg xmlns="http://www.w3.org/2000/svg" className="h-4 w-4" viewBox="0 0 20 20" fill="currentColor">
-                                        <path d="M9.049 2.927c.3-.921 1.603-.921 1.902 0l1.07 3.292a1 1 0 00.95.69h3.462c.969 0 1.371 1.24.588 1.81l-2.8 2.034a1 1 0 00-.364 1.118l1.07 3.292c.3.921-.755 1.688-1.54 1.118l-2.8-2.034a1 1 0 00-1.175 0l-2.8 2.034c-.784.57-1.838-.197-1.539-1.118l1.07-3.292a1 1 0 00-.364-1.118L2.98 8.72c-.783-.57-.38-1.81.588-1.81H7.03a1 1 0 00.95-.69l1.07-3.292z" />
-                                    </svg>
-                                    학생 특성
-                                </h3>
+                                <h3 className="text-sm font-bold text-primary">학생 특성</h3>
                                 <button
                                     type="button"
                                     onClick={() => setIsTraitsModalOpen(true)}
-                                    className="rounded-md border border-indigo-200 bg-indigo-50 px-2 py-1 text-[11px] font-bold text-indigo-700 hover:bg-indigo-100"
+                                    className="rounded-md border border-base-300 bg-secondary px-2 py-1 text-xs font-bold text-primary hover:bg-secondary-focus"
                                 >
                                     설정
                                 </button>
                             </div>
                             <div className="flex flex-wrap gap-1.5">
                                 {selectedStudentTraits.length > 0 ? selectedStudentTraits.slice(0, 8).map(trait => (
-                                    <span key={trait} className={`rounded-full border px-2 py-0.5 text-[11px] font-bold ${traitToneClass(trait)}`}>
+                                    <span key={trait} className={`rounded-full border px-2 py-0.5 text-xs font-bold ${traitToneClass(trait)}`}>
                                         {trait}
                                     </span>
                                 )) : (
-                                    <span className="text-[11px] font-medium text-base-content-secondary">
+                                    <span className="text-xs font-medium text-base-content-secondary">
                                         선택된 학생 특성이 없습니다.
                                     </span>
                                 )}
@@ -582,7 +574,7 @@ const AnalysisModal = ({ student, onClose, onSaveAnalysis, onUpdateStudent, sett
                         </div>
 
                         {/* 2. Trends Graph */}
-                        <div className="bg-white p-3 rounded-xl shadow-sm border border-base-200 flex-1 min-h-0 flex flex-col">
+                        <div className="bg-white p-3 rounded-xl shadow-sm border border-base-200 flex-1 min-h-[210px] flex flex-col">
                             <h3 className="text-xs font-bold text-base-content-secondary uppercase tracking-wider flex items-center gap-1.5 mb-1 shrink-0">
                                 <svg xmlns="http://www.w3.org/2000/svg" className="h-4 w-4" viewBox="0 0 20 20" fill="currentColor">
                                     <path d="M2 11a1 1 0 011-1h2a1 1 0 011 1v5a1 1 0 01-1 1H3a1 1 0 01-1-1v-5zM8 7a1 1 0 011-1h2a1 1 0 011 1v9a1 1 0 01-1 1H9a1 1 0 01-1-1V7zM14 4a1 1 0 011-1h2a1 1 0 011 1v12a1 1 0 01-1 1h-2a1 1 0 01-1-1V4z" />
@@ -593,14 +585,14 @@ const AnalysisModal = ({ student, onClose, onSaveAnalysis, onUpdateStudent, sett
                         </div>
                         
                         {/* 3. Summary */}
-                        <div className="bg-yellow-50/60 rounded-xl border border-yellow-100 text-base-content shadow-sm flex-1 min-h-0 flex flex-col overflow-hidden">
+                        <div className="bg-yellow-50/60 rounded-xl border border-yellow-100 text-base-content shadow-sm flex-1 min-h-[145px] flex flex-col overflow-hidden">
                             <div className="px-3 py-2 bg-yellow-50/80 shrink-0 border-b border-yellow-100/50 flex justify-between items-center">
                                 <h4 className="font-bold text-amber-900 flex items-center gap-1.5 text-xs">
-                                    <span>💡</span> 요약
+                                    요약
                                 </h4>
                             </div>
                             <div className="p-3 overflow-y-auto custom-scrollbar flex-1">
-                                <p className="text-[11px] text-base-content/90 whitespace-pre-wrap leading-relaxed">
+                                <p className="text-sm text-base-content whitespace-pre-wrap leading-relaxed">
                                     {result.summary}
                                 </p>
                             </div>
@@ -610,9 +602,9 @@ const AnalysisModal = ({ student, onClose, onSaveAnalysis, onUpdateStudent, sett
                     {/* CENTER COLUMN (4/12): Editable Report -> Decreased Width */}
                     <div className="xl:col-span-4 flex flex-col h-[500px] xl:h-full overflow-hidden">
                          <div className="bg-white rounded-xl shadow-sm border border-blue-200 flex-1 flex flex-col overflow-hidden h-full ring-4 ring-blue-50">
-                            <div className="px-4 py-3 border-b border-blue-100 bg-blue-50/50 flex justify-between items-center gap-3 shrink-0">
+                            <div className="px-4 py-3 border-b border-blue-100 bg-blue-50/50 flex flex-wrap justify-between items-center gap-3 shrink-0">
                                 <div className="min-w-0 flex flex-col gap-1">
-                                    <h3 className="text-xs font-bold text-blue-800 uppercase tracking-wider flex items-center gap-1.5">
+                                    <h3 className="text-xs font-bold text-blue-800 flex items-center gap-1.5">
                                         <svg xmlns="http://www.w3.org/2000/svg" className="h-4 w-4 shrink-0" viewBox="0 0 20 20" fill="currentColor">
                                             <path fillRule="evenodd" d="M4 4a2 2 0 012-2h4.586A2 2 0 0112 2.586L15.414 6A2 2 0 0116 7.414V16a2 2 0 01-2 2H6a2 2 0 01-2-2V4zm2 6a1 1 0 011-1h6a1 1 0 110 2H7a1 1 0 01-1-1zm1 3a1 1 0 100 2h6a1 1 0 100-2H7z" clipRule="evenodd" />
                                         </svg>
@@ -701,7 +693,7 @@ const AnalysisModal = ({ student, onClose, onSaveAnalysis, onUpdateStudent, sett
                             </div>
                             
                             <textarea 
-                                className="flex-1 p-5 bg-white resize-none focus:outline-none text-base text-slate-800 leading-loose font-medium custom-scrollbar"
+                                className="flex-1 min-h-0 p-5 bg-white resize-none focus:outline-none text-base text-slate-800 leading-loose font-medium custom-scrollbar"
                                 value={editableReport}
                                 onChange={(e) => setEditableReport(e.target.value)}
                                 onBlur={() => commitReportHistory(editableReport)}
@@ -717,7 +709,7 @@ const AnalysisModal = ({ student, onClose, onSaveAnalysis, onUpdateStudent, sett
                                 </span>
                             </div>
                             {draftWarnings.length > 0 && (
-                              <div className="border-t border-rose-200 bg-rose-50 px-3 py-2 text-[11px] font-semibold text-rose-700 shrink-0">
+                              <div className="border-t border-rose-200 bg-rose-50 px-3 py-2 text-xs font-semibold text-rose-700 shrink-0">
                                 확인 필요 · {draftWarnings.join(' · ')}
                               </div>
                             )}
@@ -758,7 +750,6 @@ const AnalysisModal = ({ student, onClose, onSaveAnalysis, onUpdateStudent, sett
             </div>
           ) : (
             <div className="flex h-full flex-col items-center justify-center gap-4 p-8 text-center">
-              <div className="rounded-full bg-primary/10 p-4 text-3xl">✨</div>
               <div>
                 <p className="font-bold text-base-content">저장된 {analysisMode === 'semester1' ? '1학기' : '학년말'} 초안이 없습니다.</p>
                 <p className="mt-1 text-sm text-base-content-secondary">아래 생성 버튼을 눌러 현재 누가기록을 바탕으로 초안을 만드세요.</p>
@@ -768,7 +759,7 @@ const AnalysisModal = ({ student, onClose, onSaveAnalysis, onUpdateStudent, sett
         </div>
 
         {/* Footer */}
-        <div className="px-6 py-3 border-t border-base-300 bg-base-100 flex justify-end items-center gap-3 shrink-0">
+        <div className="px-3 sm:px-6 py-3 border-t border-base-300 bg-base-100 flex flex-wrap justify-end items-center gap-3 shrink-0">
              {!loading && (
                 <button 
                     onClick={handleAnalyze}

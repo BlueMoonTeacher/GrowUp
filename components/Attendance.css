@@ -1,0 +1,137 @@
+.att-root {
+  container: attendance / inline-size;
+  min-height:0; height:100%; min-width:0;
+  color:var(--ink); font-size:var(--ui-size); font-variant-numeric:tabular-nums; line-height:1.5;
+  --wash:#e1f4eb; --pale:#f4f8f6;
+  --att-secondary:max(15px,calc(var(--ui-size) - 1px));
+  --att-caption:max(14px,calc(var(--ui-size) - 2px));
+}
+.att-root svg {width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linejoin:round;stroke-linecap:round;flex:none}
+.att-root button:focus-visible,.att-root input:focus-visible {outline:2px solid #966414;outline-offset:-2px;position:relative;z-index:1}
+.att-root button:disabled {color:#4d635c;cursor:default}
+.att-root .work-button {font-size:var(--att-secondary);line-height:1.35}
+.att-root .att-danger {color:#a03727}
+.att-root h2,.att-root h3 {font-size:1.22em;font-weight:740;letter-spacing:-.035em;line-height:1.35}
+.att-root .att-mobile {display:none}
+.att-sheet {background:white;border:1px solid var(--rule);border-radius:14px;overflow:hidden;min-width:0;min-height:0}
+.att-toolbar,.att-head,.att-head-actions,.att-inline,.att-sum>div,.att-month,.att-split {display:flex;align-items:center;gap:9px}
+.att-toolbar {padding:calc(var(--gap)*.7) var(--gap);min-height:var(--bar-height);border-bottom:1px solid var(--rule);justify-content:space-between;flex-shrink:0}
+.att-month {gap:6px}
+.att-month :is(h2,h3) {min-width:6.2em;text-align:center;white-space:nowrap}
+.att-month button {display:grid;place-items:center;width:var(--control-height);height:var(--control-height);border:1px solid #cbdcd4;background:white;border-radius:8px;color:var(--pine)}
+.att-month button:hover,.att-split button:hover,.att-options button:hover,.att-entry:hover {background:var(--pale)}
+.att-mark {display:inline-flex;justify-content:center;align-items:center;font-weight:800;font-size:1.22em;line-height:1}
+.att-mark[data-kind="질병"]{color:#97560c}
+.att-mark[data-kind="인정"]{color:#00634e}
+.att-mark[data-kind="기타"]{color:#7042a3}
+.att-mark[data-kind="미인정"]{color:#a73232}
+.att-scroll,.att-fields,.att-calendar,.att-notes {overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:#b9cfc5 transparent}
+.att-overview {display:flex;flex-direction:column;gap:var(--gap)}
+.att-head,.att-inline {flex-wrap:wrap}
+.att-head-actions {margin-left:auto;flex-wrap:wrap}
+.att-split {gap:0;border:1px solid #bfd6cb;background:white;border-radius:8px;overflow:hidden}
+.att-split button {height:calc(var(--control-height) - 2px);padding:0 12px;font-weight:650;font-size:var(--att-secondary)}
+.att-head button[aria-pressed=true],.att-fields button[aria-pressed=true] {background:var(--wash);color:var(--pine);border-color:#61a18d}
+.att-split button[aria-pressed=true] {background:var(--pine);color:white}
+.att-sum {justify-content:flex-start;gap:1.4em;flex-wrap:wrap}
+.att-sum h3 {font-size:1.06em}
+.att-sum>div {gap:1.2em;color:var(--ink);font-size:var(--att-secondary);flex-wrap:wrap}
+.att-sum span {white-space:nowrap}
+.att-sum b {color:var(--pine);margin-left:3px;font-size:1.14em}
+.att-scroll {height:100%;scroll-padding-top:calc(var(--row-height) + 16px)}
+.att-register {width:100%;table-layout:fixed;border-collapse:separate;border-spacing:0;text-align:center}
+.att-register :is(th,td) {padding:0;border-right:1px solid #e8f0ed;border-bottom:1px solid var(--rule);font-size:1em;height:var(--row-height);background:white}
+.att-register thead {position:sticky;top:0;z-index:3}
+.att-register th {height:calc(var(--row-height) + 12px);line-height:1.22;font-weight:650;background:var(--pale);color:var(--ink)}
+.att-register small {display:block;margin-top:2px;font-size:var(--att-caption);font-weight:550}
+.att-register tr>:first-child {position:sticky;left:0;z-index:1;color:var(--muted);font-size:var(--att-secondary);border-right:none}
+.att-register tr>:nth-child(2) {position:sticky;left:42px;z-index:1;background-clip:padding-box;border-right-color:#cfdfd8;text-align:left;padding-left:7px}
+.att-register td button {font-weight:680;text-align:left;width:100%;min-height:calc(var(--row-height) - 1px);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;display:block}
+.att-register td button:hover {color:var(--pine);text-decoration:underline}
+.att-register td:last-child {font-size:var(--att-caption);color:var(--ink)}
+.att-register td:last-child span {display:block}
+.att-register :is([data-weekday="0"],[data-weekday="6"]) {background:#f6f8f8}
+.att-register th[data-weekday="0"],.att-week span:first-child,.att-days button:nth-child(7n+1) {color:#a44337}
+.att-register th[data-weekday="6"],.att-week span:last-child,.att-days button:nth-child(7n) {color:#355f97}
+.att-register th[aria-current] {color:white;background:var(--pine)}
+.att-register td[data-today=true] {background:#edf9f3}
+.att-register tr:is(:focus-within,:hover) td {background:var(--wash)}
+.att-notes {border:1px solid var(--rule);border-radius:10px}
+.att-notes>div {display:grid;grid-template-columns:4em 5.5em 9em 8.5em minmax(7em,1fr) 11em;min-width:45em;line-height:1.55;font-size:var(--att-secondary);word-break:keep-all;overflow-wrap:anywhere}
+.att-notes>div:first-child {background:var(--pale);font-weight:680}
+.att-notes button:hover {color:var(--pine)}
+.att-caption {font-size:var(--att-secondary);line-height:1.6;color:var(--muted);word-break:keep-all;overflow-wrap:anywhere}
+.att-missing-row {display:flex;align-items:center;flex-wrap:wrap;justify-content:space-between;gap:8px;padding:12px;border-bottom:1px solid var(--rule);overflow-wrap:anywhere}
+.att-layout {height:100%;display:grid;grid-template-columns:minmax(0,1.3fr) minmax(345px,1fr);gap:var(--gap)}
+.att-calendar,.att-editor {display:flex;flex-direction:column;container-type:inline-size}
+.att-calendar .att-toolbar {justify-content:flex-start}
+.att-calendar .att-toolbar .work-button:last-child {margin-left:auto}
+.att-week,.att-days {display:grid;grid-template-columns:repeat(7,minmax(0,1fr));user-select:none}
+.att-week {text-align:center;color:var(--ink);font-size:var(--att-secondary);font-weight:650;background:var(--pale);padding:8px 0;flex:none;border-bottom:1px solid var(--rule)}
+.att-days {grid-auto-rows:minmax(4em,1fr);flex:1 0 auto;background:#fafcfb}
+.att-days>* {border:solid var(--rule);border-width:0 1px 1px 0}
+.att-days button {padding:5px;background:white;display:flex;flex-direction:column;align-items:flex-start;gap:2px;font-size:1em;line-height:1.25}
+.att-days button:hover {background:var(--pale)}
+.att-days button[aria-pressed=true] {outline:2px solid var(--pine);outline-offset:-2px;background:var(--wash)}
+.att-days button[aria-pressed=true]:focus-visible {outline:3px dashed var(--pine)}
+.att-day {display:grid;place-items:center;min-width:1.6em;height:1.6em;font-weight:600}
+.att-days button[aria-current] .att-day {color:white;background:var(--pine);border-radius:50%}
+.att-day-mark {display:flex;align-self:center;align-items:center;gap:4px;color:var(--ink);font-weight:620}
+.att-totals {margin:var(--gap);text-align:center;flex:none;font-size:1em;word-break:keep-all}
+.att-totals th,.att-totals td {height:calc(var(--row-height)*.75);padding:0 4px}
+.att-totals thead {color:var(--ink);font-size:var(--att-secondary);background:var(--pale)}
+.att-totals tbody tr:first-child {font-weight:720;color:var(--pine);border-bottom:1px solid var(--rule)}
+.att-totals th:first-child {text-align:left;padding-left:10px;width:36%}
+.att-editor .att-toolbar>div {min-width:0;overflow-wrap:anywhere}
+.att-editor .att-toolbar p,.att-help {color:var(--muted);font-size:var(--att-secondary);line-height:1.6;word-break:keep-all}
+.att-fields {min-height:0;padding:var(--gap);word-break:keep-all;overflow-wrap:anywhere}
+.att-fields fieldset {min-width:0}
+.att-fields>*+* {margin-top:var(--gap)}
+.att-fields h4,.att-fields legend,.att-note {display:block;font-weight:680}
+.att-fields legend {margin-bottom:8px}
+.att-fields .att-help {margin-top:5px}
+.att-entry,.att-doc {display:flex;align-items:center;gap:10px;width:100%;padding:0 6px;min-height:var(--row-height);border-bottom:1px solid var(--rule);margin-top:0}
+.att-entry svg,.att-doc b,.att-danger.att-link {margin-left:auto}
+.att-doc {cursor:pointer}
+.att-doc b {color:var(--pine);font-size:var(--att-secondary);white-space:nowrap}
+.att-doc input {width:19px;height:19px;flex:none;accent-color:var(--pine)}
+.att-link {font-size:var(--att-secondary);min-height:var(--control-height);font-weight:650;color:var(--pine)}
+.att-link:hover {text-decoration:underline}
+.att-options {display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
+.att-options button {border:1px solid #cedfd6;border-radius:8px;display:flex;align-items:center;justify-content:center;gap:6px;font-size:1em;font-weight:640;min-height:calc(var(--control-height) + 6px)}
+.att-note input {margin-top:8px;display:block;width:100%;font-weight:500;padding:10px 12px;border-radius:8px;border:1px solid #bacec4;min-height:var(--control-height)}
+.att-note input::placeholder {color:#60766c}
+@container (max-width:535px) {
+  .att-day-mark span+span {display:none}
+  .att-calendar .att-toolbar {gap:4px;padding:10px 8px;flex-wrap:wrap}
+  .att-calendar .att-month {gap:2px}
+}
+@container (max-width:440px) {
+  .att-options button {flex-direction:column;gap:4px;padding:6px 0}
+  .att-totals {font-size:var(--att-secondary);margin:9px}
+  .att-totals th:first-child {width:auto;padding-left:4px}
+  .att-days button {padding:4px 2px}
+}
+@container attendance (max-width:1100px) {
+  .att-register th[data-weekday] b {font-size:min(1em,1rem);font-weight:650}
+}
+@container attendance (max-width:785px) {
+  .att-layout {grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr)}
+  .att-layout[data-calendar=false] .att-calendar,.att-layout[data-calendar=true] .att-editor {display:none}
+  .att-root .att-mobile {display:inline-flex}
+  .att-layout .att-toolbar {flex-wrap:wrap}
+  .att-head-actions {margin-left:0;flex-wrap:wrap}
+  .att-sum {gap:6px 14px}
+}
+@container attendance (max-width:540px) {
+  .att-overview .att-sheet {min-height:180px}
+  .att-head {gap:7px}
+  .att-head-actions {gap:6px}
+  .att-head-actions .work-button {font-size:15px;padding:0 7px;gap:4px}
+  .att-sum>div {font-size:15px;gap:4px 10px}
+  .att-toolbar {padding:9px}
+}
+@media (max-height:520px) {
+  .att-overview {overflow:auto}
+  .att-overview .att-sheet {min-height:230px}
+}

@@ -284,7 +284,7 @@ const NoticeBoard = ({ user }: NoticeBoardProps): React.ReactElement => {
           {isAdmin && (
             <div className="flex gap-2">
               <button onClick={() => handleEditClick(selectedNotice)} className="text-xs bg-white border border-base-300 px-3 py-1.5 rounded-lg font-bold hover:bg-base-100">수정</button>
-              <button onClick={() => handleDeleteNotice(selectedNotice.id)} className="text-xs bg-white text-red-500 border border-red-200 px-3 py-1.5 rounded-lg font-bold hover:bg-red-50">삭제</button>
+              <button onClick={() => handleDeleteNotice(selectedNotice.id)} className="text-xs bg-white text-red-700 border border-red-200 px-3 py-1.5 rounded-lg font-bold hover:bg-red-50">삭제</button>
             </div>
           )}
         </div>
@@ -306,7 +306,7 @@ const NoticeBoard = ({ user }: NoticeBoardProps): React.ReactElement => {
 
           <div className="border-t border-base-200 pt-6">
             <h3 className="font-bold text-base-content mb-4 flex items-center gap-2">
-                💬 댓글 <span className="text-primary">{comments.length}</span>
+                댓글 <span className="text-primary">{comments.length}</span>
             </h3>
             
             <div className="space-y-4 mb-6">
@@ -317,7 +317,7 @@ const NoticeBoard = ({ user }: NoticeBoardProps): React.ReactElement => {
                             <div className="flex items-center gap-2">
                                 <span className="text-xs text-base-content-secondary">{new Date(comment.createdAt).toLocaleDateString()}</span>
                                 {(isAdmin || user.uid === comment.authorUid) && (
-                                    <button onClick={() => handleDeleteComment(comment.id)} className="text-xs text-red-400 hover:text-red-600">삭제</button>
+                                    <button onClick={() => handleDeleteComment(comment.id)} className="text-xs text-red-700 hover:text-red-800 hover:underline">삭제</button>
                                 )}
                             </div>
                         </div>
@@ -398,7 +398,7 @@ const NoticeBoard = ({ user }: NoticeBoardProps): React.ReactElement => {
                 <div className="w-px h-4 bg-base-300 mx-1"></div>
                 <button 
                     onClick={() => execCmd('foreColor', '#ef4444')} 
-                    className="p-1.5 rounded hover:bg-base-300 text-red-500 font-bold w-8 text-center"
+                    className="p-1.5 rounded hover:bg-base-300 text-red-700 font-bold w-8 text-center"
                     title="빨간색 (Ctrl+M 누른 후 R)"
                 >A</button>
                 <button 

@@ -63,15 +63,15 @@ const Login = (): React.ReactElement => {
   };
 
   return (
-    <div className="min-h-screen bg-neutral flex items-center justify-center p-4 transition-colors duration-1000">
-      <div className="w-full max-w-md bg-base-100/80 backdrop-blur-sm rounded-2xl shadow-xl p-8 text-center border border-base-300/60 relative overflow-hidden">
+    <div className="min-h-[100dvh] bg-neutral flex items-center justify-center p-4">
+      <div className="w-full max-w-md bg-base-100 rounded-2xl border border-base-300 px-6 py-10 sm:px-9 text-center">
 
-        <div className="flex flex-col items-center mb-8 min-h-[140px] justify-center">
+        <div className="flex justify-center mb-5 text-primary-focus">
           <GrowthLogo variant="login" />
         </div>
 
         <h1 className="text-3xl font-bold text-base-content mb-2 tracking-tight">학급 성장 기록장</h1>
-        <p className="text-base-content-secondary mb-8">Google 로그인 시 개별 사용 모드로 이용됩니다.</p>
+        <p className="text-base leading-relaxed text-base-content-secondary mb-8 [word-break:keep-all]">Google 로그인 시 개별 사용 모드로 이용됩니다.</p>
 
         {isLoading ? (
           <div className="flex flex-col items-center justify-center space-y-4 py-4">
@@ -80,7 +80,7 @@ const Login = (): React.ReactElement => {
               <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
             </svg>
             <div className="flex flex-col items-center gap-1">
-              <span className="text-sm text-base-content font-bold animate-pulse">
+              <span className="text-base text-base-content font-semibold">
                 {loadingMessage}
               </span>
             </div>
@@ -88,9 +88,9 @@ const Login = (): React.ReactElement => {
         ) : (
           <button
             onClick={handleLogin}
-            className="w-full bg-base-100 text-base-content font-semibold py-3.5 px-4 rounded-lg shadow-md hover:bg-base-200 focus:outline-none focus:ring-2 focus:ring-primary focus:ring-opacity-75 transition duration-300 ease-in-out flex items-center justify-center space-x-3 border border-base-300 active:scale-[0.98]"
+            className="w-full bg-base-100 text-base text-base-content font-semibold py-3.5 px-4 rounded-lg hover:bg-secondary focus-visible:ring-2 focus-visible:ring-primary transition-colors flex items-center justify-center gap-3 border border-primary/40"
           >
-            <img src="https://www.gstatic.com/firebasejs/ui/2.0.0/images/auth/google.svg" alt="Google logo" className="h-6 w-6" />
+            <img src="https://www.gstatic.com/firebasejs/ui/2.0.0/images/auth/google.svg" alt="" className="h-6 w-6" />
             <span>Google 계정으로 로그인</span>
           </button>
         )}

@@ -227,7 +227,7 @@ const StudentForm = ({ onSubmit, onCancel, onDelete, studentToEdit, settings }: 
       <form onSubmit={handleSubmit} className="bg-base-100 p-4 sm:p-6 md:p-8 rounded-xl shadow-xl border border-base-300/60 relative">
         {/* Sticky Header */}
         <div className="sticky top-0 bg-base-100/95 backdrop-blur-sm z-20 -mx-4 sm:-mx-6 md:-mx-8 px-4 sm:px-6 md:px-8 py-3 border-b border-base-300 mb-6 rounded-t-xl shadow-sm">
-            <div className="max-w-6xl mx-auto flex justify-between items-center">
+            <div className="max-w-6xl mx-auto flex flex-wrap gap-2 justify-between items-center">
                 <h2 className="text-xl md:text-2xl font-bold text-base-content">
                     {studentToEdit ? '학생 정보 수정' : '새 학생 추가'}
                 </h2>
@@ -253,7 +253,7 @@ const StudentForm = ({ onSubmit, onCancel, onDelete, studentToEdit, settings }: 
         </div>
 
         <div className="text-center mb-8">
-            <h3 className="text-2xl font-bold text-base-content mb-2 hidden">학생 기초 조사서 ☀️</h3>
+            <h3 className="text-2xl font-bold text-base-content mb-2 hidden">학생 기초 조사서</h3>
             <div className="flex justify-center items-center flex-wrap gap-x-4 gap-y-2 text-base-content">
                 <div className="flex items-center space-x-2">
                     <span className="font-semibold text-sm text-base-content-secondary">학교</span>
@@ -362,7 +362,7 @@ const StudentForm = ({ onSubmit, onCancel, onDelete, studentToEdit, settings }: 
                                 />
                             </div>
                             <div className="w-full flex items-center justify-center p-2 md:p-0">
-                                <button type="button" onClick={() => removeSibling(i)} className="text-slate-400 hover:text-red-600 transition-colors p-1 rounded-full hover:bg-red-100">
+                                <button type="button" onClick={() => removeSibling(i)} aria-label="형제자매 항목 삭제" className="text-slate-600 hover:text-red-700 transition-colors p-2 rounded-full hover:bg-red-100">
                                     <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5" viewBox="0 0 20 20" fill="currentColor">
                                         <path fillRule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zM8.707 7.293a1 1 0 00-1.414 1.414L8.586 10l-1.293 1.293a1 1 0 101.414 1.414L10 11.414l1.293 1.293a1 1 0 001.414-1.414L11.414 10l1.293-1.293a1 1 0 00-1.414-1.414L10 8.586 8.707 7.293z" clipRule="evenodd" />
                                     </svg>

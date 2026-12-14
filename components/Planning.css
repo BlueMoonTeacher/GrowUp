@@ -1,0 +1,174 @@
+.workspace :is(.lesson-workspace,.schedule-workspace){gap:var(--gap);color:var(--ink);font-size:var(--ui-size);font-variant-numeric:tabular-nums}
+.workspace :is(.lesson-book,.lesson-calendar,.schedule-calendar-panel,.schedule-checklist-card){min-width:0;background:#fff;border-radius:14px;border:1px solid var(--rule);box-shadow:none}
+.workspace .planning-tools{min-height:var(--bar-height);padding:10px var(--gap);border-bottom:1px solid var(--rule);background:#fff}
+.workspace .planning-tools :is(h2,h3){font-size:calc(var(--ui-size) + 4px);color:var(--ink);letter-spacing:-.03em}
+.workspace .planning-tools p{font-size:calc(var(--ui-size) - 2px)}
+.workspace .planning-remove{display:grid;place-items:center;color:#647b74;width:32px;height:32px;flex:none;border-radius:6px}
+.workspace .planning-remove:is(:hover,:focus-visible){color:#a12626;background:#fff1ef}
+.workspace :is(.lesson-workspace,.schedule-workspace) :is(button,input,[role="button"],select):focus-visible{outline:2px solid #975407;outline-offset:1px}
+.workspace :is(.lesson-workspace,.schedule-workspace) input::placeholder{color:#63786e;opacity:1}
+.workspace :is(.lesson-workspace,.schedule-workspace) input{accent-color:var(--pine)}
+/* Lesson rows use the remaining width after the date picker. */
+.workspace .lesson-book{container:lesson / inline-size;--field-height:max(42px,var(--control-height))}
+.workspace .lesson-calendar{width:clamp(264px,24vw,408px);height:fit-content;max-height:100%;overflow:auto}
+.workspace .lesson-calendar>div{flex:none}
+.workspace .lesson-calendar>div:nth-child(2){padding:clamp(8px,1vw,18px)}
+.workspace .lesson-calendar>div:last-child{background:#f5faf7;border-color:var(--rule);padding:var(--gap)}
+.workspace .lesson-calendar>div:last-child p{font-size:calc(var(--ui-size) - 1px);color:var(--muted)}
+.workspace .lesson-calendar .grid-cols-7{font-size:calc(var(--ui-size) - 2px)}
+.workspace .lesson-calendar>div:nth-child(2)>div:first-child span{font-size:var(--ui-size)}
+.workspace .lesson-calendar button{display:grid;place-items:center;width:100%;max-width:var(--control-height);height:var(--control-height);border-radius:9px;font-size:calc(var(--ui-size) - 1px);box-shadow:none;transform:none}
+.workspace .lesson-calendar button[aria-pressed=true]{color:#fff;background:var(--pine)}
+.workspace .lesson-calendar button:hover:not([aria-pressed=true]){background:#e6f3ed}
+.lesson-list{padding:0 0 env(safe-area-inset-bottom)}
+.lesson-row{display:flex;position:relative;align-items:center;gap:var(--gap);padding:min(12px,var(--gap)) calc(var(--gap) + 37px) min(12px,var(--gap)) var(--gap);border-bottom:1px solid var(--rule)}
+.lesson-row:last-child{border:0}
+.lesson-row:is(:hover,:focus-within){background:#f6fbf8}
+.lesson-period{display:flex;flex-direction:column;align-items:center;min-width:3.5em}
+.workspace .lesson-period>span:first-child{font-weight:700;font-size:calc(var(--ui-size) + 1px);background:none;border:0;color:var(--ink);box-shadow:none;white-space:nowrap;padding:0}
+.workspace .lesson-period>span+span{background:#ebe9f7;color:#574889;box-shadow:none;font-size:calc(var(--ui-size) - 3px);white-space:nowrap}
+.lesson-fields{flex:1;min-width:0;display:grid;grid-template-columns:clamp(142px,19%,210px) minmax(0,1.8fr) minmax(144px,1fr);gap:5px min(14px,var(--gap));align-items:end}
+.lesson-fields>div{min-width:0}
+.workspace .lesson-field-label{display:block;margin-bottom:5px;font-size:calc(var(--ui-size) - 1px);line-height:1.4;font-weight:650;color:var(--muted)}
+.workspace .lesson-fields .lesson-subject{min-width:0;width:100%;min-height:var(--field-height);font-size:var(--ui-size)}
+.workspace .lesson-fields input[type=text]{font-size:var(--ui-size);line-height:1.4;min-width:0;height:var(--field-height);box-shadow:none;border-radius:8px;padding-block:4px;color:var(--ink);border-color:#cbdcd4;background:white}
+.workspace .lesson-fields .lesson-memo input{background:#faf9ff}
+.lesson-memo{grid-column:2/-1}
+.lesson-mode{display:flex;grid-column:1/-1;justify-content:end;flex-wrap:wrap;gap:4px var(--gap)}
+.lesson-mode label{min-height:32px;white-space:nowrap;font-size:calc(var(--ui-size) - 1px)}
+.lesson-mode label:has(:checked){color:var(--pine);font-weight:700}
+.lesson-mode input{width:18px;height:18px}
+.lesson-remove{position:absolute;right:8px;top:50%;transform:translateY(-50%)}
+.workspace .basic-plan-slot{position:absolute;inset:0;width:100%;height:100%;cursor:pointer}
+.workspace .basic-plan-slot:disabled{pointer-events:none}
+.workspace .basic-course-name{font-size:var(--ui-size);line-height:1.4;font-weight:700;max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;user-select:none}
+.workspace .basic-plan-body button[draggable]{min-height:var(--control-height);font-size:calc(var(--ui-size) - 1px);line-height:1.35;overflow-wrap:anywhere}
+.workspace .basic-plan-body :is(h4,.grid-cols-6 .text-sm){font-size:calc(var(--ui-size) - 1px)}
+.workspace .basic-plan-body .pointer-events-none>span{font-size:13px;line-height:1.25}
+.basic-plan-body button[aria-pressed=true]{outline:2px solid var(--pine);outline-offset:1px}
+.workspace .basic-plan-body .planning-remove{height:26px;width:26px}
+.basic-plan-body label:focus-within{outline:2px solid var(--pine)}
+@container lesson (min-width:1150px){
+ .lesson-fields{grid-template-columns:clamp(156px,15%,236px) minmax(0,1.7fr) minmax(0,1fr) 234px}
+ .lesson-mode{grid-column:auto;justify-content:center;align-items:center;min-height:var(--field-height);gap:12px}
+ .lesson-memo{grid-column:2/4}
+}
+@container lesson (max-width:682px){
+ .lesson-row{align-items:start;padding-block:10px;padding-right:var(--gap);gap:10px}
+ .lesson-fields{grid-template-columns:clamp(134px,30%,166px) minmax(0,1fr);gap:6px 10px}
+ .lesson-link{grid-column:1/-1}
+ .lesson-mode{justify-content:start}
+ .lesson-remove{top:auto;bottom:10px;transform:none}
+ .lesson-period{margin-top:24px}
+}
+@container lesson (max-width:530px){
+ .lesson-row{flex-direction:column;align-items:stretch}
+ .lesson-period{flex-direction:row;gap:8px;margin:0;min-height:30px}
+ .lesson-remove{top:10px;bottom:auto}
+ .lesson-actions{margin-left:auto}
+}
+@container lesson (max-width:412px){
+ .lesson-fields{grid-template-columns:minmax(0,1fr)}
+ .lesson-memo{grid-column:1}
+ .lesson-actions{flex-wrap:wrap}
+ .lesson-actions :is(.work-button,.work-primary){padding-inline:9px}
+}
+@media(max-width:767px){
+ .workspace .lesson-calendar{width:100%}
+ .workspace .lesson-calendar>div:nth-child(2){padding:var(--gap)}
+ .workspace .basic-plan-actions>p{display:none}
+ .workspace .basic-plan-actions{justify-content:flex-end;padding:10px}
+ .workspace .basic-plan-body{overflow:auto;display:grid;grid-template-columns:minmax(162px,40%) minmax(0,1fr);grid-template-rows:450px auto}
+ .workspace .basic-plan-body>div{width:100%;max-width:100%}
+ .workspace .basic-plan-body>div:last-child{grid-column:1/-1}
+}
+/* Scheduling */
+.workspace .schedule-calendar-panel{container:agenda / inline-size}
+.workspace .schedule-tools{position:relative;z-index:45}
+.schedule-actions{flex-wrap:wrap}
+.schedule-actions>div:first-child{margin-right:auto;flex-shrink:0}
+.schedule-buttons{margin-left:auto}
+.schedule-month{display:flex;align-items:center}
+.workspace .schedule-month button{display:grid;place-items:center;width:var(--control-height);height:var(--control-height);border-radius:8px}
+.workspace .schedule-month>span{width:7.1em;font-size:calc(var(--ui-size) + 1px)}
+.workspace .schedule-month button:hover{background:#eef6f2}
+.workspace :is(.schedule-buttons button,.schedule-actions>div>button:not(.schedule-month button)){min-height:var(--control-height);font-size:calc(var(--ui-size) - 1px);border-radius:8px;padding-inline:10px;white-space:nowrap;box-shadow:none}
+.workspace .schedule-buttons button:not(:last-child),.workspace .schedule-actions>div:first-child>button{color:var(--pine);border:1px solid #cbdcd4;background:white}
+.workspace .schedule-buttons button:is(:hover,[aria-pressed=true]):not(:last-child),.workspace .schedule-actions>div:first-child>button:hover{background:#e2f1e9;border-color:#abd0be}
+.workspace .schedule-buttons button:last-child{background:var(--pine);color:white;padding-inline:15px}
+.workspace .schedule-buttons button:last-child:hover{background:#073e34}
+.workspace .schedule-today{padding:10px var(--gap);border-bottom:1px solid var(--rule)}
+.workspace .schedule-today>div{align-items:center;gap:var(--gap)}
+.workspace .schedule-today h3{color:var(--ink);font-size:calc(var(--ui-size) - 1px)}
+.workspace .schedule-today h3 span{display:block;font-weight:500;color:var(--muted)}
+.workspace .schedule-today button{font-size:calc(var(--ui-size) - 1px);box-shadow:none}
+.workspace .schedule-today button :is(.font-mono,span.mt-0\.5){font-family:inherit;font-size:calc(var(--ui-size) - 2px);opacity:1}
+.workspace .schedule-days{flex:none;background:#f4f8f5;border-bottom:1px solid var(--rule)}
+.workspace .schedule-days>div{font-size:calc(var(--ui-size) - 1px)}
+/* Split the available height equally between the weeks of the month. */
+.workspace .schedule-calendar-grid{flex:1 0 0%;min-height:390px;grid-auto-rows:minmax(0,1fr);background:var(--rule)}
+.workspace .schedule-day{overflow:auto;min-height:0;padding:clamp(4px,.65cqw,12px);gap:3px;background:white}
+.workspace .schedule-day[data-current=false]{background:#f4f8f6}
+.workspace .schedule-day[data-current=false]>div:first-child :is(button,span){opacity:.76}
+.workspace .schedule-event.grayscale{opacity:1;color:var(--muted);filter:grayscale(1)}
+.workspace .schedule-day:hover{background:#f1f8f4}
+.workspace .schedule-day[data-today=true]{background:#f2fbf6;box-shadow:inset 0 0 0 2px var(--pine)}
+.workspace .schedule-day>div:first-child{align-items:center;margin:0;flex:none}
+.workspace .schedule-day>div:first-child button{font-size:calc(var(--ui-size) - 1px)}
+.workspace .schedule-day[data-today=true]>div:first-child button{background:var(--pine)}
+.workspace .schedule-day>div:first-child span{font-size:calc(var(--ui-size) - 3px)}
+.workspace .schedule-event{padding:3px 5px;font-size:calc(var(--ui-size) - 2px);line-height:1.3;min-width:0;flex:none;border-radius:5px}
+.workspace .schedule-event:hover{filter:brightness(.96)}
+.schedule-event-info{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere;word-break:keep-all}
+.schedule-event-time{margin-right:5px;font-size:calc(var(--ui-size) - 3px);font-weight:650;white-space:nowrap}
+.schedule-event-place{font-size:calc(var(--ui-size) - 3px)}
+.workspace .schedule-checklist-grid{gap:var(--gap);min-width:0;min-height:0}
+.workspace .schedule-checklist-grid>div{display:flex;flex-direction:column}
+.workspace .schedule-checklist-card{padding:var(--gap);display:flex;flex-direction:column;min-height:0;flex:1}
+.workspace .schedule-checklist-card h3{font-size:calc(var(--ui-size) + 2px);color:var(--ink)}
+.workspace .schedule-checklist-card>div:first-child{border-bottom:1px solid var(--rule);padding-bottom:10px;margin-bottom:5px;flex-wrap:wrap}
+.workspace .schedule-checklist-card>div:first-child p{padding-left:0;color:var(--muted);font-size:calc(var(--ui-size) - 2px)}
+.workspace .schedule-checklist-card label{color:var(--muted);font-size:calc(var(--ui-size) - 3px);box-shadow:none;padding:4px}
+.workspace .schedule-checklist-list{min-height:0;max-height:36dvh;margin:0 0 8px;padding:0}
+.workspace .schedule-checklist-list>.group{min-height:var(--control-height);padding:1px 0;gap:7px;margin:0;font-size:var(--ui-size)}
+.workspace .schedule-checklist-list>.group:hover{background:#f2f8f4;box-shadow:none}
+.workspace .schedule-checklist-list>.group button:first-of-type{width:22px;height:22px;border-color:#97b4a8;border-radius:6px}
+.workspace .schedule-checklist-list>.group button:first-of-type:hover{border-color:var(--pine);background:#e3f3ec}
+.schedule-rank{font-size:calc(var(--ui-size) - 2px);color:var(--muted);font-weight:700;min-width:18px;text-align:center}
+.workspace .schedule-checklist-card form input{font-size:calc(var(--ui-size) - 1px);height:var(--control-height);border-color:#cbdcd4;padding-inline:12px;padding-block:4px}
+@media(min-width:1280px){
+ .workspace .schedule-calendar-panel{flex:1}
+ .workspace .schedule-checklist-grid{flex:none;width:clamp(306px,25vw,460px)}
+ .workspace .schedule-checklist-grid>div{flex:1 0 auto}
+}
+@media(max-width:1279px){
+ .workspace .schedule-calendar-panel{height:max(662px,calc(100% - 350px));min-height:0;max-height:none}
+ .workspace .schedule-checklist-grid{padding-bottom:env(safe-area-inset-bottom)}
+}
+@container agenda (max-width:890px){
+ .workspace .schedule-tools>div:first-child{display:none}
+ .workspace .schedule-buttons button{padding-inline:8px}
+ .workspace .schedule-month button{width:32px}
+}
+@container agenda (max-width:770px){
+ .workspace .schedule-actions{flex-wrap:wrap;justify-content:space-between}
+ .workspace .schedule-actions>div:first-child{margin-right:0}
+ .workspace .schedule-buttons span.xl\:hidden{display:none}
+ .workspace .schedule-month>span{width:auto;font-size:var(--ui-size)}
+}
+@media(max-width:639px){
+ .workspace .schedule-calendar-panel{height:max(540px,76dvh)}
+ .workspace .schedule-today{display:none}
+ .workspace .schedule-mobile-today{background:white;border-radius:12px;border:1px solid var(--rule)}
+ .workspace .schedule-day{padding:3px}
+ .workspace .schedule-event{font-size:13px;padding:2px}
+ .schedule-event-info{display:block}
+ .schedule-event-time,.schedule-event-title{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;margin-right:0}
+ .schedule-event-time{font-size:12px}
+ .workspace .schedule-day>div:first-child{flex-direction:column;gap:0}
+ .workspace .schedule-day>div:first-child span{max-width:100%;font-size:12px}
+ .workspace .schedule-actions>div:first-child{gap:4px}
+ .workspace .schedule-month button{width:28px}
+ .workspace .schedule-actions>div>button{padding-inline:7px}
+ .workspace .schedule-checklist-list{max-height:60dvh}
+}

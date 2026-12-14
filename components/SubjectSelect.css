@@ -1,0 +1,87 @@
+.subject-select,
+.subject-options {
+  box-sizing: border-box;
+  background: white;
+  border: 1px solid #c4d8cd;
+  color: var(--ink, #18372f);
+  font: inherit;
+  font-size: var(--ui-size, 17px);
+  line-height: 1.4;
+  text-align: left;
+}
+.subject-select,
+.subject-options [role="option"] {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: .6em;
+  cursor: pointer;
+  border-radius: 8px;
+}
+.subject-select {
+  font-weight: 650;
+  padding: 5px .85em;
+  min-height: var(--control-height, 40px);
+}
+.subject-select.ev-subject {
+  flex: 0 0 auto;
+  min-width: 5.6em;
+  max-width: 22%;
+}
+.subject-select.lesson-subject {
+  width: 100%;
+  min-width: 0;
+  padding-inline: 8px;
+  gap: 4px;
+}
+.subject-select span,
+.subject-options span {
+  min-width: 0;
+  white-space: normal;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+.subject-select svg,
+.subject-options svg {
+  width: 1em;
+  height: 1em;
+  flex: none;
+  fill: none;
+  stroke: currentColor;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 2;
+}
+.subject-select svg { color: var(--muted, #536b62); }
+.subject-select[aria-expanded="true"] svg { transform: rotate(180deg); }
+.subject-select:disabled { color: #536b62; background: #eff4f1; cursor: default; }
+.subject-select:not(:disabled):hover,
+.subject-select[aria-expanded="true"] { background: #edf7f2; border-color: #86b4a3; }
+.subject-options {
+  position: fixed;
+  z-index: 250;
+  width: 240px;
+  padding: 5px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-color: #92b5a5 transparent;
+  scrollbar-width: thin;
+  border-radius: 12px;
+  box-shadow: 0 10px 28px #103f3126;
+  font-size: max(17px, var(--ui-size, 17px));
+  font-weight: 550;
+}
+.subject-options [role="option"] {
+  min-height: max(44px, var(--control-height, 40px));
+  padding: 9px 12px;
+}
+.subject-options [role="option"][aria-selected="true"] { color: #075947; font-weight: 700; }
+.subject-options [role="option"]:hover { background: #eff7f3; }
+.subject-options [role="option"][data-active="true"] { background: #dff4ea; }
+.subject-options svg { stroke-width: 2.6; }
+@media (max-width: 740px) {
+  .subject-select.ev-subject { min-width: 4.6em; max-width: 26%; gap: .3em; padding-inline: .5em; }
+}
+@media (max-width: 550px) {
+  .subject-select.ev-subject { font-size: 14px; min-width: 4.4em; max-width: 29%; padding-inline: .4em; }
+}

@@ -322,7 +322,7 @@ const BehaviorLog = ({ student, onAddRecord, onDeleteRecord, onUpdateStudent, se
             ))}
           </select>
         </div>
-        <p className="text-[11px] text-base-content-secondary">기록 내용에 따라 긍정 행동·일반 관찰·지도 필요 항목으로 자동 구분됩니다.</p>
+        <p className="text-xs text-base-content-secondary break-keep">기록 내용에 따라 긍정 행동·일반 관찰·지도 필요 항목으로 자동 구분됩니다.</p>
         <input
           type="text"
           value={context}

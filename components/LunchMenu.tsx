@@ -69,7 +69,7 @@ const colorizeMealItems = (items: string[], isOtherDay: boolean) => {
         } else if (isKimchi) {
             // 다른 날짜는 기본 색상, 오늘은 연한 붉은 계열
             if (!isOtherDay) {
-                classes = 'bg-red-50/70 border-red-100 text-red-500 font-medium';
+                classes = 'bg-red-50/70 border-red-100 text-red-700 font-medium';
             }
         } else {
             // 메인 반찬 추정 (나머지)
@@ -99,9 +99,8 @@ const LoadingSpinner = () => (
     </div>
 );
 
-const NoDataMessage = ({ emoji, message }: { emoji: string, message: string }) => (
+const NoDataMessage = ({ message }: { message: string }) => (
     <div className="text-center text-sm text-base-content-secondary p-4 flex flex-col items-center justify-center">
-        {emoji && <p className="text-2xl mb-2">{emoji}</p>}
         <p>{message}</p>
     </div>
 );
@@ -173,7 +172,6 @@ const LunchMenu = ({ settings }: LunchMenuProps): React.ReactElement => {
             {/* 급식 기준일은 상단 탭 줄(생활기록) 오른쪽에서 표시 — 카드에서는 제목만 */}
             <div className="shrink-0 border-b border-base-300/60 bg-white p-3 sm:p-4">
                 <h2 className="flex items-center gap-2 text-base font-extrabold leading-tight text-primary sm:text-lg">
-                    <span className="shrink-0 text-xl sm:text-2xl" aria-hidden>🍱</span>
                     <span className="min-w-0 [word-break:keep-all]">오늘의 식단</span>
                 </h2>
             </div>
@@ -182,31 +180,31 @@ const LunchMenu = ({ settings }: LunchMenuProps): React.ReactElement => {
                 {/* Today's Lunch Section */}
                 <div className="min-w-0 border-b border-base-300/60 bg-white p-3 sm:p-5 md:border-b-0 md:border-r xl:border-b xl:border-r-0">
                     {isTodayLoading ? <LoadingSpinner /> : !todayMeal ? (
-                        <NoDataMessage emoji="" message="급식 정보가 없습니다." />
+                        <NoDataMessage message="급식 정보가 없습니다." />
                     ) : (
                         <div className="space-y-3">
                             <div className="flex flex-col items-center justify-center gap-0.5 rounded-xl border border-amber-400/80 bg-amber-100 px-3 py-2.5 shadow-sm">
-                                <span className="text-[11px] font-bold text-amber-900">총 칼로리</span>
+                                <span className="text-xs font-bold text-amber-900">총 칼로리</span>
                                 <span className="text-xl font-black tracking-tight text-amber-950 sm:text-2xl">{todayMeal.CAL_INFO}</span>
                             </div>
                             <div className="flex min-w-0 flex-wrap justify-center gap-2 py-1">
                                 {todayMenuItems.map((item, i) => (
-                                    <span key={i} className={`shrink-0 whitespace-nowrap rounded-lg border-2 px-2.5 py-1.5 text-center text-xs font-bold shadow-sm sm:px-3 sm:text-sm ${item.classes}`}>
+                                    <span key={i} className={`max-w-full break-words rounded-lg border-2 px-2.5 py-1.5 text-center text-xs font-bold shadow-sm sm:px-3 sm:text-sm ${item.classes}`}>
                                         {item.name}
                                     </span>
                                 ))}
                             </div>
                             <div className="space-y-1 pt-1 text-xs text-base-content-secondary">
                                 <p className="mb-1 text-center text-xs font-bold leading-tight text-base-content/80">영양 정보 상세</p>
-                                <div className="grid grid-cols-2 gap-x-3 gap-y-0.5 rounded-lg border border-base-200 bg-base-50 px-2.5 py-2 text-[11px] leading-tight sm:gap-y-px sm:px-3 sm:py-2.5 sm:text-xs">
+                                <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,9rem),1fr))] gap-x-4 gap-y-1.5 rounded-lg border border-base-200 bg-base-50 px-3 py-2.5 text-xs leading-snug">
                                     {nutritionItems.map(item => {
                                         const isHighlighted = HIGHLIGHT_NUTRIENTS.has(item.label);
                                         return (
                                             <div
                                                 key={item.label}
-                                                className={`flex min-w-0 items-baseline justify-between gap-1.5 leading-tight ${isHighlighted ? 'font-bold' : ''}`}
+                                                className={`flex min-w-0 items-baseline justify-between gap-1.5 leading-snug ${isHighlighted ? 'font-bold' : ''}`}
                                             >
-                                                <span className={`min-w-0 shrink text-left opacity-80 [word-break:keep-all] ${isHighlighted ? 'text-primary' : ''}`}>{item.label}</span>
+                                                <span className={`min-w-0 shrink text-left break-words ${isHighlighted ? 'text-primary' : ''}`}>{item.label}</span>
                                                 <span className={`shrink-0 whitespace-nowrap tabular-nums ${isHighlighted ? 'text-primary' : ''}`}>{item.value}</span>
                                             </div>
                                         )
@@ -219,32 +217,32 @@ const LunchMenu = ({ settings }: LunchMenuProps): React.ReactElement => {
 
                 {/* Other Day's Lunch Section */}
                 <div className="bg-base-50/50 p-3 max-md:pb-2 md:p-5">
-                    <h3 className="mb-2 flex items-center gap-2 text-sm font-semibold text-base-content-secondary opacity-80 md:mb-3">
+                    <h3 className="mb-2 flex items-center gap-2 text-sm font-semibold text-base-content md:mb-3">
                         <svg xmlns="http://www.w3.org/2000/svg" className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" /></svg>
                         다른 날짜 급식 보기
                     </h3>
 
-                    <div className="mb-2 flex items-center gap-1 opacity-80 transition-opacity hover:opacity-100 max-md:mb-2 md:mb-4">
-                        <button onClick={() => setSelectedDate(prev => adjustDate(prev, -1))} className="p-2 rounded-md hover:bg-base-200 transition-colors">
+                    <div className="mb-2 flex items-center gap-1 md:mb-4">
+                        <button aria-label="이전 날짜" onClick={() => setSelectedDate(prev => adjustDate(prev, -1))} className="p-2 rounded-md hover:bg-base-200 transition-colors">
                             <svg xmlns="http://www.w3.org/2000/svg" className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 19l-7-7 7-7" /></svg>
                         </button>
                         <input
-                            type="date"
+                            type="date" aria-label="급식 날짜"
                             value={selectedDate}
                             onChange={(e) => setSelectedDate(e.target.value)}
-                            className="w-full p-1.5 text-xs font-medium border border-base-300 bg-white rounded-md focus:ring-primary focus:border-primary shadow-sm text-center"
+                            className="w-full min-w-0 p-1.5 text-xs font-medium border border-base-300 bg-white rounded-md focus:ring-primary focus:border-primary shadow-sm text-center"
                         />
-                        <button onClick={() => setSelectedDate(prev => adjustDate(prev, 1))} className="p-2 rounded-md hover:bg-base-200 transition-colors">
+                        <button aria-label="다음 날짜" onClick={() => setSelectedDate(prev => adjustDate(prev, 1))} className="p-2 rounded-md hover:bg-base-200 transition-colors">
                             <svg xmlns="http://www.w3.org/2000/svg" className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" /></svg>
                         </button>
                     </div>
 
                     {isSelectedLoading ? <LoadingSpinner /> : !selectedMeal ? (
-                        <NoDataMessage emoji="" message="선택한 날짜의 급식 정보가 없습니다." />
+                        <NoDataMessage message="선택한 날짜의 급식 정보가 없습니다." />
                     ) : (
                         <div className="flex min-w-0 flex-wrap justify-center gap-1.5">
                             {selectedMenuItems.map((item, index) => (
-                                <span key={index} className={`shrink-0 whitespace-nowrap rounded-md border px-2 py-1.5 text-center text-xs font-semibold ${item.classes}`}>
+                                <span key={index} className={`max-w-full break-words rounded-md border px-2 py-1.5 text-center text-xs font-semibold ${item.classes}`}>
                                     {item.name}
                                 </span>
                             ))}

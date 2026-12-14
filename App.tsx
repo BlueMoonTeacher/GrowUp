@@ -1,11 +1,13 @@
 
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Student } from './types';
-import Dashboard from './components/Dashboard';
+import Dashboard, { type DashboardTab, dashboardTabs } from './components/Dashboard';
+import './workspace.css';
 import StudentForm from './components/StudentForm';
 import SettingsModal from './components/SettingsModal';
 import Login from './components/Login';
 import GrowthLogo from './components/GrowthLogo';
+
 import NoticeBoard from './components/NoticeBoard';
 import { useAppLogic, View } from './hooks/useAppLogic';
 
@@ -32,8 +34,40 @@ export interface AppSettings {
   geminiModel?: string;
 }
 
+const densities = { auto: '자동', roomy: '넓게', compact: '촘촘하게' } as const;
+type Density = keyof typeof densities;
+const densityKey = 'growup.density';
+function getDensity(): Density {
+  try {
+    const saved = localStorage.getItem(densityKey);
+    if (saved === 'roomy' || saved === 'compact') return saved;
+  } catch { /* Storage may be unavailable. */ }
+  return 'auto';
+}
+
 const App = (): React.ReactElement => {
-  const [isHeaderMenuOpen, setIsHeaderMenuOpen] = useState(false);
+  const [activeTab, setActiveTab] = useState<DashboardTab>('growth');
+  const [density, setDensity] = useState<Density>(getDensity);
+  const [openPanel, setOpenPanel] = useState<'menu' | 'density' | null>(null);
+  const toolRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!openPanel) return;
+    const outside = (event: PointerEvent) => {
+      if (!toolRef.current?.contains(event.target as Node)) setOpenPanel(null);
+    };
+    const cancel = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        toolRef.current?.querySelector<HTMLButtonElement>('button[aria-expanded="true"]')?.focus();
+        setOpenPanel(null);
+      }
+    };
+    window.addEventListener('pointerdown', outside);
+    window.addEventListener('keydown', cancel);
+    return () => {
+      window.removeEventListener('pointerdown', outside);
+      window.removeEventListener('keydown', cancel);
+    };
+  }, [openPanel]);
   const [isClassMenuOpen, setIsClassMenuOpen] = useState(false);
   const classMenuRef = useRef<HTMLDivElement>(null);
   const {
@@ -84,7 +118,7 @@ const App = (): React.ReactElement => {
     );
   }, [settings.schoolYearEntries, settings.schoolYear, settings.grade, settings.class]);
 
-  const closeHeaderMenu = () => setIsHeaderMenuOpen(false);
+  const closeHeaderMenu = () => setOpenPanel(null);
 
   const handleHeaderDownloadTemplate = (e: React.MouseEvent<HTMLElement>) => {
     closeHeaderMenu();
@@ -163,7 +197,7 @@ const App = (): React.ReactElement => {
   }
 
   return (
-    <div className="bg-neutral h-[100dvh] flex flex-col text-base-content font-sans overflow-hidden">
+    <div className="workspace" data-density={density}>
       {isLoading && (
         <div className="fixed inset-0 bg-black/50 backdrop-blur-sm flex flex-col items-center justify-center z-[9999]">
           <svg className="animate-spin h-12 w-12 text-white mb-4" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
@@ -191,32 +225,24 @@ const App = (): React.ReactElement => {
         className="hidden"
         accept="image/*,application/pdf"
       />
-      <header className="relative z-[80] bg-base-100 shadow-md border-b border-base-300/70 shrink-0">
-        <div className="w-full px-1 sm:px-4 lg:px-6">
-          <div className="flex justify-between items-center py-2 sm:py-3">
-            <div className="flex min-w-0 items-center space-x-2 sm:space-x-3">
-              <button onClick={() => setView('dashboard')} className="flex min-w-0 items-center space-x-2 sm:space-x-3 focus:outline-none">
-                <GrowthLogo variant="header" />
-                <h1 className="truncate text-left text-lg font-bold tracking-tight text-base-content sm:max-w-[260px] sm:text-2xl xl:max-w-none">
-                  {settings.school || '학급 성장 기록장'}
-                </h1>
+      <header className="site-header">
+        <div className="site-brand">
+          <button type="button" onClick={() => setView('dashboard')} aria-label="학급 성장 기록장 홈" title={settings.school || '학급 성장 기록장'}>
+            <GrowthLogo variant="header" />
+            <span>{settings.school || '학급 성장 기록장'}</span>
+          </button>
+          {settings.grade && settings.class && (
+            <div ref={classMenuRef} className="relative shrink-0">
+              <button type="button" className="class-picker" onClick={() => { closeHeaderMenu(); setIsClassMenuOpen(v => !v); }}
+                disabled={isClassSwitching} aria-expanded={isClassMenuOpen} title="등록된 학급 전환">
+                {isClassSwitching && <span className="loading loading-spinner loading-xs" />}
+                {settings.grade}학년 {settings.class}반
+                <svg viewBox="0 0 16 16" width="15" height="15" fill="none" aria-hidden="true">
+                  <path d="m4 6 4 4 4-4" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round"/>
+                </svg>
               </button>
-              {settings.school && settings.grade && settings.class && (
-                <div ref={classMenuRef} className="relative shrink-0">
-                  <button
-                    type="button"
-                    onClick={() => setIsClassMenuOpen(open => !open)}
-                    disabled={isClassSwitching}
-                    className="flex items-center gap-1 rounded-lg px-1.5 py-1 text-sm font-bold text-primary transition-colors hover:bg-primary/10 focus:outline-none focus:ring-2 focus:ring-primary/30 disabled:cursor-wait disabled:opacity-60 sm:text-lg"
-                    aria-haspopup="menu"
-                    aria-expanded={isClassMenuOpen}
-                    title="등록된 학급 전환"
-                  >
-                    {isClassSwitching && <span className="loading loading-spinner loading-xs" />}
-                    <span className="whitespace-nowrap">{settings.grade}학년 {settings.class}반</span>
-                  </button>
                   {isClassMenuOpen && (
-                    <div className="absolute left-0 top-full z-[120] mt-2 w-64 overflow-hidden rounded-xl border border-base-300 bg-white shadow-2xl" role="menu">
+                    <div className="class-popover absolute top-full z-[120] mt-2 w-64 text-base-content overflow-hidden rounded-xl border border-base-300 bg-white shadow-2xl">
                       <div className="border-b border-base-200 px-3 py-2">
                         <p className="text-xs font-bold text-base-content-secondary">학년도·학급 전환</p>
                       </div>
@@ -227,8 +253,7 @@ const App = (): React.ReactElement => {
                             <button
                               key={`${entry.schoolYear}-${entry.grade}-${entry.class}`}
                               type="button"
-                              role="menuitemradio"
-                              aria-checked={isActive}
+                              aria-pressed={isActive}
                               onClick={async () => {
                                 setIsClassMenuOpen(false);
                                 await handleSwitchClass(entry);
@@ -258,183 +283,76 @@ const App = (): React.ReactElement => {
                   )}
                 </div>
               )}
-              {settings.schoolYear && (
-                <span className="hidden whitespace-nowrap rounded-full border border-base-300 bg-base-200 px-1.5 py-0.5 text-[10px] font-bold text-base-content-secondary sm:inline-block sm:text-xs">
-                  {settings.schoolYear}학년도
-                </span>
-              )}
-            </div>
-
-            {(view === 'dashboard' || view === 'notice') && (
-              <div className="relative flex items-center gap-1 sm:gap-3 shrink-0">
-                <div className="hidden xl:flex items-center gap-1 sm:gap-3 shrink-0">
-                {view === 'dashboard' && (
-                  <button
-                    onClick={handleHeaderDownloadTemplate}
-                    className="hidden lg:flex bg-green-50 text-green-700 border border-green-200 font-semibold py-1.5 px-3 rounded-lg hover:bg-green-100 focus:outline-none transition-colors duration-200 items-center space-x-2 text-sm"
-                    title="학생 기초 조사서 양식 다운로드"
-                  >
-                    <svg xmlns="http://www.w3.org/2000/svg" className="h-4 w-4" viewBox="0 0 20 20" fill="currentColor">
-                      <path fillRule="evenodd" d="M3 17a1 1 0 011-1h12a1 1 0 110 2H4a1 1 0 01-1-1zm3.293-7.707a1 1 0 011.414 0L9 10.586V3a1 1 0 112 0v7.586l1.293-1.293a1 1 0 111.414 1.414l-3 3a1 1 0 01-1.414 0l-3-3a1 1 0 010-1.414z" clipRule="evenodd" />
-                    </svg>
-                    <span>양식 내려받기</span>
-                  </button>
-                )}
-
-                {view === 'dashboard' && (
-                  <button
-                    onClick={handleHeaderImportClick}
-                    title={'파일에서 학생 정보 가져오기'}
-                    className="bg-base-200 text-base-content-secondary font-semibold py-1.5 px-3 rounded-lg hover:bg-base-300 focus:outline-none transition-colors duration-200 flex items-center space-x-2 text-sm hidden sm:flex"
-                  >
-                    <svg xmlns="http://www.w3.org/2000/svg" className="h-4 w-4" viewBox="0 0 20 20" fill="currentColor">
-                      <path fillRule="evenodd" d="M3 17a1 1 0 011-1h12a1 1 0 110 2H4a1 1 0 01-1-1zM6.293 6.707a1 1 0 010-1.414l3-3a1 1 0 011.414 0l3 3a1 1 0 01-1.414 1.414L11 5.414V13a1 1 0 11-2 0V5.414L7.707 6.707a1 1 0 01-1.414 0z" clipRule="evenodd" />
-                    </svg>
-                    <span className="hidden sm:inline">가져오기</span>
-                  </button>
-                )}
-
-                {view === 'dashboard' && (
-                  <button
-                    onClick={handleHeaderShowForm}
-                    className="hidden md:flex bg-primary text-primary-content font-bold py-1.5 px-3 rounded-lg shadow-sm hover:shadow-md hover:bg-primary-focus focus:outline-none transition-all duration-200 items-center space-x-2 text-xs sm:text-sm whitespace-nowrap justify-center"
-                  >
-                    <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5 sm:h-4 sm:w-4" viewBox="0 0 20 20" fill="currentColor">
-                      <path fillRule="evenodd" d="M10 3a1 1 0 011 1v5h5a1 1 0 110 2h-5v5a1 1 0 11-2 0v-5H4a1 1 0 110-2h5V4a1 1 0 011-1z" clipRule="evenodd" />
-                    </svg>
-                    <span className="hidden sm:inline">학생 추가</span>
-                  </button>
-                )}
-
-                <button
-                  onClick={handleHeaderNoticeClick}
-                  className={`py-1.5 px-3 rounded-lg font-bold text-sm transition-all duration-200 shadow-sm ${view === 'notice'
-                    ? 'bg-yellow-500 text-white ring-2 ring-yellow-300'
-                    : 'bg-yellow-400 text-white hover:bg-yellow-500'
-                    }`}
-                >
-                  <span className="hidden sm:inline">공지사항</span>
-                  <span className="sm:hidden">공지</span>
-                </button>
-                </div>
-
-                <button
-                  type="button"
-                  onClick={() => setIsHeaderMenuOpen(prev => !prev)}
-                  className="xl:hidden bg-base-200 text-base-content-secondary font-bold py-1.5 px-3 rounded-lg border border-base-300 hover:bg-base-300 focus:outline-none transition-colors flex items-center gap-2 text-sm"
-                  aria-expanded={isHeaderMenuOpen}
-                  aria-controls="app-header-menu"
-                >
-                  <span>메뉴</span>
-                  <svg
-                    xmlns="http://www.w3.org/2000/svg"
-                    className={`h-4 w-4 transition-transform ${isHeaderMenuOpen ? 'rotate-180' : ''}`}
-                    viewBox="0 0 20 20"
-                    fill="currentColor"
-                  >
-                    <path fillRule="evenodd" d="M5.293 7.293a1 1 0 011.414 0L10 10.586l3.293-3.293a1 1 0 111.414 1.414l-4 4a1 1 0 01-1.414 0l-4-4a1 1 0 010-1.414z" clipRule="evenodd" />
+          <span className="site-year">{settings.schoolYear && settings.schoolYear + '학년도'}</span>
+        </div>
+        {view === 'dashboard' && (
+          <nav className="site-nav" aria-label="주 메뉴">
+            {dashboardTabs.map(([tab, label]) => (
+              <button key={tab} type="button" aria-current={activeTab === tab ? 'page' : undefined}
+                onClick={() => { closeHeaderMenu(); setActiveTab(tab); }}>{label}</button>
+            ))}
+          </nav>
+        )}
+        <div className="site-tools" ref={toolRef}>
+          {view === 'form' && <button onClick={() => { setView('dashboard'); setEditingStudent(null); }}>취소</button>}
+          {view === 'notice' && <button onClick={() => setView('dashboard')}>돌아가기</button>}
+          <button type="button" aria-label="표시 설정" title="표시 설정" aria-expanded={openPanel === 'density'}
+            onClick={() => setOpenPanel(openPanel === 'density' ? null : 'density')}>
+            <svg width="20" height="20" viewBox="0 0 24 24" stroke="currentColor" fill="none" strokeWidth="1.8" aria-hidden="true">
+              <path d="M3 7h3m5 0h10M3 17h10m5 0h3"/><circle cx="8.5" cy="7" r="2.5"/><circle cx="15.5" cy="17" r="2.5"/>
+            </svg>
+            <span>표시 설정</span>
+          </button>
+          <button type="button" aria-expanded={openPanel === 'menu'} aria-label="메뉴" title="학생 관리와 설정"
+            onClick={() => setOpenPanel(openPanel === 'menu' ? null : 'menu')}>
+            <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true">
+              <path d="M3 6h18M3 12h18M3 18h18"/>
+            </svg>
+            <span>메뉴</span>
+          </button>
+          {openPanel === 'density' && (
+            <div className="site-popover" role="group" aria-label="표시 밀도">
+              <strong>표시 밀도</strong>
+              {(Object.keys(densities) as Density[]).map(value => (
+                <button key={value} type="button" aria-pressed={density === value} onClick={() => {
+                  setDensity(value);
+                  try { localStorage.setItem(densityKey,value); } catch { /* Keep in memory. */ }
+                }}>
+                  <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
+                    <path d={value === 'auto' ? 'M3 4h18v13H3zM12 17v3M7 20h10' : value === 'roomy' ? 'M3 5h18M3 12h18M3 19h18' : 'M3 6h18M3 10h18M3 14h18M3 18h18'}/>
                   </svg>
+                  {densities[value]}
+                  {density === value && <svg aria-hidden="true" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2" style={{marginLeft:'auto'}}><path d="m4 13 5 5L20 6"/></svg>}
                 </button>
-
-                {isHeaderMenuOpen && (
-                  <div
-                    id="app-header-menu"
-                    className="absolute right-0 top-full z-[100] mt-2 w-56 rounded-xl border border-base-300 bg-white p-2 shadow-xl xl:hidden"
-                  >
-                    <div className="grid grid-cols-1 gap-1">
-                      {view === 'dashboard' && (
-                        <>
-                          <button
-                            type="button"
-                            onClick={handleHeaderDownloadTemplate}
-                            className="flex items-center gap-2 rounded-lg px-3 py-2 text-left text-sm font-bold text-green-700 hover:bg-green-50"
-                          >
-                            <span>양식 내려받기</span>
-                          </button>
-                          <button
-                            type="button"
-                            onClick={handleHeaderImportClick}
-                            className="flex items-center gap-2 rounded-lg px-3 py-2 text-left text-sm font-bold text-base-content-secondary hover:bg-base-100"
-                          >
-                            <span>가져오기</span>
-                          </button>
-                          <button
-                            type="button"
-                            onClick={handleHeaderShowForm}
-                            className="flex items-center gap-2 rounded-lg px-3 py-2 text-left text-sm font-bold text-primary hover:bg-primary/10"
-                          >
-                            <span>학생 추가</span>
-                          </button>
-                        </>
-                      )}
-                      <button
-                        type="button"
-                        onClick={handleHeaderNoticeClick}
-                        className="flex items-center gap-2 rounded-lg px-3 py-2 text-left text-sm font-bold text-yellow-700 hover:bg-yellow-50"
-                      >
-                        <span>공지사항</span>
-                      </button>
-                      <button
-                        type="button"
-                        onClick={handleHeaderSettingsClick}
-                        className="flex items-center gap-2 rounded-lg px-3 py-2 text-left text-sm font-bold text-base-content-secondary hover:bg-base-100"
-                      >
-                        <span>설정</span>
-                      </button>
-                      <button
-                        type="button"
-                        onClick={handleHeaderLogout}
-                        className="flex items-center gap-2 rounded-lg px-3 py-2 text-left text-sm font-bold text-red-500 hover:bg-red-50"
-                      >
-                        <span>로그아웃</span>
-                      </button>
-                    </div>
-                  </div>
-                )}
-
-                <div className="hidden xl:flex items-center gap-1 sm:gap-2 pl-2 sm:pl-3 ml-2 sm:ml-3 border-l border-base-300">
-                  <button
-                    onClick={handleHeaderSettingsClick}
-                    className="bg-transparent text-base-content-secondary p-1.5 rounded-full hover:bg-base-200 focus:outline-none transition-colors"
-                    title="설정">
-                    <svg xmlns="http://www.w3.org/2000/svg" className="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2">
-                      <path strokeLinecap="round" strokeLinejoin="round" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z" />
-                      <path strokeLinecap="round" strokeLinejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
-                    </svg>
-                  </button>
-                  <div className="text-right hidden md:block">
-                    <p className="text-sm font-bold text-base-content leading-tight truncate max-w-[120px]" title={user.displayName}>{user.displayName}</p>
-                    <p className="text-xs text-base-content-secondary leading-tight truncate max-w-[120px]" title={user.email}>{user.email}</p>
-                  </div>
-                  <button
-                    onClick={handleHeaderLogout}
-                    className="bg-transparent text-base-content-secondary p-1.5 rounded-full hover:bg-red-100 hover:text-red-500 focus:outline-none transition-colors"
-                    title="로그아웃">
-                    <svg xmlns="http://www.w3.org/2000/svg" className="h-6 w-6" viewBox="0 0 20 20" fill="currentColor">
-                      <path fillRule="evenodd" d="M3 3a1 1 0 00-1 1v12a1 1 0 102 0V4a1 1 0 00-1-1zm10.293 9.293a1 1 0 001.414 1.414l3-3a1 1 0 000-1.414l-3-3a1 1 0 10-1.414 1.414L14.586 9H7a1 1 0 100 2h7.586l-1.293 1.293z" clipRule="evenodd" />
-                    </svg>
-                  </button>
-                </div>
-              </div>
-            )}
-            {view === 'form' && (
-              <button
-                onClick={() => { setView('dashboard'); setEditingStudent(null); }}
-                className="bg-base-200 text-base-content-secondary font-semibold py-2 px-4 rounded-lg hover:bg-base-300 focus:outline-none focus:ring-2 focus:ring-primary focus:ring-opacity-75 transition-colors duration-200 flex items-center space-x-2 text-sm"
-              >
-                <svg xmlns="http://www.w3.org/2000/svg" className="h-4 w-4" viewBox="0 0 20 20" fill="currentColor">
-                  <path fillRule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zm.707-10.293a1 1 0 00-1.414-1.414L7 8.586 5.707 7.293a1 1 0 00-1.414 1.414L5.586 10l-1.293 1.293a1 1 0 101.414 1.414L7 11.414l1.293 1.293a1 1 0 001.414-1.414L8.414 10l1.293-1.293z" clipRule="evenodd" />
-                </svg>
-                <span className="hidden sm:inline">취소</span>
-              </button>
-            )}
-          </div>
+              ))}
+              <p>자동을 선택하면 창 크기에 맞춰 글자와 줄 간격을 조절합니다.</p>
+            </div>
+          )}
+          {openPanel === 'menu' && (
+            <div className="site-popover">
+              <strong>{user.displayName || '교사'}</strong>
+              <p>{user.email}</p>
+              <hr />
+              {view === 'dashboard' && <>
+                <button type="button" onClick={handleHeaderShowForm}>학생 추가</button>
+                <button type="button" onClick={handleHeaderImportClick}>가져오기</button>
+                <button type="button" onClick={handleHeaderDownloadTemplate}>양식 내려받기</button>
+                <hr />
+              </>}
+              {view !== 'form' && <button type="button" onClick={handleHeaderNoticeClick}>공지사항</button>}
+              <button type="button" onClick={handleHeaderSettingsClick}>설정</button>
+              <button type="button" onClick={handleHeaderLogout}>로그아웃</button>
+              <p>제작자　푸른달 선생님</p>
+            </div>
+          )}
         </div>
       </header>
 
-      <main className="flex-1 w-full min-h-0 overflow-hidden px-1 py-2 transition-all sm:px-4 sm:py-4 lg:px-6 pb-16 sm:pb-4">
+      <main className={view === 'dashboard' ? 'app-main' : 'app-main sub-page'}>
         {view === 'dashboard' ? (
           <Dashboard
+            activeTab={activeTab}
+            onAddStudent={handleHeaderShowForm}
             students={students}
             selectedStudent={selectedStudent}
             onSelectStudent={onSelectStudent}
@@ -459,11 +377,6 @@ const App = (): React.ReactElement => {
           </div>
         )}
       </main>
-      <footer className="pointer-events-none fixed bottom-[max(0.75rem,env(safe-area-inset-bottom,0px))] right-3 z-30 text-[10px] text-base-content-secondary/90 sm:bottom-4 sm:right-6 sm:z-50 sm:text-xs">
-        <span className="pointer-events-auto rounded-full border border-base-300/40 bg-base-100/90 px-2 py-1 shadow-sm backdrop-blur-sm sm:px-3">
-          제작자: 푸른달 선생님
-        </span>
-      </footer>
     </div>
   );
 };

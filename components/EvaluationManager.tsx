@@ -1,4 +1,8 @@
 
+import './Evaluation.css';
+import './EvaluationReview.css';
+import SeteukBatchModal from './SeteukBatchModal';
+import { SubjectSelect } from './SubjectSelect';
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { firestore, auth } from '../firebase';
 import { Student, Assessment, EvaluationRecord, EvaluationLevel, EvaluationExceptionReason } from '../types';
@@ -40,12 +44,7 @@ const SUBJECT_COLORS: Record<string, string> = {
     '안전': 'bg-amber-100 text-amber-800 border-amber-200',
 };
 
-const getSubjectColor = (subject: string, isActive: boolean = false) => {
-    if (isActive) {
-        return SUBJECT_COLORS[subject]?.replace('bg-', 'bg-').replace('text-', 'text-').replace('100', '500').replace('800', 'white') || 'bg-gray-600 text-white';
-    }
-    return SUBJECT_COLORS[subject] || 'bg-white border-base-300 text-base-content';
-};
+const getSubjectColor = (subject: string) => SUBJECT_COLORS[subject] || 'bg-white border-base-300 text-base-content';
 
 const sortSubjects = (a: string, b: string) => {
     const indexA = SUBJECT_ORDER.indexOf(a);
@@ -169,7 +168,7 @@ const AssessmentPreviewModal = ({
             >
                 <div className="p-4 border-b border-base-200 bg-base-50 flex justify-between items-center rounded-t-xl">
                     <h3 className="text-xl font-bold text-base-content flex items-center gap-2">
-                        <span>📋</span> 추출된 평가 계획 확인
+                        추출된 평가 계획 확인
                     </h3>
                     <button onClick={onClose} className="text-gray-500 hover:text-gray-800">
                         <svg className="w-6 h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" /></svg>
@@ -178,7 +177,7 @@ const AssessmentPreviewModal = ({
                 
                 <div className="flex-1 overflow-auto custom-scrollbar p-4 bg-base-100">
                     <div className="alert bg-blue-50 border-blue-200 text-blue-800 text-sm mb-4">
-                        💡 AI가 추출한 내용을 확인하세요. <strong>교과, 학기, 내용</strong>이 올바르지 않다면 직접 수정할 수 있습니다. <br/>
+                        AI가 추출한 내용을 확인하세요. <strong>교과, 학기, 내용</strong>이 올바르지 않다면 직접 수정할 수 있습니다. <br/>
                         확인이 완료되면 우측 하단의 <strong>'저장하기'</strong> 버튼을 눌러주세요. (Enter)
                     </div>
                     <table className="w-full min-w-[1120px] text-sm border-collapse table-fixed">
@@ -712,7 +711,7 @@ const AssessmentSetup = ({
                 <div className="lg:hidden mx-auto -mt-1 mb-3 h-1.5 w-10 rounded-full bg-gray-300" aria-hidden="true" />
                 <div className="flex justify-between items-center mb-4">
                     <h3 className="font-bold text-lg flex items-center gap-2 text-base-content">
-                        {editingId ? <span className="text-primary">✏️ 평가 계획 수정</span> : <span className="text-primary">+ 평가 계획 등록</span>}
+                        {editingId ? <span className="text-primary">평가 계획 수정</span> : <span className="text-primary">+ 평가 계획 등록</span>}
                     </h3>
                     <div className="flex items-center gap-1.5">
                         {!editingId && (
@@ -791,780 +790,530 @@ const AssessmentSetup = ({
     );
 };
 
-const EvaluationEntry = ({ 
-    students, 
-    assessments, 
-    evaluations, 
-    onSave,
-    navigateToAssessmentId
-}: { 
-    students: Student[], 
-    assessments: Assessment[], 
-    evaluations: Record<string, Record<string, EvaluationRecord>>, 
-    onSave: (aid: string, updates: { studentId: string, level: EvaluationLevel, exceptionReason?: EvaluationExceptionReason }[]) => Promise<void>,
-    navigateToAssessmentId?: string
+const evaluationTabs: Record<Tab, string> = {
+    entry: '평가 입력', missing: '미입력 현황', seteuk: '세특 관리', setup: '평가 계획 설정'
+};
+const grades = [['high', '잘함'], ['middle', '보통'], ['low', '노력요함'], ['none', '미실시']] as const;
+
+const EvalIcon = ({ name }: { name: 'save' | 'book' | 'down' | 'close' | 'check' }) => (
+    <svg className="ev-icon" aria-hidden="true" viewBox="0 0 24 24">
+        <path d={{
+            save: 'M5 3h11l5 5v11q0 2-2 2H5q-2 0-2-2V5q0-2 2-2Zm2 0v6h9V3M7 21v-8h10v8',
+            book: 'M2 4q6-1 10 2 4-3 10-2v15q-5-1-10 2-5-3-10-2ZM12 6v15',
+            down: 'm5.5 9 6.5 6.5L18.5 9', close: 'M6 6l12 12M18 6 6 18', check: 'm5 12 4.8 4.8L19 7'
+        }[name]} />
+    </svg>
+);
+
+const EvaluationBar = ({active, navigate, children}: {
+    active: Tab, navigate: (tab: Tab) => void, children?: React.ReactNode
+}) => (
+    <div className="work-bar ev-bar">
+        <h1 className="work-title">학생평가</h1>
+        <nav className="work-tabs" aria-label="학생평가">
+            {(Object.keys(evaluationTabs) as Tab[]).map(tab =>
+                <button key={tab} onClick={() => navigate(tab)} aria-current={tab === active ? 'page' : undefined}>{evaluationTabs[tab]}</button>
+            )}
+        </nav>
+        {children && <div className="work-actions">{children}</div>}
+    </div>
+);
+
+type EntryChange = { level: EvaluationLevel, exceptionReason?: EvaluationExceptionReason | '' };
+
+const isUnrecorded = (record?: EntryChange) => !record?.level || (record.level === 'none' && !record.exceptionReason);
+
+const EvaluationEntry = ({ students, assessments, evaluations, onSave, navigateToAssessmentId, navigate }: {
+    students: Student[],
+    assessments: Assessment[],
+    evaluations: Record<string, Record<string, EvaluationRecord>>,
+    onSave: (aid: string, updates: {studentId: string, level: EvaluationLevel, exceptionReason?: EvaluationExceptionReason}[]) => Promise<void>,
+    navigateToAssessmentId?: string, navigate: (tab: Tab) => void
 }) => {
-    const { showAlert, showConfirm } = useModal();
-    const [selectedSemester, setSelectedSemester] = useState(getCurrentSemester()); 
-    const [selectedSubject, setSelectedSubject] = useState<string>('');
-    const [selectedDomain, setSelectedDomain] = useState<string>('');
-    const [selectedAssessId, setSelectedAssessId] = useState<string>('');
-    
-    // Local Draft State
-    const [unsavedChanges, setUnsavedChanges] = useState<Record<string, EvaluationLevel>>({});
-    const [unsavedReasons, setUnsavedReasons] = useState<Record<string, EvaluationExceptionReason | ''>>({});
-    const [isSaving, setIsSaving] = useState(false);
+    const {showAlert, showConfirm} = useModal();
+    const entry = assessments.find(a => a.id === navigateToAssessmentId);
+    const [semester, setSemester] = useState(entry?.semester || getCurrentSemester());
+    const [subject, setSubject] = useState(entry?.subject);
+    const [domain, setDomain] = useState(entry?.domain || '영역 없음');
+    const [assessmentId, setAssessmentId] = useState(entry?.id);
+    const [changes, setChanges] = useState<Record<string, EntryChange>>({});
+    const [saving, setSaving] = useState(false);
+    const [missingOnly, setMissingOnly] = useState(() => !!entry && students.some(s => isUnrecorded(evaluations[entry.id]?.[s.id])));
+    const [criteria, setCriteria] = useState<boolean | null>(null);
+    const [wide, setWide] = useState(() => window.matchMedia('(min-width:1600px)').matches);
+    const [twoColumns, setTwoColumns] = useState(false);
+    const [activeStudent, setActiveStudent] = useState('');
+    const roster = useRef<HTMLDivElement>(null);
+    const criteriaToggle = useRef<HTMLButtonElement>(null);
+    const open = criteria ?? wide;
 
-    const navigationTarget = useMemo(
-        () => navigateToAssessmentId ? assessments.find(a => a.id === navigateToAssessmentId) : undefined,
-        [navigateToAssessmentId, assessments]
-    );
-
-    // Reset local changes when assessment changes
-    useEffect(() => {
-        setUnsavedChanges({});
-        setUnsavedReasons({});
-    }, [selectedAssessId]);
-
-    const hasChanges = Object.keys(unsavedChanges).length > 0;
-
-    const semesterAssessments = useMemo(() => {
-        return assessments.filter(a => a.semester === selectedSemester && !a.isExcluded);
-    }, [assessments, selectedSemester]);
-    
-    const subjects = useMemo(() => Array.from(new Set(semesterAssessments.map(a => a.subject))).sort(sortSubjects), [semesterAssessments]);
-    
-    useEffect(() => {
-        if (navigationTarget) return;
-        if (subjects.length > 0 && !subjects.includes(selectedSubject)) {
-            setSelectedSubject(subjects[0]);
-        }
-    }, [subjects, selectedSubject, navigationTarget]);
-
-    const subjectAssessments = useMemo(() => semesterAssessments.filter(a => a.subject === selectedSubject), [semesterAssessments, selectedSubject]);
-    
-    const domains = useMemo(() => Array.from(new Set(subjectAssessments.map(a => a.domain || '영역 없음'))).sort(), [subjectAssessments]);
-    
-    useEffect(() => {
-        if (navigationTarget) return;
-        if (domains.length > 0) {
-             if (!domains.includes(selectedDomain)) {
-                 setSelectedDomain(domains[0]);
-             }
-        } else {
-            setSelectedDomain('');
-        }
-    }, [domains, selectedDomain, navigationTarget]);
-
-    const domainAssessments = useMemo(() => subjectAssessments.filter(a => (a.domain || '영역 없음') === selectedDomain), [subjectAssessments, selectedDomain]);
+    const available = assessments.filter(a => a.semester === semester && !a.isExcluded);
+    const subjects = [...new Set(available.map(a => a.subject))].sort(sortSubjects);
+    const currentSubject = subjects.find(s => s === subject) || subjects[0];
+    const inSubject = available.filter(a => a.subject === currentSubject);
+    const domains = [...new Set(inSubject.map(a => a.domain || '영역 없음'))].sort();
+    const currentDomain = domains.find(d => d === domain) || domains[0];
+    const topics = inSubject.filter(a => (a.domain || '영역 없음') === currentDomain);
+    const selected = topics.find(a => a.id === assessmentId) || topics[0];
+    const saved = evaluations[selected?.id] || {};
+    const dirty = Object.keys(changes).length;
+    const sorted = useMemo(() => [...students].sort(byStudentNumber), [students]);
+    const score = (id: string): EntryChange | undefined => changes[id] || saved[id];
+    const isMissing = ({id}: Student) => isUnrecorded(score(id));
+    const missing = sorted.filter(isMissing);
+    const visible = missingOnly ? missing : sorted;
+    const midpoint = Math.ceil(visible.length / 2);
+    const groups = twoColumns && visible.length > 1 ? [visible.slice(0, midpoint), visible.slice(midpoint)] : [visible];
 
     useEffect(() => {
-        if (navigationTarget) return;
-        if (domainAssessments.length > 0) {
-             if (!domainAssessments.find(a => a.id === selectedAssessId)) {
-                 setSelectedAssessId(domainAssessments[0].id);
-             }
-        } else {
-            setSelectedAssessId('');
-        }
-    }, [domainAssessments, selectedAssessId, navigationTarget]);
-
+        const query = window.matchMedia('(min-width:1600px)');
+        const sync = () => setWide(query.matches);
+        query.addEventListener('change', sync);
+        return () => query.removeEventListener('change', sync);
+    }, []);
     useEffect(() => {
-        if (!navigationTarget) return;
-        setSelectedSemester(navigationTarget.semester);
-        setSelectedSubject(navigationTarget.subject);
-        setSelectedDomain(navigationTarget.domain || '영역 없음');
-        setSelectedAssessId(navigationTarget.id);
-    }, [navigationTarget]);
-
-
-    const selectedAssessment = assessments.find(a => a.id === selectedAssessId);
-    const currentEvaluations: Record<string, EvaluationRecord> = evaluations[String(selectedAssessId)] || {};
-
-    // Helper to get current display level (draft or saved)
-    const getLevel = (studentId: string): EvaluationLevel | undefined => {
-        if (unsavedChanges[studentId] !== undefined) {
-            // If explicitly 'none' in draft, return undefined or 'none' logic depending on display preference
-            // Here 'none' means "Clear/Not Evaluated"
-            return unsavedChanges[studentId];
-        }
-        return currentEvaluations[studentId]?.level;
-    };
-
-    const getExceptionReason = (studentId: string): EvaluationExceptionReason | '' | undefined => {
-        if (Object.prototype.hasOwnProperty.call(unsavedReasons, studentId)) return unsavedReasons[studentId];
-        return currentEvaluations[studentId]?.exceptionReason;
-    };
-
-    const stats = useMemo(() => {
-        let h = 0, m = 0, l = 0, n = 0, exception = 0;
-        students.forEach(s => {
-            const lvl = getLevel(s.id);
-            if (lvl === 'high') h++;
-            else if (lvl === 'middle') m++;
-            else if (lvl === 'low') l++;
-            else if (lvl === 'none' && getExceptionReason(s.id)) exception++;
-            else n++;
+        if (!roster.current) return;
+        const observer = new ResizeObserver(([{contentRect}]) => {
+            setTwoColumns(contentRect.width >= 940 && contentRect.width > contentRect.height * .85);
         });
-        return { h, m, l, n, exception, total: students.length, done: h+m+l+exception };
-    }, [currentEvaluations, unsavedChanges, unsavedReasons, students]);
+        observer.observe(roster.current);
+        return () => observer.disconnect();
+    }, [selected?.id]);
+    useEffect(() => {
+        if (!open) return;
+        const close = (e: KeyboardEvent) => {
+            if (e.key === 'Escape') { setCriteria(false); criteriaToggle.current?.focus(); }
+        };
+        document.addEventListener('keydown', close);
+        return () => document.removeEventListener('keydown', close);
+    }, [open]);
 
-    const studentSections = useMemo(() => {
-        const boys = students.filter(s => String(s.gender || '').trim().startsWith('남'));
-        const girls = students.filter(s => String(s.gender || '').trim().startsWith('여'));
-        const others = students.filter(s => {
-            const gender = String(s.gender || '').trim();
-            return !gender || (!gender.startsWith('남') && !gender.startsWith('여'));
-        });
-
-        return [
-            { title: '남학생', students: boys },
-            { title: '여학생', students: girls },
-            ...(others.length > 0 ? [{ title: '성별 미지정', students: others }] : [])
-        ].filter(section => section.students.length > 0);
-    }, [students]);
-
-    const handleLevelChange = (studentId: string, newLevel: EvaluationLevel) => {
-        setUnsavedChanges(prev => {
-            // Toggle logic: if clicking the same level as currently selected (draft or saved), clear it (set to 'none')
-            const currentLevel = getLevel(studentId);
-            if (currentLevel === newLevel && newLevel !== 'none') {
-                setUnsavedReasons(reasons => {
-                    const next = { ...reasons };
-                    delete next[studentId];
-                    return next;
-                });
-                return { ...prev, [studentId]: 'none' };
-            }
-            setUnsavedReasons(reasons => {
-                const next = { ...reasons };
-                delete next[studentId];
-                return next;
-            });
-            return { ...prev, [studentId]: newLevel };
-        });
+    const leave = async (action: () => void) => {
+        if (saving || (dirty && !await showConfirm('저장하지 않은 변경 ' + dirty + '건을 취소하시겠습니까?'))) return;
+        setChanges({});
+        setActiveStudent('');
+        setMissingOnly(false);
+        roster.current?.scrollTo(0, 0);
+        action();
     };
-
-    const handleExceptionClick = (studentId: string) => {
-        setUnsavedChanges(prev => ({ ...prev, [studentId]: 'none' }));
-        setUnsavedReasons(prev => ({ ...prev, [studentId]: getExceptionReason(studentId) || '' }));
-    };
-
-    const handleBatchLocalUpdate = (level: EvaluationLevel) => {
-        const changes: Record<string, EvaluationLevel> = {};
-        students.forEach(s => {
-            changes[s.id] = level;
-        });
-        setUnsavedReasons({});
-        setUnsavedChanges(prev => ({ ...prev, ...changes }));
-    };
-
-    const handleSaveClick = async (e: React.MouseEvent) => {
-        e.preventDefault();
-        e.stopPropagation();
-        
-        if (!selectedAssessId) return;
-        const missingReasonStudent = Object.entries(unsavedChanges).find(([studentId, level]) =>
-            level === 'none' && Object.prototype.hasOwnProperty.call(unsavedReasons, studentId) && !unsavedReasons[studentId]
-        );
-        if (missingReasonStudent) {
-            const student = students.find(item => item.id === missingReasonStudent[0]);
-            await showAlert(`${student?.name.hangul || '학생'}의 평가 미실시 사유를 선택해 주세요.`);
+    const save = async () => {
+        if (!selected || !dirty || saving) return;
+        const invalid = sorted.find(s => changes[s.id]?.exceptionReason === '');
+        if (invalid) {
+            await showAlert(invalid.name.hangul + ' 학생의 평가 미실시 사유를 선택해 주세요.');
+            roster.current?.querySelector<HTMLSelectElement>('select:invalid')?.focus();
             return;
         }
-        setIsSaving(true);
+        setSaving(true);
         try {
-            // Convert unsavedChanges map to array for parent handler
-            const updates = Object.entries(unsavedChanges).map(([studentId, level]) => ({ 
-                studentId, 
-                level: level as EvaluationLevel,
-                exceptionReason: unsavedReasons[studentId] || undefined
-            }));
-            await onSave(selectedAssessId, updates);
-            setUnsavedChanges({});
-            setUnsavedReasons({});
-        } catch (e) {
-            console.error(e);
+            await onSave(selected.id, Object.entries(changes).map(([studentId, value]) =>
+                ({studentId, level: value.level, exceptionReason: value.exceptionReason || undefined})
+            ));
+            setChanges({});
+        } catch (error) {
+            console.error(error);
         } finally {
-            setIsSaving(false);
+            setSaving(false);
         }
     };
-
-    const handleCancelChanges = () => {
-        if (confirm("변경 사항을 취소하시겠습니까?")) {
-            setUnsavedChanges({});
-            setUnsavedReasons({});
-        }
-    };
-
-    return (
-        <div className="h-full flex flex-col p-2 sm:p-4 gap-4 overflow-hidden relative">
-            {/* Header: Selectors & SAVE BUTTON */}
-            <div className="bg-base-50 p-4 rounded-xl border border-base-300 flex flex-col gap-3 shrink-0">
-                {/* Row 1: Semesters & Subjects */}
-                <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-3">
-                    <div className="flex items-center gap-4 overflow-x-auto custom-scrollbar w-full xl:w-auto pb-1 xl:pb-0">
-                        <div className="flex bg-white rounded-lg p-1 border border-base-300 shadow-sm shrink-0">
-                            {['1', '2'].map((sem) => (
-                                <button
-                                    key={sem}
-                                    onClick={() => setSelectedSemester(sem)}
-                                    className={`px-3 py-1 rounded-md text-xs font-bold transition-all ${selectedSemester === sem ? 'bg-primary text-primary-content shadow-sm' : 'text-base-content-secondary hover:bg-base-50'}`}
-                                >
-                                    {sem}학기
-                                </button>
-                            ))}
-                        </div>
-                        <div className="w-px h-6 bg-gray-300 mx-2 hidden xl:block"></div>
-                        <div className="flex gap-2 p-1.5">
-                            {subjects.map(subj => (
-                                <button
-                                    key={subj}
-                                    onClick={() => setSelectedSubject(subj)}
-                                    className={`px-4 py-1.5 rounded-full text-sm font-bold border transition-all whitespace-nowrap shadow-sm
-                                        ${selectedSubject === subj 
-                                            ? `${getSubjectColor(subj, true)} transform scale-105 ring-2 ring-offset-1 ring-current`
-                                            : `${getSubjectColor(subj, false)} hover:bg-gray-100 text-gray-600`
-                                        }
-                                    `}
-                                >
-                                    {subj}
-                                </button>
-                            ))}
-                             {subjects.length === 0 && <span className="text-xs text-gray-400 py-2">등록된 평가 없음</span>}
-                        </div>
-                    </div>
-
-                    {/* SAVE BUTTONS (Top Right) */}
-                    <div className="flex items-center gap-2 shrink-0 ml-auto">
-                        {hasChanges && (
-                            <button
-                                type="button"
-                                onClick={handleCancelChanges}
-                                className="px-4 py-2 rounded-lg font-bold text-gray-600 bg-white border border-gray-300 hover:bg-gray-100 text-sm transition-all"
-                                disabled={isSaving}
-                            >
-                                취소
-                            </button>
-                        )}
-                        <button
-                            type="button"
-                            onClick={handleSaveClick}
-                            disabled={!hasChanges || isSaving}
-                            className={`px-6 py-2 rounded-lg font-bold text-white shadow-md transition-all text-sm flex items-center gap-2
-                                ${hasChanges 
-                                    ? 'bg-primary hover:bg-primary-focus cursor-pointer' 
-                                    : 'bg-gray-300 cursor-not-allowed text-gray-500 opacity-50' 
-                                }
-                            `}
-                        >
-                            {isSaving ? <span className="loading loading-spinner loading-xs"></span> : null}
-                            {hasChanges ? `${Object.keys(unsavedChanges).length}건 저장` : '저장'}
-                        </button>
-                    </div>
-                </div>
-
-                {/* Row 2: Domain & Assessment Selectors */}
-                {subjects.length > 0 && (
-                    <div className="grid grid-cols-1 xl:grid-cols-[minmax(260px,auto)_minmax(0,1fr)] gap-3 items-end">
-                        <div className="flex flex-col gap-1 min-w-0">
-                            <label className="text-xs font-bold text-gray-500 ml-1">영역</label>
-                            <div className="flex flex-wrap gap-2">
-                                {domains.map(d => (
-                                    <button
-                                        key={d}
-                                        type="button"
-                                        onClick={() => setSelectedDomain(d)}
-                                        className={`px-3 py-1.5 rounded-lg border text-xs font-bold transition-all ${
-                                            selectedDomain === d
-                                                ? 'bg-primary text-primary-content border-primary shadow-sm'
-                                                : 'bg-white text-gray-600 border-base-300 hover:border-primary/50 hover:bg-green-50'
-                                        }`}
-                                    >
-                                        {d}
-                                    </button>
-                                ))}
-                            </div>
-                        </div>
-                        <div className="flex flex-col gap-1 min-w-0">
-                            <label className="text-xs font-bold text-gray-500 ml-1">성취기준 / 평가요소</label>
-                            <select 
-                                className="w-full p-2.5 rounded-lg border border-base-300 bg-white text-sm font-bold focus:ring-2 focus:ring-primary"
-                                value={selectedAssessId}
-                                onChange={e => setSelectedAssessId(e.target.value)}
-                            >
-                                {domainAssessments.map(a => (
-                                    <option key={a.id} value={a.id}>
-                                        {a.evaluationElement}  {a.achievementStandard ? `(${a.achievementStandard})` : ''}
-                                    </option>
-                                ))}
-                                {domainAssessments.length === 0 && <option value="">이 영역에 등록된 평가가 없습니다.</option>}
-                            </select>
-                        </div>
-                    </div>
-                )}
-            </div>
-
-            {selectedAssessment ? (
-                <div className="flex-1 flex flex-col lg:flex-row gap-4 overflow-hidden min-h-0 relative">
-                    <div className="flex-1 bg-white border border-base-300 rounded-xl flex flex-col shadow-sm overflow-hidden min-h-0 relative">
-                        <div className="p-2 border-b border-base-200 bg-base-50/50 flex justify-end gap-2 items-center overflow-x-auto custom-scrollbar shrink-0">
-                            <span className="text-xs font-bold text-gray-500 mr-1 whitespace-nowrap">일괄 입력 (저장 전):</span>
-                            <button onClick={() => handleBatchLocalUpdate('high')} className="px-3 py-1 bg-green-100 text-green-800 text-xs font-bold rounded border border-green-200 hover:bg-green-200 transition-colors whitespace-nowrap">전체 잘함</button>
-                            <button onClick={() => handleBatchLocalUpdate('middle')} className="px-3 py-1 bg-yellow-100 text-yellow-800 text-xs font-bold rounded border border-yellow-200 hover:bg-yellow-200 transition-colors whitespace-nowrap">전체 보통</button>
-                            <button onClick={() => handleBatchLocalUpdate('low')} className="px-3 py-1 bg-red-100 text-red-800 text-xs font-bold rounded border border-red-200 hover:bg-red-200 transition-colors whitespace-nowrap">전체 노력</button>
-                            <div className="w-px h-4 bg-gray-300 mx-1"></div>
-                            <button onClick={() => handleBatchLocalUpdate('none')} className="px-3 py-1 bg-gray-100 text-gray-600 text-xs font-bold rounded border border-gray-300 hover:bg-gray-200 transition-colors whitespace-nowrap">전체 초기화</button>
-                        </div>
-
-                        <div className="flex-1 overflow-auto custom-scrollbar relative bg-white p-3 pb-40">
-                            <div className="grid grid-cols-1 xl:grid-cols-2 gap-3">
-                                {studentSections.map(section => {
-                                    const sectionTone = section.title === '남학생'
-                                        ? 'border-blue-200 bg-blue-50 text-blue-950'
-                                        : section.title === '여학생'
-                                            ? 'border-rose-200 bg-rose-50 text-rose-950'
-                                            : 'border-gray-300 bg-gray-50 text-gray-800';
-
-                                    return (
-                                    <div key={section.title} className={`rounded-xl border bg-white overflow-hidden shadow-sm ${sectionTone.split(' ').find(c => c.startsWith('border-')) || 'border-gray-300'}`}>
-                                        <div className={`flex items-center justify-between px-3 py-2 border-b ${sectionTone}`}>
-                                            <span className="text-sm font-bold text-base-content">{section.title}</span>
-                                            <span className="text-[11px] font-bold text-base-content-secondary">{section.students.length}명</span>
-                                        </div>
-                                        <div className="grid grid-cols-1 2xl:grid-cols-2 bg-white">
-                                            {section.students.map(student => {
-                                                const level = getLevel(student.id);
-                                                const isChanged = unsavedChanges[student.id] !== undefined;
-
-                                                return (
-                                                    <div key={student.id} className={`grid grid-cols-[2rem_minmax(3rem,1fr)_auto] items-center gap-1.5 px-2 py-1.5 border-b border-gray-200 odd:bg-white even:bg-gray-50/50 2xl:odd:border-r 2xl:odd:border-r-gray-200 2xl:[&:nth-last-child(-n+2)]:border-b-0 transition-colors hover:bg-green-50 ${isChanged ? '!bg-blue-50' : ''}`}>
-                                                        <div className="text-center text-xs font-bold text-gray-500">{student.number}</div>
-                                                        <div className="truncate text-sm font-bold text-gray-800">
-                                                            {student.name.hangul}
-                                                            {isChanged && <span className="text-[9px] text-blue-500 ml-1">●</span>}
-                                                        </div>
-                                                        <div className="flex justify-end gap-0.5">
-                                                            {(['high', 'middle', 'low'] as const).map(lvl => (
-                                                                <button
-                                                                    type="button"
-                                                                    key={lvl}
-                                                                    onClick={() => handleLevelChange(student.id, lvl)}
-                                                                    className={`w-9 h-7 rounded-md border transition-all font-bold text-[10px] shadow-sm ${
-                                                                        level === lvl 
-                                                                        ? lvl === 'high' ? 'bg-green-500 text-white border-green-600 ring-1 ring-green-200'
-                                                                        : lvl === 'middle' ? 'bg-yellow-400 text-white border-yellow-500 ring-1 ring-yellow-200'
-                                                                        : 'bg-red-400 text-white border-red-500 ring-1 ring-red-200'
-                                                                        : 'bg-white text-gray-500 border-base-300 hover:bg-base-100 hover:text-gray-700'
-                                                                    }`}
-                                                                >
-                                                                    {lvl === 'high' ? '잘함' : lvl === 'middle' ? '보통' : '노력'}
-                                                                </button>
-                                                            ))}
-                                                            <button
-                                                                type="button"
-                                                                onClick={() => handleExceptionClick(student.id)}
-                                                                className={`w-10 h-7 rounded-md border transition-all font-bold text-[10px] shadow-sm ${
-                                                                    level === 'none' && Boolean(getExceptionReason(student.id) !== undefined)
-                                                                    ? 'bg-gray-500 text-white border-gray-600 ring-1 ring-gray-300'
-                                                                    : 'bg-white text-gray-400 border-base-300 hover:bg-gray-50 hover:text-gray-600'
-                                                                }`}
-                                                                title="평가 미실시"
-                                                            >
-                                                                미실시
-                                                            </button>
-                                                        </div>
-                                                        {level === 'none' && getExceptionReason(student.id) !== undefined && (
-                                                            <select
-                                                                value={getExceptionReason(student.id) || ''}
-                                                                onChange={(event) => setUnsavedReasons(prev => ({ ...prev, [student.id]: event.target.value as EvaluationExceptionReason }))}
-                                                                className="col-span-3 mt-1 w-full rounded-md border border-gray-300 bg-white px-2 py-1 text-[10px] font-semibold text-gray-700"
-                                                            >
-                                                                <option value="">미실시 사유 선택</option>
-                                                                {Object.entries(EVALUATION_EXCEPTION_LABELS).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
-                                                            </select>
-                                                        )}
-                                                    </div>
-                                                );
-                                            })}
-                                        </div>
-                                    </div>
-                                    );
-                                })}
-                            </div>
-                        </div>
-                    </div>
-
-                    <div className="w-full lg:w-80 flex flex-col gap-3 overflow-y-auto custom-scrollbar shrink-0 min-h-0 pb-40 lg:pb-0">
-                         {/* Stats Panel */}
-                         <div className="bg-white p-3 rounded-xl border border-base-300 shadow-sm shrink-0">
-                             <h4 className="font-bold mb-2 text-sm text-base-content-secondary flex justify-between">
-                                 진행 현황 <span className="text-[10px] font-normal text-gray-400 self-center">{stats.done}/{stats.total}명</span>
-                             </h4>
-                             <div className="flex items-center gap-2 mb-2">
-                                 <div className="flex-1 h-2 bg-base-200 rounded-full overflow-hidden">
-                                     <div className="h-full bg-primary" style={{ width: `${(stats.done / stats.total) * 100}%` }}></div>
-                                 </div>
-                             </div>
-                             <div className="grid grid-cols-5 gap-1.5 text-center text-[10px]">
-                                 <div className="bg-green-50 py-1.5 rounded border border-green-100">
-                                     <div className="font-bold text-green-700 leading-none">{stats.h}</div>
-                                     <div className="text-green-600 mt-0.5">잘함</div>
-                                 </div>
-                                 <div className="bg-yellow-50 py-1.5 rounded border border-yellow-100">
-                                     <div className="font-bold text-yellow-700 leading-none">{stats.m}</div>
-                                     <div className="text-yellow-600 mt-0.5">보통</div>
-                                 </div>
-                                 <div className="bg-red-50 py-1.5 rounded border border-red-100">
-                                     <div className="font-bold text-red-700 leading-none">{stats.l}</div>
-                                     <div className="text-red-600 mt-0.5">노력</div>
-                                 </div>
-                                  <div className="bg-gray-100 py-1.5 rounded border border-gray-200">
-                                      <div className="font-bold text-indigo-700 leading-none">{stats.exception}</div>
-                                      <div className="text-indigo-600 mt-0.5">사유있음</div>
-                                  </div>
-                                  <div className="bg-gray-100 py-1.5 rounded border border-gray-200">
-                                      <div className="font-bold text-gray-700 leading-none">{stats.n}</div>
-                                      <div className="text-gray-500 mt-0.5">미입력</div>
-                                  </div>
-                             </div>
-                         </div>
-
-                         <div className="bg-white p-4 rounded-xl border border-base-300 shadow-sm overflow-hidden flex-1 min-h-[220px] flex flex-col">
-                             <h4 className="font-bold mb-3 text-base-content flex items-center gap-2">
-                                 <span>ℹ️</span> 평가 기준
-                             </h4>
-                             <div className="space-y-2 text-xs flex-1 min-h-0 overflow-y-auto custom-scrollbar pr-1 pb-8">
-                                 {selectedAssessment.timing && (
-                                     <div className="mb-2 pb-2 border-b border-base-200">
-                                         <span className="text-xs font-bold bg-blue-100 text-blue-800 px-2 py-0.5 rounded">평가 시기</span>
-                                         <span className="ml-2 text-gray-800 font-bold">{selectedAssessment.timing}</span>
-                                     </div>
-                                 )}
-                                 <div>
-                                     <span className="text-xs font-bold bg-green-100 text-green-800 px-2 py-0.5 rounded">잘함</span>
-                                     <p className="mt-1 p-2 bg-green-50/60 rounded border border-green-100 text-gray-800 leading-relaxed whitespace-pre-wrap">{selectedAssessment.criteria.high || '-'}</p>
-                                 </div>
-                                 <div>
-                                     <span className="text-xs font-bold bg-yellow-100 text-yellow-800 px-2 py-0.5 rounded">보통</span>
-                                     <p className="mt-1 p-2 bg-yellow-50/60 rounded border border-yellow-100 text-gray-800 leading-relaxed whitespace-pre-wrap">{selectedAssessment.criteria.middle || '-'}</p>
-                                 </div>
-                                 <div>
-                                     <span className="text-xs font-bold bg-red-100 text-red-800 px-2 py-0.5 rounded">노력요함</span>
-                                     <p className="mt-1 p-2 bg-red-50/60 rounded border border-red-100 text-gray-800 leading-relaxed whitespace-pre-wrap">{selectedAssessment.criteria.low || '-'}</p>
-                                 </div>
-                             </div>
-                         </div>
-                    </div>
-                </div>
-            ) : (
-                <div className="flex-1 flex flex-col items-center justify-center text-base-content-secondary opacity-60">
-                    <span className="text-5xl mb-4">👈</span>
-                    <p>위에서 평가 영역 및 요소를 선택해주세요.</p>
-                </div>
-            )}
-        </div>
-    );
-};
-
-const MissingEvaluationView = ({ students, assessments, evaluations, onNavigateToEntry }: { 
-    students: Student[], 
-    assessments: Assessment[], 
-    evaluations: Record<string, Record<string, EvaluationRecord>>,
-    onNavigateToEntry: (id: string) => void
-}) => {
-    const [selectedSemester, setSelectedSemester] = useState(getCurrentSemester());
-
-    const sortedAssessments = useMemo(() => {
-        // Exclude 'isExcluded' assessments from Missing View
-        let filtered = assessments.filter(a => a.semester === selectedSemester && !a.isExcluded);
-        return [...filtered].sort(sortAssessments);
-    }, [assessments, selectedSemester]);
-
-    const dataBySubject = useMemo(() => {
-        const grouped: Record<string, {
-            incomplete: { assessment: Assessment, missingStudents: Student[] }[],
-            complete: Assessment[]
-        }> = {};
-
-        const subjects = Array.from(new Set(sortedAssessments.map(a => a.subject)));
-        subjects.forEach(s => grouped[String(s)] = { incomplete: [], complete: [] });
-        
-        sortedAssessments.forEach((assessment: Assessment) => {
-            const missingStudents = students.filter(s => {
-                const record = evaluations[String(assessment.id)]?.[String(s.id)];
-                return !record || !record.level || (record.level === 'none' && !record.exceptionReason);
-            });
-
-            const group = grouped[String(assessment.subject)];
-            if (group) {
-                if (missingStudents.length > 0) {
-                    group.incomplete.push({ assessment, missingStudents });
-                } else {
-                    group.complete.push(assessment);
-                }
-            }
+    const update = (id: string, value: EntryChange) => {
+        setActiveStudent(id);
+        setChanges(prev => {
+            const next = {...prev};
+            if ((saved[id]?.level || 'none') === value.level && saved[id]?.exceptionReason === value.exceptionReason) {
+                delete next[id];
+            } else next[id] = value;
+            return next;
         });
-
-        return grouped;
-    }, [students, sortedAssessments, evaluations]);
-
-    const subjectKeys = Object.keys(dataBySubject).sort(sortSubjects);
-
-    const documentedExceptions = useMemo(() => sortedAssessments.flatMap(assessment =>
-        students.flatMap(student => {
-            const record = evaluations[String(assessment.id)]?.[String(student.id)];
-            return record?.level === 'none' && record.exceptionReason
-                ? [{ assessment, student, reason: record.exceptionReason }]
-                : [];
-        })
-    ), [sortedAssessments, students, evaluations]);
-
-    const getSubjectBaseColor = (subject: string) => {
-        const colorClass = SUBJECT_COLORS[subject] || 'bg-gray-100 text-gray-800 border-gray-200';
-        const bgPart = colorClass.split(' ').find(c => c.startsWith('bg-')) || 'bg-gray-100';
-        return bgPart;
     };
-    
-    const getSubjectTextColor = (subject: string) => {
-        const colorClass = SUBJECT_COLORS[subject] || 'bg-gray-100 text-gray-800 border-gray-200';
-        const textPart = colorClass.split(' ').find(c => c.startsWith('text-')) || 'text-gray-800';
-        return textPart;
-    }
-    
-    const getSubjectBorderColor = (subject: string) => {
-        const colorClass = SUBJECT_COLORS[subject] || 'bg-gray-100 text-gray-800 border-gray-200';
-        const borderPart = colorClass.split(' ').find(c => c.startsWith('border-')) || 'border-gray-200';
-        return borderPart;
-    }
-
-    return (
-        <div className="h-full flex flex-col p-4 overflow-hidden gap-4 pb-40 lg:pb-0">
-             <div className="flex justify-end mb-2">
-                 <div className="flex bg-white rounded-lg p-1 border border-base-300 shadow-sm shrink-0">
-                    {['1', '2'].map((sem) => (
-                        <button
-                            key={sem}
-                            onClick={() => setSelectedSemester(sem)}
-                            className={`px-3 py-1 rounded-md text-xs font-bold transition-all ${selectedSemester === sem ? 'bg-primary text-primary-content shadow-sm' : 'text-base-content-secondary hover:bg-base-50'}`}
-                        >
-                            {sem}학기
-                        </button>
-                    ))}
-                </div>
-             </div>
-             
-             {/* iPad Fix: Added pb-40 */}
-              {subjectKeys.length > 0 ? (
-                  <div className="flex-1 overflow-auto custom-scrollbar space-y-8 pb-40">
-                      {documentedExceptions.length > 0 && (
-                        <div className="rounded-xl border border-indigo-200 bg-indigo-50/60 p-4">
-                          <h3 className="mb-3 text-sm font-bold text-indigo-900">사유가 기록된 평가 미실시 · {documentedExceptions.length}건</h3>
-                          <div className="flex flex-wrap gap-2">
-                            {documentedExceptions.map(({ assessment, student, reason }) => (
-                              <span key={`${assessment.id}-${student.id}`} className="rounded-lg border border-indigo-200 bg-white px-2.5 py-1.5 text-xs text-indigo-900">
-                                <strong>{student.number}.{student.name.hangul}</strong> · {assessment.subject} · {EVALUATION_EXCEPTION_LABELS[reason]}
-                              </span>
-                            ))}
-                          </div>
-                        </div>
-                      )}
-                      {subjectKeys.map((subject: string) => {
-                         const { incomplete, complete } = dataBySubject[subject];
-                         const bgColorClass = getSubjectBaseColor(subject);
-                         const textColorClass = getSubjectTextColor(subject);
-                         const borderColorClass = getSubjectBorderColor(subject);
-
-                         return (
-                             <div key={subject} className="flex flex-col">
-                                 <h3 className={`text-lg font-bold mb-3 px-2 border-l-4 pl-3 flex items-center gap-2 ${textColorClass} ${borderColorClass.replace('border-', 'border-l-')}`}>
-                                     {subject}
-                                     <span className="text-xs font-normal text-gray-500 bg-white border border-gray-200 px-2 py-0.5 rounded-full ml-1">
-                                         미입력 {incomplete.length}건 / 완료 {complete.length}건
-                                     </span>
-                                 </h3>
-
-                                 {incomplete.length > 0 ? (
-                                     <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
-                                         {incomplete.map(({ assessment, missingStudents }) => (
-                                             <div key={assessment.id} className="bg-white border border-base-300 rounded-xl p-4 shadow-sm relative overflow-hidden group hover:border-primary/50 transition-colors">
-                                                 <div className={`absolute top-0 left-0 right-0 h-1 ${bgColorClass.replace('100', '400')}`}></div>
-                                                 <div 
-                                                    className="font-bold text-base-content mb-1 hover:text-primary hover:underline cursor-pointer text-sm leading-tight pt-1" 
-                                                    onClick={() => onNavigateToEntry(assessment.id)}
-                                                 >
-                                                    {assessment.evaluationElement}
-                                                 </div>
-                                                 <div className="text-xs text-base-content-secondary mb-3 font-medium flex items-center gap-1">
-                                                    <span className="bg-base-100 px-1.5 rounded border border-base-200">{assessment.semester}학기</span>
-                                                    <span>{assessment.timing}</span>
-                                                 </div>
-                                                 <div className="flex flex-wrap gap-1.5">
-                                                     {missingStudents.map(s => (
-                                                         <span key={s.id} className="text-[11px] font-bold text-red-600 bg-red-50 border border-red-100 px-1.5 py-0.5 rounded">
-                                                             {s.number}.{s.name.hangul}
-                                                         </span>
-                                                     ))}
-                                                 </div>
-                                                 <div className="absolute top-2 right-2 opacity-0 group-hover:opacity-100 transition-opacity">
-                                                     <button onClick={() => onNavigateToEntry(assessment.id)} className="p-1.5 bg-base-100 hover:bg-primary/10 hover:text-primary rounded-lg text-gray-400">
-                                                         <svg xmlns="http://www.w3.org/2000/svg" className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                                                             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z" />
-                                                         </svg>
-                                                     </button>
-                                                 </div>
-                                             </div>
-                                         ))}
-                                     </div>
-                                 ) : (
-                                     <div className="bg-green-50 border border-green-100 rounded-xl p-4 flex items-center justify-center gap-2 text-green-800 font-bold text-sm shadow-sm">
-                                         <span>🎉</span>
-                                         <span>모든 평가 입력이 완료되었습니다!</span>
-                                     </div>
-                                 )}
-                             </div>
-                         );
-                     })}
-                 </div>
-             ) : (
-                 <div className="flex-1 flex flex-col items-center justify-center text-green-600 opacity-80">
-                    <span className="text-5xl mb-4">🎉</span>
-                    <p className="text-lg font-bold">모든 평가 입력이 완료되었습니다!</p>
-                </div>
-             )}
-        </div>
-    );
-};
-
-const StudentCommentCard = ({ student, initialComment, onSave, onGenerate }: any) => {
-    const { showToast } = useModal();
-    const [isEditing, setIsEditing] = useState(false);
-    const [text, setText] = useState(initialComment);
-    const [isSaving, setIsSaving] = useState(false);
-    const [isGenerating, setIsGenerating] = useState(false);
-
-    useEffect(() => { if (!isEditing) setText(initialComment); }, [initialComment, isEditing]);
-
-    const handleCopy = () => { navigator.clipboard.writeText(text); showToast("내용이 복사되었습니다."); };
-    const handleSave = async () => { setIsSaving(true); await onSave(student.id, text); setIsSaving(false); setIsEditing(false); };
-    const handleGenerate = async () => { setIsGenerating(true); try { const newText = await onGenerate(student); if(newText) setText(newText); } catch(e){ console.error(e); } finally { setIsGenerating(false); } };
-
-    if (isEditing) return (
-        <div className="!bg-white p-4 rounded-xl border-2 border-primary/20 shadow-md mb-3">
-            <div className="flex justify-between items-center mb-2">
-                <div className="flex items-center gap-2"><span className="bg-primary/10 text-primary px-2 py-0.5 rounded text-sm font-bold">{student.number}번</span><span className="text-lg font-bold !text-gray-900">{student.name.hangul}</span></div>
-                <div className="flex gap-2"><button onClick={handleGenerate} disabled={isGenerating} className="text-xs bg-indigo-50 text-indigo-700 px-3 py-1.5 rounded-lg border border-indigo-100 font-bold hover:bg-indigo-100 flex items-center gap-1">{isGenerating ? <span className="loading loading-spinner loading-xs"></span> : '🤖 AI 재생성'}</button></div>
-            </div>
-            <textarea className="w-full p-3 border border-base-300 rounded-lg text-sm leading-relaxed focus:ring-2 focus:ring-primary focus:border-primary resize-none h-32 mb-2 font-medium !bg-white !text-gray-900 placeholder-gray-400" placeholder="내용을 입력하세요..." value={text} onChange={(e) => setText(e.target.value)} />
-            <div className="flex justify-end gap-2"><button onClick={() => { setIsEditing(false); setText(initialComment); }} className="px-3 py-1.5 rounded-lg text-sm font-bold text-gray-500 hover:bg-gray-100 transition-colors" disabled={isSaving}>취소</button><button onClick={handleSave} disabled={isSaving} className="px-4 py-1.5 bg-primary text-white rounded-lg text-sm font-bold hover:bg-primary-focus shadow-sm transition-colors flex items-center gap-1">{isSaving ? <span className="loading loading-spinner loading-xs"></span> : '저장'}</button></div>
-        </div>
-    );
-    return (
-        <div className="!bg-white p-4 rounded-xl border border-base-200 shadow-sm hover:shadow-md transition-all duration-200 group mb-3">
-            <div className="flex justify-between items-start mb-2 pb-1">
-                <div className="flex items-center gap-2"><span className="bg-base-100 px-2 py-0.5 rounded text-sm font-bold text-gray-600 border border-base-200">{student.number}번</span><span className="text-lg font-bold !text-gray-900">{student.name.hangul}</span></div>
-                <button onClick={() => setIsEditing(true)} className="text-xs bg-white text-gray-500 border border-base-200 px-3 py-1.5 rounded-lg font-bold hover:bg-base-50 hover:text-gray-900 transition-colors opacity-0 group-hover:opacity-100">수정</button>
-            </div>
-            <div className="p-3 bg-[#f0fdf4] rounded-lg text-sm leading-relaxed !text-gray-900 min-h-[3rem] cursor-pointer hover:bg-[#dcfce7] transition-colors border border-green-100 font-medium" onClick={handleCopy} title="클릭하여 복사">{text || <span className="text-gray-400 italic">작성된 내용이 없습니다.</span>}</div>
-        </div>
-    );
-};
-
-const SeteukBatchModal = ({ students, subject, semester, onConfirm, onClose }: any) => {
-    const [sentenceCount, setSentenceCount] = useState(2);
-    const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set(students.map((s:any) => s.id)));
-    const toggleStudent = (id: string) => { const newSet = new Set(selectedIds); if (newSet.has(id)) newSet.delete(id); else newSet.add(id); setSelectedIds(newSet); };
-    const selectAll = () => setSelectedIds(new Set(students.map((s:any) => s.id)));
-    const deselectAll = () => setSelectedIds(new Set());
-
-    const handleKeyDown = (e: React.KeyboardEvent) => {
-        if (e.key === 'Enter' && !e.nativeEvent.isComposing) {
-            if (selectedIds.size > 0) {
-                onConfirm(sentenceCount, Array.from(selectedIds));
-            }
+    const batch = (level: EvaluationLevel) => {
+        const updates: Record<string, EntryChange> = {};
+        for (const {id} of visible) {
+            if ((saved[id]?.level || 'none') !== level || saved[id]?.exceptionReason) updates[id] = {level};
         }
+        setChanges(prev => {
+            const next = {...prev};
+            for (const {id} of visible) delete next[id];
+            return {...next, ...updates};
+        });
+    };
+    const filter = (title: string, value: string, options: string[], set: (v: string) => void) => (
+        <label className="ev-select">
+            <span>{value}{title === '학기' ? '학기' : ''}</span><EvalIcon name="down"/>
+            <select aria-label={title} disabled={saving} value={value} onChange={e => {
+                const v = e.currentTarget.value;
+                void leave(() => set(v));
+            }}>{options.map(item => <option key={item} value={item}>{item}{title === '학기' ? '학기' : ''}</option>)}</select>
+        </label>
+    );
+
+    const row = (student: Student) => {
+        const {id, number, name} = student;
+        const current = score(id);
+        const except = current?.level === 'none' && current.exceptionReason !== undefined;
+        const title = number + '번 ' + name.hangul;
+        return <div role="group" aria-label={title} key={id}
+            className={'ev-line' + (activeStudent === id ? ' ev-active' : '')}
+            onFocus={() => setActiveStudent(id)}>
+            <span>{number}</span>
+            <strong title={title}><span>{name.hangul}</span>{isMissing(student) && <small>미입력</small>}</strong>
+            {grades.map(([level, label], i) => {
+                const checked = level === 'none' ? except : current?.level === level;
+                return <button key={level} disabled={saving} aria-label={title + ' ' + label}
+                    aria-pressed={checked} title={checked ? label + ' 취소' : label} data-grade={i}
+                    onKeyDown={e => {
+                        const direction: Record<string, [number,number]> = {ArrowUp:[-1,0],ArrowDown:[1,0],ArrowLeft:[0,-1],ArrowRight:[0,1]};
+                        if (!direction[e.key]) return;
+                        e.preventDefault();
+                        const [dy, dx] = direction[e.key];
+                        const cells = roster.current?.querySelectorAll<HTMLButtonElement>('button[data-grade="' + (i + dx) + '"]');
+                        cells?.[visible.indexOf(student) + dy]?.focus();
+                    }}
+                    onClick={e => {
+                        const parent = e.currentTarget.parentElement!;
+                        if (missingOnly && level !== 'none') {
+                            const next = parent.nextElementSibling || parent.previousElementSibling;
+                            next?.querySelector<HTMLButtonElement>('button[data-grade="' + i + '"]')?.focus();
+                        }
+                        update(id, checked ? {level:'none'} : level === 'none' ? {level, exceptionReason:''} : {level});
+                    }}>
+                    <span>{checked && <EvalIcon name="check"/>}</span>
+                </button>;
+            })}
+            {except && <select required disabled={saving} aria-label={title + ' 미실시 사유'} value={current.exceptionReason || ''}
+                onChange={e => update(id, {level:'none', exceptionReason:e.currentTarget.value as EvaluationExceptionReason})}>
+                <option value="">미실시 사유 선택</option>
+                {Object.entries(EVALUATION_EXCEPTION_LABELS).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+            </select>}
+        </div>;
     };
 
-    return (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm" onClick={onClose}>
-            <div 
-                className="bg-white rounded-xl shadow-2xl w-full max-w-lg border border-base-300 overflow-hidden flex flex-col max-h-[90vh]" 
-                onClick={e => e.stopPropagation()}
-                onKeyDown={handleKeyDown}
-            >
-                <div className="p-5 bg-gradient-to-r from-indigo-50 to-white border-b border-base-200 shrink-0"><h3 className="font-bold text-lg text-indigo-900 flex items-center gap-2"><span>✨</span> 해당 교과 AI 생성 설정</h3><p className="text-xs text-indigo-700 mt-1 font-medium"><span className="font-bold bg-indigo-100 px-1.5 py-0.5 rounded mr-1">{semester}학기</span><span className="font-bold">{subject}</span> 교과</p></div>
-                <div className="p-6 overflow-y-auto custom-scrollbar flex-1">
-                    <div className="mb-6"><label className="block text-sm font-bold text-gray-700 mb-3">문장 길이 선택</label><div className="grid grid-cols-3 gap-3">{[2, 3, 4].map(count => (<button key={count} onClick={() => setSentenceCount(count)} className={`py-3 rounded-xl border-2 font-bold text-lg transition-all ${sentenceCount === count ? 'border-indigo-500 bg-indigo-50 text-indigo-700 shadow-md ring-2 ring-indigo-200' : 'border-base-200 bg-white text-gray-500 hover:border-indigo-300 hover:bg-base-50'}`}>{count}문장</button>))}</div></div>
-                    <div><div className="flex justify-between items-end mb-3"><label className="block text-sm font-bold text-gray-700">학생 선택 <span className="text-indigo-600 ml-1 text-xs">({selectedIds.size}/{students.length}명)</span></label><div className="flex gap-2 text-xs"><button onClick={selectAll} className="text-indigo-600 font-bold hover:underline">전체 선택</button><span className="text-gray-300">|</span><button onClick={deselectAll} className="text-gray-500 font-bold hover:underline">전체 해제</button></div></div><div className="grid grid-cols-2 sm:grid-cols-3 gap-2">{students.map((student:any) => (<button key={student.id} onClick={() => toggleStudent(student.id)} className={`px-3 py-2 rounded-lg border text-left text-sm flex items-center gap-2 transition-all ${selectedIds.has(student.id) ? 'border-indigo-500 bg-indigo-50 text-indigo-900 ring-1 ring-indigo-200' : 'border-base-200 bg-white text-gray-500 hover:bg-base-50'}`}><div className={`w-4 h-4 rounded-full border flex items-center justify-center shrink-0 ${selectedIds.has(student.id) ? 'bg-indigo-500 border-indigo-500' : 'bg-white border-gray-300'}`}>{selectedIds.has(student.id) && <svg className="w-3 h-3 text-white" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={3} d="M5 13l4 4L19 7" /></svg>}</div><span className="font-bold truncate">{student.number}번 {student.name.hangul}</span></button>))}</div></div>
-                    <p className="text-xs text-gray-500 mt-6 text-center bg-base-50 p-2 rounded">기존에 작성된 내용은 덮어씌워질 수 있습니다.</p>
-                </div>
-                <div className="p-4 border-t border-base-200 bg-base-50 flex gap-3 shrink-0"><button onClick={onClose} className="flex-1 py-2.5 rounded-lg font-bold text-gray-600 hover:bg-gray-200 transition-colors">취소</button><button onClick={() => onConfirm(sentenceCount, Array.from(selectedIds))} disabled={selectedIds.size === 0} className="flex-1 py-2.5 rounded-lg font-bold text-white bg-indigo-600 hover:bg-indigo-700 shadow-md transition-all disabled:opacity-50 disabled:cursor-not-allowed">생성 시작 (Enter)</button></div>
+    return <>
+        <EvaluationBar active="entry" navigate={tab => { if (tab !== 'entry') void leave(() => navigate(tab)); }}>
+            {dirty > 0 && <>
+                <span className="ev-dirty" role="status">저장 전 {dirty}건</span>
+                <button className="work-button" disabled={saving} onClick={() => leave(() => {})}>취소</button>
+            </>}
+            <button className="work-button work-primary" disabled={!dirty || saving} onClick={save}>
+                <EvalIcon name="save"/>{saving ? '저장 중' : '저장하기'}
+            </button>
+        </EvaluationBar>
+        <section className="ev-entry">
+            <div className="ev-filters">
+                {filter('학기', semester, ['1','2'], setSemester)}
+                {selected && <>
+                    <SubjectSelect label="과목" className="ev-subject" value={currentSubject}
+                        options={subjects} disabled={saving} onChange={value => void leave(() => setSubject(value))} />
+                    {filter('영역', currentDomain, domains, setDomain)}
+                    <label className="ev-select ev-topic" title={selected.evaluationElement}>
+                        <span>{selected.evaluationElement || selected.achievementStandard}</span><EvalIcon name="down"/>
+                        <select aria-label="평가 요소" value={selected.id} disabled={saving} onChange={e => {
+                            const v = e.currentTarget.value;
+                            void leave(() => setAssessmentId(v));
+                        }}>
+                            {topics.map(a => <option key={a.id} value={a.id}>{a.evaluationElement} {a.achievementStandard}</option>)}
+                        </select>
+                    </label>
+                    <button className="work-button ev-toggle" ref={criteriaToggle} aria-expanded={open}
+                        aria-controls="ev-criteria" onClick={() => setCriteria(!open)}>
+                        <EvalIcon name="book"/>평가 기준 {open ? '접기' : '보기'}
+                    </button>
+                </>}
             </div>
-        </div>
-    );
+            {!selected ? <div className="ev-empty">
+                <p>{semester}학기에 입력할 평가가 없습니다.</p>
+                <button className="work-button" onClick={() => navigate('setup')}>평가 계획 설정</button>
+            </div> : <div className="ev-layout">
+                <div className="ev-book">
+                    <div className="ev-status">
+                        <div className="ev-count" aria-live="polite">입력 현황 <b>{sorted.length - missing.length}</b><span>/ {sorted.length}명</span></div>
+                        <progress value={sorted.length - missing.length} max={sorted.length || 1} aria-label="평가 입력 현황"/>
+                        <label><input type="checkbox" checked={missingOnly} onChange={e => {
+                            setMissingOnly(e.currentTarget.checked);
+                            roster.current?.scrollTo(0, 0);
+                        }}/>미입력 {missing.length}명만 보기</label>
+                        <label className="ev-select">
+                            {missingOnly ? '미입력 일괄 입력' : '일괄 입력'}<EvalIcon name="down"/>
+                            <select aria-label="일괄 입력" disabled={saving || !visible.length} value="" onChange={e => {
+                                if (e.currentTarget.value) batch(e.currentTarget.value as EvaluationLevel);
+                            }}>
+                                <option disabled value="">일괄 입력</option>
+                                {grades.slice(0, 3).map(([key, label]) =>
+                                    <option key={key} value={key}>{visible.length}명 {label}</option>)}
+                                {!missingOnly && <option value="none">전체 초기화</option>}
+                            </select>
+                        </label>
+                    </div>
+                    <div className="ev-roster" ref={roster}>
+                        {visible.length ? groups.map((group, index) => <div className="ev-sheet" key={index}>
+                            <div className="ev-line ev-keys"><span>번호</span><span>이름</span>
+                                {grades.map(([level, label]) => <span key={level}>{label}</span>)}
+                            </div>
+                            {group.map(row)}
+                        </div>) : <div className="ev-empty">
+                            {sorted.length ? <>모든 학생의 평가를 입력했습니다.
+                                <button className="work-button" onClick={() => setMissingOnly(false)}>전체 명단 보기</button>
+                            </> : '등록된 학생이 없습니다.'}
+                        </div>}
+                    </div>
+                </div>
+                {open && <aside className="ev-criteria" id="ev-criteria" aria-label="평가 기준">
+                    <header><h2>평가 기준</h2>
+                        <button aria-label="평가 기준 닫기" onClick={() => { setCriteria(false); criteriaToggle.current?.focus(); }}>
+                            <EvalIcon name="close"/>
+                        </button>
+                    </header>
+                    <div className="ev-detail">
+                        <h3>{selected.evaluationElement}</h3>
+                        {selected.timing && <small>평가 시기　{selected.timing}</small>}
+                        {selected.achievementStandard && <p>{selected.achievementStandard}</p>}
+                    </div>
+                    {grades.map(([level, label]) => <div className="ev-detail" key={level}>
+                        <h4>{label}<span>{sorted.filter(s => score(s.id)?.level === level && !isMissing(s)).length}명</span></h4>
+                        {level !== 'none' && <p>{selected.criteria?.[level] || '등록된 기준이 없습니다.'}</p>}
+                    </div>)}
+                </aside>}
+            </div>}
+        </section>
+    </>;
 };
 
-const SubjectCommentManager = ({ students, assessments, evaluations, settings }: any) => {
-    const { showAlert, showConfirm } = useModal();
-    const [semester, setSemester] = useState(getCurrentSemester()); 
+type EvaluationData = {
+    students: Student[];
+    assessments: Assessment[];
+    evaluations: Record<string, Record<string, EvaluationRecord>>;
+};
+
+const SemesterSwitch = ({ value, onChange, disabled }: {
+    value: string; onChange: (semester: string) => void; disabled?: boolean;
+}) => (
+    <div className="ev-semester" role="group" aria-label="학기">
+        {['1','2'].map(semester =>
+            <button key={semester} disabled={disabled} aria-pressed={semester === value}
+                onClick={() => onChange(semester)}>{semester}학기</button>
+        )}
+    </div>
+);
+
+const byStudentNumber = (a: Student, b: Student) =>
+    String(a.number).localeCompare(String(b.number), 'ko', { numeric: true });
+
+const inlineRosterQuery = '(max-width: 1150px), (max-height: 530px)';
+
+const MissingEvaluationView = ({ students, assessments, evaluations, onNavigateToEntry }:
+    EvaluationData & { onNavigateToEntry: (id: string) => void }
+) => {
+    const [semester, setSemester] = useState(getCurrentSemester);
     const [subject, setSubject] = useState('');
+    const [selectedId, setSelectedId] = useState<string | null>('');
+    const [onlyMissing, setOnlyMissing] = useState(false);
+    const [inline, setInline] = useState(() => window.matchMedia(inlineRosterQuery).matches);
+
+    useEffect(() => {
+        const media = window.matchMedia(inlineRosterQuery);
+        const update = () => setInline(media.matches);
+        media.addEventListener('change', update);
+        return () => media.removeEventListener('change', update);
+    }, []);
+
+    const rows = useMemo(() => {
+        const roster = [...students].sort(byStudentNumber);
+        return assessments.filter(a => a.semester === semester && !a.isExcluded).sort(sortAssessments)
+            .map(assessment => {
+                const records = evaluations[assessment.id] || {};
+                const missing = roster.filter(student => isUnrecorded(records[student.id]));
+                const exceptions = roster.flatMap(student => {
+                    const record = records[student.id];
+                    return record?.level === 'none' && record.exceptionReason
+                        ? [{student, reason: record.exceptionReason}] : [];
+                });
+                return { assessment, missing, exceptions };
+            });
+    }, [students, assessments, semester, evaluations]);
+
+    const subjects = [...new Set(rows.map(row => row.assessment.subject))];
+    const current = subjects.includes(subject) ? subject : '';
+    const filtered = rows.filter(row => !current || row.assessment.subject === current);
+    const pending = filtered.filter(row => row.missing.length);
+    const shown = onlyMissing ? pending : filtered;
+    const active = inline && selectedId === null ? undefined : shown.find(row => row.assessment.id === selectedId) ||
+        pending.find(row => row.missing.length < students.length) || shown[0];
+
+    const roster = active && (
+        <section className="review-detail" key={active.assessment.id} aria-label="선택한 평가의 학생 명단">
+            <header>
+                <p>{active.assessment.subject}{active.assessment.domain && ' · ' + active.assessment.domain}</p>
+                <h2>{active.assessment.evaluationElement || active.assessment.achievementStandard}</h2>
+            </header>
+            <div className="review-names">
+                <h3>미입력 학생 <b>{active.missing.length}명</b></h3>
+                {active.missing.length ? (
+                    <ol>{active.missing.map(s =>
+                        <li key={s.id}><span>{s.number}</span>{s.name.hangul}</li>
+                    )}</ol>
+                ) : <p>{students.length ? '모든 학생의 평가를 입력했습니다.' : '등록된 학생이 없습니다.'}</p>}
+                {active.exceptions.length > 0 && <>
+                    <h3>미실시 사유 기록 <b>{active.exceptions.length}명</b></h3>
+                    {active.exceptions.map(({student, reason}) => (
+                        <p key={student.id}><strong>{student.number}번 {student.name.hangul}</strong> · {EVALUATION_EXCEPTION_LABELS[reason]}</p>
+                    ))}
+                </>}
+            </div>
+            <footer>
+                <button className="work-primary" onClick={() => onNavigateToEntry(active.assessment.id)}>
+                    {active.missing.length ? '미입력 ' + active.missing.length + '명 평가하기' : '평가 입력 확인'}
+                </button>
+            </footer>
+        </section>
+    );
+
+    if (!students.length) return <section className="ev-review">
+        <div className="ev-empty">등록된 학생이 없습니다.</div>
+    </section>;
+
+    return <section className="ev-review">
+        <div className="review-toolbar">
+            <SemesterSwitch value={semester} onChange={v => { setSemester(v); setSubject(''); setSelectedId(''); }} />
+            <SubjectSelect className="review-subject" label="과목" value={current} options={subjects} placeholder="전체 과목"
+                onChange={v => { setSubject(v); setSelectedId(''); }} />
+            <div className="review-summary" aria-live="polite">
+                미입력 평가 <strong>{pending.length}건</strong><span>완료 {filtered.length - pending.length}건</span>
+            </div>
+            <label className="review-check">
+                <input type="checkbox" checked={onlyMissing} onChange={e => setOnlyMissing(e.target.checked)} />미입력만 보기
+            </label>
+        </div>
+        {!shown.length ? <div className="ev-empty">
+            {filtered.length ? '모든 평가를 입력했습니다.' : semester + '학기에 등록된 평가가 없습니다.'}
+        </div> : <div className="review-layout" data-inline={inline}>
+            <div className="review-list" key={semester + current + onlyMissing}>
+                <div className="review-row review-head" aria-hidden="true">
+                    <span>과목</span><span>평가 요소</span><span>시기</span><span>입력 현황</span>
+                    <span className="review-preview">미입력 학생</span><span>미입력</span>
+                </div>
+                {shown.map(row => {
+                    const {assessment: a, missing, exceptions} = row;
+                    const selected = row === active;
+                    const done = students.length - missing.length;
+                    return <React.Fragment key={a.id}>
+                        <button className="review-row" aria-pressed={inline ? undefined : selected}
+                            aria-expanded={inline ? selected : undefined}
+                            onClick={event => {
+                                const button = event.currentTarget;
+                                setSelectedId(inline && selected ? null : a.id);
+                                if (inline && !selected) requestAnimationFrame(() => {
+                                    button.nextElementSibling?.scrollIntoView({block:'nearest'});
+                                    button.scrollIntoView({block:'nearest'});
+                                });
+                            }}>
+                            <strong>{a.subject}</strong>
+                            <span className="review-topic">{a.evaluationElement || a.achievementStandard}
+                                {exceptions.length > 0 && <small>미실시 사유 {exceptions.length}건</small>}
+                            </span>
+                            <span className="review-time">{a.timing || '미정'}</span>
+                            <span className="review-progress">
+                                <progress value={done} max={students.length || 1} aria-label="입력 인원"/>
+                                {done} / {students.length}
+                            </span>
+                            <span className="review-preview">
+                                {missing.length === 0 ? '—' : missing.length === students.length ? '전원' :
+                                    missing.slice(0, 3).map(s => s.name.hangul).join(', ') +
+                                    (missing.length > 3 ? ' 외 ' + (missing.length - 3) + '명' : '')}
+                            </span>
+                            <span className="review-number">
+                                {missing.length ? <b>{missing.length}명</b> : '완료'}
+                                <EvalIcon name="down" />
+                            </span>
+                        </button>
+                        {inline && selected && <div className="review-inline">{roster}</div>}
+                    </React.Fragment>;
+                })}
+            </div>
+            {!inline && <div className="review-side">{roster}</div>}
+        </div>}
+    </section>;
+};
+
+const SubjectCommentManager = ({ students, assessments, evaluations, settings, navigate }:
+    EvaluationData & { settings: AppSettings; navigate: (tab: Tab) => void }
+) => {
+    const { showAlert, showConfirm, showToast } = useModal();
+    const [semester, setSemester] = useState(getCurrentSemester);
+    const [chosenSubject, setSubject] = useState('');
     const [comments, setComments] = useState<Record<string, string>>({});
+    const [loadState, setLoadState] = useState<'loading' | 'error' | 'ready'>('loading');
+    const [retry, setRetry] = useState(0);
+    const [draft, setDraft] = useState<{ id: string; text: string } | null>(null);
+    const [pending, setPending] = useState<'save' | 'generate' | 'delete' | null>(null);
+    const [onlyBlank, setOnlyBlank] = useState(false);
     const [isBatchGenerating, setIsBatchGenerating] = useState(false);
     const [isBatchModalOpen, setIsBatchModalOpen] = useState(false);
     const [progress, setProgress] = useState(0);
-    const [totalStudents, setTotalStudents] = useState(0);
     const [currentProcessingName, setCurrentProcessingName] = useState('');
 
-    const availableSubjects = useMemo(() => {
-        let filteredAssessments = assessments.filter((a:any) => a.semester === semester && !a.isExcluded);
-        return Array.from(new Set(filteredAssessments.map((a:any) => a.subject))).sort(sortSubjects as any);
-    }, [assessments, semester]);
+    const subjects = useMemo(() => [...new Set(assessments
+        .filter(a => a.semester === semester && !a.isExcluded)
+        .map(a => a.subject))].sort(sortSubjects), [assessments, semester]);
+    const subject = subjects.includes(chosenSubject) ? chosenSubject : subjects[0] || '';
+    const busy = !!pending || isBatchGenerating;
+    const ready = !!subject && loadState === 'ready';
+    const sorted = useMemo(() => [...students].sort(byStudentNumber), [students]);
+    const studentIds = useMemo(() => new Set(students.map(s => s.id)), [students]);
+    const blank = sorted.filter(s => !comments[s.id]?.trim());
+    const visible = onlyBlank ? blank : sorted;
+    const half = Math.ceil(visible.length / 2);
+    const dirty = draft && draft.text !== (comments[draft.id] || '');
+
+    const leave = async (action: () => void) => {
+        if (busy || (dirty && !await showConfirm('작성 중인 세특을 저장하지 않고 이동하시겠습니까?'))) return;
+        setDraft(null);
+        action();
+    };
 
     useEffect(() => {
-        if (availableSubjects.length > 0 && !availableSubjects.includes(subject)) {
-            setSubject(availableSubjects[0] as string);
-        } else if (availableSubjects.length === 0) {
-            setSubject('');
-        }
-    }, [availableSubjects]);
-
-    useEffect(() => {
+        let cancelled = false;
+        setDraft(null);
+        setComments({});
+        setLoadState('loading');
         if (!subject) return;
         const fetchComments = async () => {
             const user = auth.currentUser;
-            if (!user) return;
-            const snapshot = await firestore.collection('users').doc(user.uid).collection('subjectComments')
-                .where('semester', '==', semester)
-                .where('subject', '==', subject)
-                .get();
-            const loadedComments: Record<string, string> = {};
-            snapshot.docs.forEach((doc: any) => {
-                const data = doc.data();
-                if (data && typeof data === 'object') {
-                     const typedData = data as { studentId: string; comment: string; schoolYear?: string };
-                     if (typedData.schoolYear && typedData.schoolYear !== settings.schoolYear) return;
-                     if (typedData.studentId) {
-                         loadedComments[String(typedData.studentId)] = typedData.comment;
-                     }
-                }
-            });
-            setComments(loadedComments);
+            if (!user) return setLoadState('error');
+            try {
+                const snapshot = await firestore.collection('users').doc(user.uid).collection('subjectComments')
+                    .where('semester', '==', semester)
+                    .where('subject', '==', subject)
+                    .get();
+                if (cancelled) return;
+                const loaded: Record<string, string> = {};
+                snapshot.docs.forEach(doc => {
+                    const data = doc.data() as { studentId: string; comment: string; schoolYear?: string };
+                    if (data.schoolYear && data.schoolYear !== settings.schoolYear) return;
+                    if (studentIds.has(data.studentId)) loaded[data.studentId] = data.comment;
+                });
+                setComments(loaded);
+                setLoadState('ready');
+            } catch (error) {
+                console.error(error);
+                if (!cancelled) setLoadState('error');
+            }
         };
-        fetchComments();
-    }, [settings.schoolYear, semester, subject]);
+        void fetchComments();
+        return () => { cancelled = true; };
+    }, [settings.schoolYear, semester, subject, studentIds, retry]);
 
     const generateCommentForStudent = async (student: Student, count: number): Promise<string> => {
-        const relevantAssessments = assessments.filter((a:any) => 
-            a.subject === subject && 
+        const relevantAssessments = assessments.filter(a =>
+            a.subject === subject &&
             a.semester === semester &&
             !a.isExcluded
         );
-        
+
         if (relevantAssessments.length === 0) {
             return "평가 계획이 없습니다.";
         }
 
-        const studentEvals = relevantAssessments.map((a:any) => {
+        const studentEvals = relevantAssessments.map(a => {
             const record = evaluations[String(a.id)]?.[String(student.id)];
             let criteriaDetail = '';
             if (record?.level === 'high') criteriaDetail = a.criteria.high;
@@ -1586,170 +1335,197 @@ const SubjectCommentManager = ({ students, assessments, evaluations, settings }:
         );
     };
 
-    const handleGenerateSingle = async (student: Student): Promise<string> => {
-        if (!subject) return "";
+    const saveComment = async (student: Student, comment: string) => {
+        const user = auth.currentUser;
+        if (!user || !subject) throw new Error('사용자 또는 과목을 확인할 수 없습니다.');
+        const docId = student.id + '_' + subject + '_' + semester;
+        await firestore.collection('users').doc(user.uid).collection('subjectComments').doc(docId).set({
+            studentId: student.id, studentName: student.name.hangul,
+            subject, semester, schoolYear: settings.schoolYear, comment, updatedAt: Date.now()
+        });
+        setComments(prev => ({ ...prev, [student.id]: comment }));
+    };
+
+    const handleSave = async (student: Student, generate = false) => {
+        if (busy || !draft || draft.id !== student.id) return;
+        setPending(generate ? 'generate' : 'save');
         try {
-            const comment = await generateCommentForStudent(student, 2);
-            setComments(prev => ({ ...prev, [student.id]: comment }));
-            await handleSave(student.id, comment);
-            return comment;
+            let text = draft.text;
+            if (generate) {
+                text = await generateCommentForStudent(student, 2);
+                setDraft({id: student.id, text});
+            }
+            await saveComment(student, text);
+            if (!generate || onlyBlank) setDraft(null);
+            showToast(student.name.hangul + ' 학생의 세특을 저장했습니다.');
         } catch (error) {
             console.error(error);
-            await showAlert("생성 중 오류가 발생했습니다.");
-            return "";
+            await showAlert('세특을 저장하지 못했습니다. 작성 내용을 확인하고 다시 시도해 주세요.');
+        } finally {
+            setPending(null);
         }
     };
 
     const handleBatchGenerate = async (sentenceCount: number, selectedStudentIds: string[]) => {
         setIsBatchModalOpen(false);
-        if (!subject) return;
+        if (!subject || busy) return;
         setIsBatchGenerating(true);
         setProgress(0);
-        const studentsToProcess = students.filter((s:any) => selectedStudentIds.includes(s.id));
-        setTotalStudents(studentsToProcess.length);
-        const newComments = { ...comments };
+        const targets = sorted.filter(s => selectedStudentIds.includes(s.id));
+        const failures: string[] = [];
         try {
-             for (let i = 0; i < studentsToProcess.length; i++) {
-                 const student = studentsToProcess[i];
-                 setCurrentProcessingName(student.name.hangul);
-                 try {
-                     const comment = await generateCommentForStudent(student, sentenceCount);
-                     newComments[String(student.id)] = comment;
-                     const user = auth.currentUser;
-                     if (user) {
-                         const docId = `${student.id}_${subject}_${semester}`;
-                         await firestore.collection('users').doc(user.uid).collection('subjectComments').doc(docId).set({
-                            studentId: student.id,
-                            studentName: student.name.hangul,
-                            subject,
-                            semester,
-                            schoolYear: settings.schoolYear,
-                            comment,
-                            updatedAt: Date.now()
-                         });
-                     }
-                 } catch (e) {
-                     console.error(`Error generating for ${student.name.hangul}`, e);
-                 }
-                 setProgress(Math.round(((i + 1) / studentsToProcess.length) * 100));
-             }
-             setComments(newComments);
-             await showAlert(`${studentsToProcess.length}명의 AI 생성이 완료되었습니다.\n자동으로 저장되었습니다.`);
-        } catch (e) {
-            console.error(e);
-            await showAlert("일괄 생성 중 오류가 발생했습니다.");
+            for (const [i, student] of targets.entries()) {
+                setCurrentProcessingName(student.name.hangul);
+                try {
+                    const text = await generateCommentForStudent(student, sentenceCount);
+                    await saveComment(student, text);
+                } catch (error) {
+                    console.error(error);
+                    failures.push(student.name.hangul);
+                }
+                setProgress(Math.round(((i + 1) / targets.length) * 100));
+            }
+            await showAlert((targets.length - failures.length) + '명의 세특을 생성해 저장했습니다.' +
+                (failures.length ? '\n저장하지 못한 학생은 ' + failures.join(', ') + '입니다.' : ''));
         } finally {
             setIsBatchGenerating(false);
-            setProgress(0);
             setCurrentProcessingName('');
-        }
-    };
-
-    const handleSave = async (studentId: string, comment: string) => {
-        const user = auth.currentUser;
-        if (!user || !subject) return;
-        const student = students.find((s:any) => s.id === studentId);
-        if (!student) return;
-        try {
-            const docId = `${studentId}_${subject}_${semester}`; 
-            await firestore.collection('users').doc(user.uid).collection('subjectComments').doc(docId).set({
-                studentId,
-                studentName: student.name.hangul,
-                subject,
-                semester,
-                schoolYear: settings.schoolYear,
-                comment,
-                updatedAt: Date.now()
-            });
-            setComments(prev => ({ ...prev, [studentId]: comment }));
-        } catch (error) {
-            console.error(error);
-            await showAlert("저장 실패");
         }
     };
 
     const handleDeleteAllComments = async () => {
         const user = auth.currentUser;
         if (!user || !subject) return;
-        const confirmMsg = `${settings.schoolYear}학년도 ${semester}학기 [${subject}] 교과의\n모든 학생 세특 내용을 삭제하시겠습니까?\n이 작업은 되돌릴 수 없습니다.`;
-        if (!(await showConfirm(confirmMsg))) return;
+        if (busy || draft || onlyBlank) return;
+        setPending('delete');
         try {
             const snapshot = await firestore.collection('users').doc(user.uid).collection('subjectComments')
                 .where('semester', '==', semester)
                 .where('subject', '==', subject)
                 .where('schoolYear', '==', settings.schoolYear)
                 .get();
-            if (snapshot.empty) {
+            const targets = snapshot.docs.filter(doc => studentIds.has(doc.data().studentId));
+            if (!targets.length) {
                 await showAlert("삭제할 데이터가 없습니다.");
                 return;
             }
+            const className = settings.grade && settings.class ? settings.grade + '학년 ' + settings.class + '반' : '현재 학급';
+            const confirmMsg = `${settings.schoolYear}학년도 ${semester}학기 ${className}의 ${subject} 세특 ${targets.length}건을 삭제하시겠습니까?\n이 작업은 되돌릴 수 없습니다.`;
+            if (!(await showConfirm(confirmMsg, '세특 전체 삭제', '삭제'))) return;
             const batch = firestore.batch();
-            snapshot.docs.forEach((doc: any) => {
-                batch.delete(doc.ref);
-            });
+            targets.forEach(doc => batch.delete(doc.ref));
             await batch.commit();
-            setComments({});
+            setRetry(n => n + 1);
             await showAlert("삭제되었습니다.");
         } catch (error) {
             console.error("Error deleting all comments:", error);
             await showAlert("삭제 중 오류가 발생했습니다.");
+        } finally {
+            setPending(null);
         }
     };
 
-    return (
-        <div className="h-full flex flex-col md:flex-row p-4 gap-4 overflow-hidden pb-20 lg:pb-0">
-             <div className="md:w-40 lg:w-48 flex-shrink-0 flex md:flex-col gap-2 overflow-x-auto md:overflow-y-auto custom-scrollbar p-2 bg-base-50 rounded-xl border border-base-300 md:h-full">
-                <div className="flex md:flex-col gap-2 shrink-0">
-                    <div className="bg-white rounded-lg p-1 border border-base-300 shadow-sm flex md:flex-col shrink-0">
-                        {['1', '2'].map((sem) => (
-                            <button key={sem} onClick={() => setSemester(sem)} className={`px-3 py-2 rounded-md text-xs font-bold transition-all ${semester === sem ? 'bg-primary text-primary-content shadow-sm' : 'text-base-content-secondary hover:bg-base-50'}`}>{sem}학기</button>
-                        ))}
-                    </div>
-                    <div className="hidden md:block w-full h-px bg-gray-200 my-1"></div>
-                    {availableSubjects.map((s:any) => (
-                        <button key={s} onClick={() => setSubject(s)} className={`px-3 py-2 rounded-lg text-sm font-bold text-left transition-all border ${subject === s ? `${getSubjectColor(s, true)} ring-2 ring-offset-1 ring-current shadow-md` : `bg-white text-gray-600 border-transparent hover:bg-gray-100 hover:border-gray-200`}`}>{s}</button>
-                    ))}
-                    {availableSubjects.length === 0 && <div className="text-xs text-gray-400 text-center py-4">교과 없음</div>}
+    const copy = async (text: string) => {
+        try {
+            await navigator.clipboard.writeText(text);
+            showToast('세특을 복사했습니다.');
+        } catch {
+            await showAlert('클립보드에 접근할 수 없습니다. 수정 화면에서 내용을 선택해 복사해 주세요.');
+        }
+    };
+
+    const renderStudent = (student: Student) => {
+        const {id, number, name} = student;
+        const text = comments[id] || '';
+        const filled = !!text.trim();
+        const title = number + '번 ' + name.hangul;
+        const edit = () => leave(() => setDraft({ id, text }));
+        return <article key={id} className="comment-row" aria-label={title}>
+            <h3><span>{number}</span>{name.hangul}</h3>
+            {draft?.id === id ? <div className="comment-editor">
+                <textarea autoFocus rows={4} aria-label={title + ' 세특'} value={draft.text} readOnly={busy}
+                    placeholder="학생의 성취 수준과 수업 중 관찰한 특징을 적어 주세요."
+                    onChange={e => setDraft({ id, text: e.currentTarget.value })}
+                    onKeyDown={e => {
+                        if (e.nativeEvent.isComposing || busy) return;
+                        if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
+                            e.preventDefault();
+                            void handleSave(student);
+                        }
+                        if (e.key === 'Escape') setDraft(null);
+                    }} />
+                <div className="comment-actions">
+                    <button className="work-button" disabled={busy} onClick={() => handleSave(student, true)}>
+                        {pending === 'generate' ? '생성 중…' : 'AI 생성 후 저장'}
+                    </button>
+                    <span>{draft.text.length}자</span>
+                    <button className="work-button" disabled={busy} onClick={() => setDraft(null)}>취소</button>
+                    <button className="work-primary" disabled={busy} title="⌘ 또는 Ctrl + Enter" onClick={() => handleSave(student)}>
+                        {pending === 'save' ? '저장 중…' : '저장'}
+                    </button>
                 </div>
-             </div>
-             <div className="flex-1 flex flex-col min-h-0 bg-white rounded-xl border border-base-300 shadow-sm overflow-hidden relative">
-                 <div className="p-4 border-b border-base-200 flex justify-between items-center bg-base-50/50">
-                    <h3 className="font-bold text-lg text-base-content flex items-center gap-2">{subject ? <span className={`px-2 py-0.5 rounded text-sm ${getSubjectColor(subject)}`}>{subject}</span> : '교과 선택'} <span className="text-gray-400 text-sm font-medium">성취수준 및 특기사항</span></h3>
-                    {subject && (
-                        <div className="flex gap-2">
-                            <button onClick={handleDeleteAllComments} disabled={isBatchGenerating} className="bg-white text-red-500 border border-red-200 px-3 py-2 rounded-lg text-sm font-bold hover:bg-red-50 transition-all flex items-center gap-1 shadow-sm" title="전체 삭제">
-                                <svg xmlns="http://www.w3.org/2000/svg" className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" /></svg>
-                                <span className="hidden sm:inline">전체 삭제</span>
-                            </button>
-                            <button onClick={() => setIsBatchModalOpen(true)} disabled={isBatchGenerating} className="bg-indigo-600 text-white px-4 py-2 rounded-lg text-sm font-bold hover:bg-indigo-700 shadow-md transition-all flex items-center gap-2 disabled:opacity-50">{isBatchGenerating ? <span className="loading loading-spinner loading-sm"></span> : '해당 교과 AI 생성'}</button>
-                        </div>
-                    )}
-                 </div>
-                 {isBatchGenerating && (
-                     <div className="absolute inset-0 bg-white/90 z-20 flex flex-col items-center justify-center backdrop-blur-sm">
-                         <div className="w-64"><div className="flex justify-between items-end mb-2"><span className="text-indigo-800 font-bold text-lg animate-pulse">{progress < 100 ? '세특 생성 중...' : '마무리 중...'}</span><span className="text-indigo-600 font-bold text-sm">{progress}%</span></div><div className="w-full bg-gray-200 rounded-full h-4 overflow-hidden shadow-inner"><div className="bg-indigo-600 h-4 rounded-full transition-all duration-300 ease-out" style={{ width: `${progress}%` }}></div></div><p className="text-indigo-500 text-xs mt-3 text-center font-medium">{currentProcessingName ? `${currentProcessingName} 학생의 기록을 분석하고 있습니다.` : '잠시만 기다려주세요.'}</p></div>
-                     </div>
-                 )}
-                  {subject && (
-                    <div className="border-b border-amber-200 bg-amber-50 px-4 py-2 text-xs font-semibold text-amber-800">
-                      AI 생성 결과는 참고용 초안입니다. 평가 근거와 2026 기재 지침을 대조하고 교사가 검토·수정한 뒤 NEIS에 활용하세요.
+            </div> : <>
+                {filled ? <button className="comment-text" onClick={() => copy(text)} title="클릭하여 복사">{text}</button>
+                    : <span className="comment-blank">미작성</span>}
+                <div className="comment-actions">
+                    {filled && <button className="comment-copy" onClick={() => copy(text)}>복사</button>}
+                    <button className="work-button" disabled={busy} onClick={edit}>{filled ? '수정' : '작성'}</button>
+                </div>
+            </>}
+        </article>;
+    };
+
+    return <>
+        <EvaluationBar active="seteuk" navigate={tab => {
+            if (tab !== 'seteuk') void leave(() => navigate(tab));
+        }}/>
+        <section className="ev-review">
+            <div className="review-toolbar">
+                <SemesterSwitch value={semester} disabled={busy}
+                    onChange={v => { if (v !== semester) void leave(() => setSemester(v)); }} />
+                <SubjectSelect className="review-subject" label="과목" options={subjects}
+                    disabled={busy} value={subject} onChange={v => void leave(() => setSubject(v))} />
+                {ready && <>
+                    <div className="review-summary" aria-live="polite">
+                        작성 <strong>{students.length - blank.length} / {students.length}명</strong>
                     </div>
-                  )}
-                  {/* iPad Fix: Added pb-40 */}
-                 <div className="flex-1 overflow-y-auto custom-scrollbar p-4 bg-base-50/30 pb-40">
-                    {subject ? (
-                        students.map((student:any) => (
-                            <StudentCommentCard key={student.id} student={student} initialComment={comments[student.id] || ''} onSave={handleSave} onGenerate={handleGenerateSingle} />
-                        ))
-                    ) : (
-                        <div className="flex flex-col items-center justify-center h-full text-gray-400 gap-2"><span className="text-4xl">👈</span><p>왼쪽에서 교과를 선택해주세요.</p></div>
-                    )}
-                 </div>
-             </div>
-             {isBatchModalOpen && <SeteukBatchModal students={students} subject={subject} semester={semester} onConfirm={handleBatchGenerate} onClose={() => setIsBatchModalOpen(false)} />}
-        </div>
-    );
-}
+                    <label className="review-check">
+                        <input type="checkbox" checked={onlyBlank} disabled={busy} onChange={e => {
+                            const checked = e.currentTarget.checked;
+                            void leave(() => setOnlyBlank(checked));
+                        }}/>미작성만 보기
+                    </label>
+                </>}
+            </div>
+            {!subject ? <div className="ev-empty">{semester}학기에 등록된 평가가 없습니다.</div>
+                : loadState === 'error' ? <div className="ev-empty">
+                    세특을 불러오지 못했습니다.
+                    <button className="work-button" onClick={() => setRetry(n => n + 1)}>다시 시도</button>
+                </div> : !ready ? <div className="ev-empty" role="status">세특을 불러오는 중입니다.</div>
+                : <div className="comment-book">
+                    <header>
+                        <h2>{subject} 성취수준 및 특기사항</h2>
+                        {!onlyBlank && <button className="comment-delete" disabled={busy || !!draft || !Object.keys(comments).length}
+                            onClick={handleDeleteAllComments}>전체 삭제</button>}
+                        <button className="work-primary" disabled={busy || !!draft || !visible.length}
+                            onClick={() => setIsBatchModalOpen(true)}>AI 일괄 생성</button>
+                    </header>
+                    <p className="comment-note">AI가 생성한 초안은 평가 근거와 2026 기재 지침에 맞게 검토·수정한 뒤 NEIS에 활용하세요.</p>
+                    {isBatchGenerating ? <div className="ev-empty" role="status">
+                        <strong>{currentProcessingName} 학생 세특 생성 중 · {progress}%</strong>
+                        <progress value={progress} max={100} />
+                    </div> : !visible.length ? <div className="ev-empty">
+                        {students.length ? '모든 학생의 세특을 작성했습니다.' : '등록된 학생이 없습니다.'}
+                    </div> : <div className="comment-list" key={semester + subject + onlyBlank}>
+                        <div>{visible.slice(0, half).map(renderStudent)}</div>
+                        {visible.length > half && <div>{visible.slice(half).map(renderStudent)}</div>}
+                    </div>}
+                </div>}
+            {isBatchModalOpen && <SeteukBatchModal students={visible} subject={subject} semester={semester}
+                onConfirm={handleBatchGenerate} onClose={() => setIsBatchModalOpen(false)} />}
+        </section>
+    </>;
+};
 
 const EvaluationManager = ({ students, settings }: EvaluationManagerProps): React.ReactElement => {
   const { showAlert, showConfirm } = useModal();
@@ -1853,7 +1629,7 @@ const EvaluationManager = ({ students, settings }: EvaluationManagerProps): Reac
 
   const handleSaveEvaluations = async (assessmentId: string, updates: { studentId: string, level: EvaluationLevel, exceptionReason?: EvaluationExceptionReason }[]) => {
       const user = auth.currentUser;
-      if (!user) return;
+      if (!user) throw new Error('로그인 정보가 없습니다.');
 
       const batch = firestore.batch();
       const newEvalsForAssessment = { ...(evaluations[assessmentId] || {}) };
@@ -1895,21 +1671,20 @@ const EvaluationManager = ({ students, settings }: EvaluationManagerProps): Reac
       } catch (e) {
           console.error(e);
           await showAlert("저장 중 오류가 발생했습니다.");
+          throw e;
       }
   };
 
-  return (
-    <div className="h-full bg-base-100 rounded-xl shadow-lg border border-base-300/60 flex flex-col overflow-hidden min-h-0">
-        <div className="p-1 sm:p-2 border-b border-base-300 flex justify-between items-center bg-base-50/50 shrink-0 overflow-x-auto">
-             <div className="flex bg-white rounded-lg p-1 border border-base-300 shadow-sm shrink-0">
-                <button onClick={() => { setEntryTargetAssessmentId(undefined); setActiveTab('entry'); }} className={`px-3 py-1.5 rounded-md text-xs font-bold transition-all whitespace-nowrap ${activeTab === 'entry' ? 'bg-primary text-primary-content shadow-sm' : 'text-base-content-secondary hover:bg-base-50'}`}>평가 입력</button>
-                <button onClick={() => setActiveTab('missing')} className={`px-3 py-1.5 rounded-md text-xs font-bold transition-all whitespace-nowrap ${activeTab === 'missing' ? 'bg-primary text-primary-content shadow-sm' : 'text-base-content-secondary hover:bg-base-50'}`}>미입력 현황</button>
-                <button onClick={() => setActiveTab('seteuk')} className={`px-3 py-1.5 rounded-md text-xs font-bold transition-all whitespace-nowrap ${activeTab === 'seteuk' ? 'bg-primary text-primary-content shadow-sm' : 'text-base-content-secondary hover:bg-base-50'}`}>세특 관리</button>
-                <button onClick={() => setActiveTab('setup')} className={`px-3 py-1.5 rounded-md text-xs font-bold transition-all whitespace-nowrap ${activeTab === 'setup' ? 'bg-primary text-primary-content shadow-sm' : 'text-base-content-secondary hover:bg-base-50'}`}>평가 계획 설정</button>
-            </div>
-        </div>
+  const navigate = (tab: Tab) => {
+      setEntryTargetAssessmentId(undefined);
+      setActiveTab(tab);
+  };
 
-        <div className="flex-1 overflow-hidden min-h-0 relative">
+  return (
+    <div className="ev-manager">
+        {(activeTab === 'missing' || activeTab === 'setup') && <EvaluationBar active={activeTab} navigate={navigate} />}
+        <div className={activeTab === 'setup' ? 'ev-content ev-secondary' : 'ev-content'}>
+
              {loading ? (
                  <div className="absolute inset-0 flex items-center justify-center bg-base-100/50 backdrop-blur-sm z-10">
                     <svg className="animate-spin h-8 w-8 text-primary" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
@@ -1937,6 +1712,7 @@ const EvaluationManager = ({ students, settings }: EvaluationManagerProps): Reac
                     evaluations={evaluations}
                     onSave={handleSaveEvaluations}
                     navigateToAssessmentId={entryTargetAssessmentId}
+                    navigate={navigate}
                 />
             )}
             {activeTab === 'missing' && (
@@ -1951,7 +1727,7 @@ const EvaluationManager = ({ students, settings }: EvaluationManagerProps): Reac
                 />
             )}
             {activeTab === 'seteuk' && (
-                <SubjectCommentManager 
+                <SubjectCommentManager navigate={navigate}
                     students={students} 
                     assessments={assessments} 
                     evaluations={evaluations} 

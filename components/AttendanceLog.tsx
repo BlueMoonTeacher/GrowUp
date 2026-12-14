@@ -1,7 +1,8 @@
 
-import React, { useState, useEffect, useMemo } from 'react';
+import './Attendance.css';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { Student, AttendanceRecord, AttendanceType, AttendanceCategory } from '../types';
-import { getAttendanceSymbol, getAttendanceSymbolColorClass, ATTENDANCE_TYPES, CATEGORIES } from '../utils/attendanceUtils';
+import { getAttendanceSymbol, ATTENDANCE_TYPES, CATEGORIES } from '../utils/attendanceUtils';
 import { AppSettings } from '../App';
 import { useModal } from '../context/ModalContext';
 
@@ -33,6 +34,8 @@ const AttendanceLog = ({ student, onUpdateStudent, settings }: AttendanceLogProp
   const [formDocs, setFormDocs] = useState<{name: string, submitted: boolean}[]>([]);
 
   // Mobile Calendar Toggle State
+  const calendarRef = useRef<HTMLDivElement>(null);
+  const [saving, setSaving] = useState(false);
   const [isMobileCalendarOpen, setIsMobileCalendarOpen] = useState(true);
 
   const year = currentDate.getFullYear();
@@ -62,6 +65,7 @@ const AttendanceLog = ({ student, onUpdateStudent, settings }: AttendanceLogProp
           }
           return newSet;
         });
+        setIsMobileCalendarOpen(false);
       }
       setDragStartDay(null);
       setDragEndDay(null);
@@ -114,69 +118,60 @@ const AttendanceLog = ({ student, onUpdateStudent, settings }: AttendanceLogProp
   };
 
   // Helper: Add or remove date to selection, and populate form if it's the first selection
-  const selectDate = (dateStr: string, keepExisting: boolean = true) => {
+  const selectDate = (dateStr: string) => {
       // On mobile, collapse calendar when a date is selected
-      if (window.innerWidth < 1024) {
-          setIsMobileCalendarOpen(false);
-      }
+      setIsMobileCalendarOpen(false);
 
-      setSelectedDates(prev => {
-          const newSet = keepExisting ? new Set(prev) : new Set<string>();
-          
-          // If we are selecting a date (not deselecting) and it wasn't selected before
-          if (!newSet.has(dateStr)) {
-             newSet.add(dateStr);
-             
-             // If this became the ONLY selected date (or first in this batch), load data
-             if (newSet.size === 1) {
-                 const existing = recordsMap[dateStr];
-                 if (existing) {
-                      setFormType(existing.type);
-                      setFormCategory(existing.category);
-                      setFormNote(existing.note);
-                      setFormDocs(existing.documents || []);
+      const next = new Set(selectedDates);
+      const wasSelected = next.has(dateStr);
+      if (wasSelected) next.delete(dateStr);
+      else next.add(dateStr);
+      setSelectedDates(next);
+      // Removing an extra date from an in-progress batch must preserve the draft.
+      if (!wasSelected && next.size === 1) {
+        const existing = recordsMap[dateStr];
+        if (existing) {
+             setFormType(existing.type);
+             setFormCategory(existing.category);
+             setFormNote(existing.note);
+             setFormDocs(existing.documents || []);
 
-                      if (existing.category === '인정') {
-                         const docNames = existing.documents?.map(d => d.name) || [];
-                         if (docNames.some(n => n.includes('체험학습'))) {
-                             setAuthorizedSubCategory('교외체험학습');
-                         } else if (docNames.some(n => n.includes('진료확인서'))) {
-                             setAuthorizedSubCategory('법정감염병');
-                         } else if (docNames.some(n => n.includes('대회'))) {
-                             setAuthorizedSubCategory('대회참가');
-                         } else if (docNames.some(n => n.includes('경조사'))) {
-                             setAuthorizedSubCategory('경조사');
-                         } else {
-                             setAuthorizedSubCategory('기타');
-                         }
-                      } else {
-                          setAuthorizedSubCategory('교외체험학습'); 
-                      }
-                 } else {
-                      // Reset form defaults for new entry
-                      setFormType('결석');
-                      setFormCategory('질병');
-                      setAuthorizedSubCategory('교외체험학습');
-                      setFormNote('');
-                      setFormDocs(suggestDocuments('질병', '교외체험학습'));
-                 }
+             if (existing.category === '인정') {
+                const docNames = existing.documents?.map(d => d.name) || [];
+                if (docNames.some(n => n.includes('체험학습'))) {
+                    setAuthorizedSubCategory('교외체험학습');
+                } else if (docNames.some(n => n.includes('진료확인서'))) {
+                    setAuthorizedSubCategory('법정감염병');
+                } else if (docNames.some(n => n.includes('대회'))) {
+                    setAuthorizedSubCategory('대회참가');
+                } else if (docNames.some(n => n.includes('경조사'))) {
+                    setAuthorizedSubCategory('경조사');
+                } else {
+                    setAuthorizedSubCategory('기타');
+                }
+             } else {
+                 setAuthorizedSubCategory('교외체험학습');
              }
-          } else if (keepExisting) {
-              // Toggle off if clicking an already selected date (only in single click mode)
-              newSet.delete(dateStr);
-          }
-          return newSet;
-      });
+        } else {
+             // Reset form defaults for new entry
+             setFormType('결석');
+             setFormCategory('질병');
+             setAuthorizedSubCategory('교외체험학습');
+             setFormNote('');
+             setFormDocs(suggestDocuments('질병', '교외체험학습'));
+        }
+      }
   };
 
   const handleMouseDown = (day: number, e: React.MouseEvent) => {
-      if (e.shiftKey) {
+      if (e.shiftKey && e.button === 0) {
           e.preventDefault(); // Prevent text selection during drag
           setDragStartDay(day);
           setDragEndDay(day);
-      } else {
-          // Standard Click (Toggle)
-          selectDate(getDateStr(day), true);
+          if (!selectedDates.size) {
+            selectDate(getDateStr(day));
+            setIsMobileCalendarOpen(true);
+          }
       }
   };
 
@@ -206,8 +201,15 @@ const AttendanceLog = ({ student, onUpdateStudent, settings }: AttendanceLogProp
       
       updatedRecords = [...updatedRecords, ...newRecords];
 
-      await onUpdateStudent({ ...student, attendanceRecords: updatedRecords });
-      await showAlert(`${selectedDates.size}건의 출결 기록이 저장되었습니다.`);
+      setSaving(true);
+      try {
+        await onUpdateStudent({ ...student, attendanceRecords: updatedRecords });
+        await showAlert(`${selectedDates.size}건의 출결 기록이 저장되었습니다.`);
+      } catch {
+        await showAlert('출결을 저장하지 못했습니다. 다시 시도해 주세요.');
+      } finally {
+        setSaving(false);
+      }
   };
 
   const handleDelete = async () => {
@@ -239,9 +241,7 @@ const AttendanceLog = ({ student, onUpdateStudent, settings }: AttendanceLogProp
   };
 
   const toggleDoc = (index: number) => {
-      const newDocs = [...formDocs];
-      newDocs[index].submitted = !newDocs[index].submitted;
-      setFormDocs(newDocs);
+      setFormDocs(prev => prev.map((doc, i) => i === index ? { ...doc, submitted: !doc.submitted } : doc));
   };
 
   // Calendar Rendering Logic
@@ -276,324 +276,128 @@ const AttendanceLog = ({ student, onUpdateStudent, settings }: AttendanceLogProp
   }, [student.attendanceRecords, settings.schoolYear, year, month]);
 
 
+  const today = new Date();
+  const currentDay = today.getFullYear() === year && today.getMonth() === month ? today.getDate() : 0;
+  const monthEntries = Object.values(recordsMap).filter(record => record.date.startsWith(getDateStr(1).slice(0, 8)))
+    .sort((a, b) => a.date.localeCompare(b.date));
+  const selected = Array.from(selectedDates).sort();
+  const clear = () => { setSelectedDates(new Set()); setIsMobileCalendarOpen(true); };
+  const moveFocus = (event: React.KeyboardEvent<HTMLButtonElement>, day: number) => {
+    const offset: Record<string, number> = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -7, ArrowDown: 7 };
+    if (!offset[event.key]) return;
+    event.preventDefault();
+    calendarRef.current?.querySelector<HTMLButtonElement>(`[data-date="${day + offset[event.key]}"]`)?.focus();
+  };
+  const symbol = (type: AttendanceType, category: AttendanceCategory) => (
+    <span className="att-mark" data-kind={category} aria-label={`${category} ${type}`}>{getAttendanceSymbol(type, category)}</span>
+  );
+  const save = () => { if (!saving && selectedDates.size) void handleSave(); };
+
   return (
-    <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 h-full min-h-0">
-        {/* Left: Calendar & Stats */}
-        {/* iPad/Mobile Fix: Added pb-40 to ensure content isn't cut off */}
-        <div className={`lg:col-span-7 flex flex-col gap-4 overflow-y-auto custom-scrollbar pb-40 transition-all duration-300 min-h-0 ${!isMobileCalendarOpen ? 'hidden lg:flex' : 'flex h-full'}`}>
-            {/* Stats Bar */}
-            <div className="flex flex-col gap-3 shrink-0">
-                {/* Annual Stats */}
-                <div className="bg-base-100 p-3 rounded-xl shadow-sm border border-base-300/80 flex items-center justify-between">
-                    <div className="flex flex-col items-center justify-center px-4 border-r border-base-300">
-                         <span className="text-[10px] font-bold text-base-content-secondary uppercase tracking-wider">School Year</span>
-                         <span className="text-lg font-bold text-primary">{settings.schoolYear || year}학년도 누계</span>
-                    </div>
-                    <div className="flex-1 flex justify-around items-center px-2">
-                        {ATTENDANCE_TYPES.map(t => (
-                            <div key={`annual-${t.type}`} className="flex flex-col items-center">
-                                <span className="text-xs text-base-content-secondary mb-0.5">{t.label}</span>
-                                <span className="text-base font-bold text-base-content">{annualStats[t.type]}</span>
-                            </div>
-                        ))}
-                    </div>
-                </div>
-                
-                {/* Monthly Stats */}
-                <div className="bg-white p-3 rounded-xl shadow-sm border border-primary/20 flex items-center justify-between relative overflow-hidden">
-                     <div className="absolute left-0 top-0 bottom-0 w-1 bg-primary"></div>
-                     <div className="flex flex-col items-center justify-center px-4 border-r border-base-300 min-w-[120px]">
-                         <span className="text-[10px] font-bold text-base-content-secondary uppercase tracking-wider">Monthly</span>
-                         <span className="text-lg font-bold text-base-content">{month + 1}월 현황</span>
-                    </div>
-                     <div className="flex-1 flex justify-around items-center px-2">
-                        {ATTENDANCE_TYPES.map(t => (
-                            <div key={`monthly-${t.type}`} className="flex flex-col items-center">
-                                <span className="text-xs text-base-content-secondary mb-0.5">{t.label}</span>
-                                <span className="text-xl font-bold text-primary">{monthlyStats[t.type]}</span>
-                            </div>
-                        ))}
-                    </div>
-                </div>
+    <div className="att-root" onKeyDown={event => {
+      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 's' && selectedDates.size) {
+        event.preventDefault();
+        if (!event.repeat) save();
+      }
+    }}>
+      <div className="att-layout" data-calendar={isMobileCalendarOpen || !selected.length}>
+        <div className="att-calendar att-sheet">
+          <div className="att-toolbar">
+            <div className="att-month">
+              <button aria-label="이전 달" onClick={handlePrevMonth}><svg viewBox="0 0 24 24"><path d="m15 6-6 6 6 6"/></svg></button>
+              <h3 aria-live="polite">{year}년 {month + 1}월</h3>
+              <button aria-label="다음 달" onClick={handleNextMonth}><svg viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></svg></button>
             </div>
-
-            {/* Calendar — flex-1+auto-rows-fr+min-h 셀 조합이 행 1fr과 충돌해 카드 밖으로 overflow → 콘텐츠 높이로만 확장 */}
-            <div className="flex shrink-0 flex-col rounded-xl border border-base-300/60 bg-base-100 p-5 shadow-lg min-h-0">
-                <div className="flex justify-between items-center mb-6">
-                    <button onClick={handlePrevMonth} className="p-2 hover:bg-base-200 rounded-full transition-colors">
-                        <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5 text-base-content-secondary" viewBox="0 0 20 20" fill="currentColor"><path fillRule="evenodd" d="M12.707 5.293a1 1 0 010 1.414L9.414 10l3.293 3.293a1 1 0 01-1.414 1.414l-4-4a1 1 0 010-1.414l4-4a1 1 0 011.414 0z" clipRule="evenodd" /></svg>
-                    </button>
-                    <h3 className="text-xl font-bold text-base-content">{year}년 {month + 1}월</h3>
-                    <button onClick={handleNextMonth} className="p-2 hover:bg-base-200 rounded-full transition-colors">
-                         <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5 text-base-content-secondary" viewBox="0 0 20 20" fill="currentColor"><path fillRule="evenodd" d="M7.293 14.707a1 1 0 010-1.414L10.586 10 7.293 6.707a1 1 0 011.414-1.414l4 4a1 1 0 010 1.414l-4 4a1 1 0 01-1.414 0z" clipRule="evenodd" /></svg>
-                    </button>
-                </div>
-                
-                <div className="grid grid-cols-7 gap-2 mb-2">
-                    {['일', '월', '화', '수', '목', '금', '토'].map((d, i) => (
-                        <div key={d} className={`text-center text-xs font-bold ${i === 0 ? 'text-red-500' : i === 6 ? 'text-blue-500' : 'text-base-content-secondary'}`}>
-                            {d}
-                        </div>
-                    ))}
-                </div>
-                
-                <div className="grid grid-cols-7 gap-2 select-none">
-                    {days.map((day, i) => {
-                        if (!day) return <div key={`empty-${i}`} className="bg-transparent"></div>;
-                        
-                        const dateStr = getDateStr(day);
-                        const record = recordsMap[dateStr];
-                        
-                        // Drag Range Logic
-                        const isInDragRange = dragStartDay !== null && dragEndDay !== null && day >= Math.min(dragStartDay, dragEndDay) && day <= Math.max(dragStartDay, dragEndDay);
-                        const isSelected = selectedDates.has(dateStr);
-                        const isHighlighted = isSelected || isInDragRange;
-                        
-                        return (
-                            <div 
-                                key={day} 
-                                onMouseDown={(e) => handleMouseDown(day, e)}
-                                onMouseEnter={() => handleMouseEnter(day)}
-                                className={`relative flex min-h-[50px] flex-col items-center justify-start rounded-lg border p-1 transition-all sm:min-h-[60px] cursor-pointer
-                                    ${isHighlighted ? 'border-primary ring-2 ring-primary ring-offset-1 bg-white z-10' : 'border-base-200 hover:border-primary/50 bg-white'}
-                                    ${isInDragRange && !isSelected ? 'bg-primary/10' : ''}
-                                `}
-                            >
-                                {isSelected && (
-                                    <div className="absolute top-1 right-1 w-2 h-2 bg-primary rounded-full"></div>
-                                )}
-                                <span className={`text-xs font-medium mb-1 self-start ml-1 ${isHighlighted ? 'text-primary font-bold' : 'text-base-content-secondary'}`}>{day}</span>
-                                {record && (
-                                    <div className="flex flex-col items-center w-full mt-0.5">
-                                        <span className={`text-xl font-black leading-none ${getAttendanceSymbolColorClass(record.category)}`} title={`${record.type} - ${record.category}`}>
-                                            {getAttendanceSymbol(record.type, record.category)}
-                                        </span>
-                                    </div>
-                                )}
-                            </div>
-                        );
-                    })}
-                </div>
-            </div>
+            <button className="work-button" onClick={() => { setCurrentDate(new Date()); clear(); }}>이번 달</button>
+            {selected.length > 0 && <button className="att-mobile work-button" onClick={() => setIsMobileCalendarOpen(false)}>선택 완료</button>}
+          </div>
+          <div className="att-week">{['일','월','화','수','목','금','토'].map(day => <span key={day}>{day}</span>)}</div>
+          <div className="att-days" ref={calendarRef}>
+            {days.map((day, i) => {
+              if (!day) return <div key={`blank-${i}`} />;
+              const date = getDateStr(day);
+              const record = recordsMap[date];
+              const inRange = dragStartDay !== null && dragEndDay !== null && day >= Math.min(dragStartDay, dragEndDay) && day <= Math.max(dragStartDay, dragEndDay);
+              return <button key={date} type="button" data-date={day}
+                aria-pressed={selectedDates.has(date) || inRange}
+                aria-current={currentDay === day ? 'date' : undefined}
+                aria-label={`${month + 1}월 ${day}일${record ? ' ' + record.category + ' ' + record.type : ''}`}
+                title={record ? `${record.type} · ${record.category} ${record.note || ''}` : date}
+                onMouseDown={event => handleMouseDown(day, event)}
+                onMouseEnter={() => handleMouseEnter(day)}
+                onClick={event => { if (!event.shiftKey || event.detail === 0) selectDate(date); }}
+                onKeyDown={event => moveFocus(event, day)}>
+                <span className="att-day">{day}</span>
+                {record && <span className="att-day-mark">{symbol(record.type, record.category)}<span>{record.type}</span></span>}
+              </button>;
+            })}
+          </div>
+          <table className="att-totals">
+            <thead><tr><th>출결 현황</th>{ATTENDANCE_TYPES.map(t => <th key={t.type}>{t.label}</th>)}</tr></thead>
+            <tbody>
+              <tr><th>{month + 1}월</th>{ATTENDANCE_TYPES.map(t => <td key={t.type}>{monthlyStats[t.type]}</td>)}</tr>
+              <tr><th>{settings.schoolYear || year}학년도 누계</th>{ATTENDANCE_TYPES.map(t => <td key={t.type}>{annualStats[t.type]}</td>)}</tr>
+            </tbody>
+          </table>
         </div>
-
-        {/* Right: Input Form - iPad Fix: Added massive padding-bottom (pb-32) */}
-        <div className={`lg:col-span-5 bg-white rounded-xl shadow-lg border border-base-300/60 p-6 flex flex-col h-full overflow-y-auto custom-scrollbar pb-32 transition-all duration-300 min-h-0 ${isMobileCalendarOpen ? 'hidden lg:flex' : 'flex'}`}>
-            
-            {/* Mobile Header: Back to Calendar */}
-            <div className="lg:hidden mb-4 pb-2 border-b border-base-200">
-                <button 
-                    onClick={() => setIsMobileCalendarOpen(true)}
-                    className="w-full flex items-center justify-between text-left p-2 rounded-lg hover:bg-base-50 active:bg-base-100 transition-colors"
-                >
-                    <div className="flex items-center gap-2">
-                        <span className="text-2xl">🗓️</span>
-                        <div>
-                            <span className="text-xs text-base-content-secondary font-bold block">날짜 선택</span>
-                            <h3 className="text-lg font-bold text-base-content leading-none">
-                                {year}년 {month + 1}월
-                            </h3>
-                        </div>
-                    </div>
-                    <div className="flex items-center text-primary font-bold text-sm">
-                        <span>달력 열기</span>
-                        <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5 ml-1" viewBox="0 0 20 20" fill="currentColor">
-                            <path fillRule="evenodd" d="M5.293 7.293a1 1 0 011.414 0L10 10.586l3.293-3.293a1 1 0 111.414 1.414l-4 4a1 1 0 01-1.414 0l-4-4a1 1 0 010-1.414z" clipRule="evenodd" />
-                        </svg>
-                    </div>
-                </button>
+        <section className="att-editor att-sheet">
+          <div className="att-toolbar">
+            <div><h3>{student.number}번 {student.name.hangul}</h3>
+            <p aria-live="polite">{selected.length > 1 ? `${selected.length}일 선택됨` : selected.length ? `${month + 1}월 ${Number(selected[0].slice(-2))}일 출결 기록` : `${month+1}월 출결 기록`}</p></div>
+            <button className="work-button work-primary" disabled={!selected.length || saving} onClick={save} title="저장하기 (Ctrl / ⌘ + S)">
+              <svg viewBox="0 0 24 24"><path d="M4 3h12l5 5v13H3V3zm3 0v6h9V3M7 21v-7h10v7"/></svg>
+              {saving ? '저장 중' : '저장하기'}
+            </button>
+          </div>
+          {!selected.length ? <div className="att-fields">
+            <p>달력에서 출결을 입력할 날짜를 선택하세요.</p>
+            <p className="att-help">여러 날짜를 누르거나 Shift 키를 누른 채 드래그하면 한 번에 입력할 수 있습니다.</p>
+            <h4>이달의 기록 {monthEntries.length}건</h4>
+            {monthEntries.map(record => <button key={record.date} className="att-entry" onClick={() => selectDate(record.date)}>
+              <span>{month + 1}월 {Number(record.date.slice(-2))}일</span>
+              {symbol(record.type, record.category)}
+              <b>{record.type} · {record.category}</b>
+              <svg viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></svg>
+            </button>)}
+          </div> : <div className="att-fields">
+            <div className="att-inline">
+              <button className="att-mobile work-button" onClick={() => setIsMobileCalendarOpen(true)}>달력 열기</button>
+              <button className="att-link" onClick={clear}>선택 해제</button>
+              {selected.some(date => recordsMap[date]) && <button disabled={saving} className="att-link att-danger" onClick={handleDelete}>선택된 기록 삭제</button>}
             </div>
-
-            {selectedDates.size === 0 ? (
-                <div className="flex flex-col items-center justify-center h-full text-base-content-secondary opacity-60">
-                     <span className="text-5xl mb-4">📅</span>
-                     <p className="text-lg font-medium">날짜를 선택하여 출결을 입력하세요.</p>
-                     <p className="text-sm mt-1">Shift 키를 누르고 드래그하여 여러 날짜를 선택할 수 있습니다.</p>
-                </div>
-            ) : (
-                <div className="space-y-6">
-                    {/* Selection Header */}
-                    <div className="flex flex-col gap-2 pb-4 border-b border-base-200">
-                        <div className="flex justify-between items-center">
-                             <div className="flex items-center gap-2">
-                                <h3 className="text-xl font-bold text-base-content">
-                                    {selectedDates.size > 1 ? `${selectedDates.size}일 선택됨` : `${Array.from(selectedDates)[0]} 출결 기록`}
-                                </h3>
-                                {selectedDates.size > 1 && (
-                                    <span className="text-xs px-2 py-0.5 rounded-full bg-primary/10 text-primary font-bold">일괄 편집</span>
-                                )}
-                             </div>
-                             <button 
-                                onClick={() => {
-                                    setSelectedDates(new Set());
-                                    setIsMobileCalendarOpen(true);
-                                }}
-                                className="text-xs bg-base-200 hover:bg-base-300 text-base-content-secondary px-3 py-1.5 rounded-lg transition-colors"
-                            >
-                                선택 해제
-                            </button>
-                        </div>
-                        {selectedDates.size > 1 && (
-                            <p className="text-xs text-base-content-secondary truncate">
-                                {Array.from(selectedDates).sort().join(', ')}
-                            </p>
-                        )}
-                        {/* Only show Delete if records exist for selected dates */}
-                        {Array.from(selectedDates).some(d => recordsMap[d]) && (
-                            <div className="flex justify-end mt-1">
-                                <button 
-                                    onClick={handleDelete} 
-                                    className="text-xs text-red-600 hover:bg-red-50 px-2 py-1 rounded transition-colors flex items-center gap-1"
-                                >
-                                    <svg xmlns="http://www.w3.org/2000/svg" className="h-3.5 w-3.5" viewBox="0 0 20 20" fill="currentColor">
-                                        <path fillRule="evenodd" d="M9 2a1 1 0 00-.894.553L7.382 4H4a1 1 0 000 2v10a2 2 0 002 2h8a2 2 0 002-2V6a1 1 0 100-2h-3.382l-.724-1.447A1 1 0 0011 2H9zM7 8a1 1 0 012 0v6a1 1 0 11-2 0V8zm5-1a1 1 0 00-1 1v6a1 1 0 102 0V8a1 1 0 00-1-1z" clipRule="evenodd" />
-                                    </svg>
-                                    선택된 기록 삭제
-                                </button>
-                            </div>
-                        )}
-                    </div>
-
-                    {/* Type Selection */}
-                    <div>
-                        <label className="block text-sm font-bold text-base-content-secondary mb-3">유형 선택</label>
-                        <div className="grid grid-cols-4 gap-2">
-                            {ATTENDANCE_TYPES.map(t => (
-                                <button
-                                    key={t.type}
-                                    onClick={() => setFormType(t.type)}
-                                    className={`py-3 rounded-lg border flex flex-col items-center gap-1.5 transition-all
-                                        ${formType === t.type 
-                                            ? 'bg-primary text-primary-content border-primary shadow-md ring-2 ring-primary ring-offset-1' 
-                                            : 'bg-white border-base-300 text-base-content hover:bg-base-50'
-                                        }
-                                    `}
-                                >
-                                    <span className={`text-2xl font-black ${getAttendanceSymbolColorClass(formCategory)}`}>
-                                        {getAttendanceSymbol(t.type, formCategory)}
-                                    </span>
-                                    <span className="text-sm font-bold">{t.label}</span>
-                                </button>
-                            ))}
-                        </div>
-                    </div>
-
-                    {/* Category Selection */}
-                    <div>
-                        <label className="block text-sm font-bold text-base-content-secondary mb-3">사유 구분</label>
-                        <div className="flex flex-wrap gap-2">
-                            {CATEGORIES.map(c => (
-                                <button
-                                    key={c.category}
-                                    onClick={() => handleCategoryChange(c.category)}
-                                    className={`px-4 py-2.5 rounded-xl text-sm font-bold border transition-all
-                                        ${formCategory === c.category 
-                                            ? `ring-2 ring-offset-1 shadow-sm ${c.color}` 
-                                            : 'bg-white border-base-300 text-base-content-secondary hover:bg-base-50'
-                                        }
-                                        ${formCategory === c.category ? 'ring-primary/20' : ''}
-                                    `}
-                                >
-                                    <div className="flex items-center gap-2">
-                                        <span className={`text-xl font-black ${getAttendanceSymbolColorClass(c.category)}`}>{getAttendanceSymbol(formType, c.category)}</span>
-                                        <span>{c.label}</span>
-                                    </div>
-                                </button>
-                            ))}
-                        </div>
-                    </div>
-
-                    {/* Sub Category for Authorized Absence */}
-                    {formCategory === '인정' && (
-                        <div className="mt-1 p-4 bg-green-50 rounded-xl border border-green-100">
-                            <label className="block text-sm font-bold text-green-800 mb-3">인정 결석 사유 상세</label>
-                            <div className="flex flex-wrap gap-2">
-                                {AUTHORIZED_SUB_TYPES.map(sub => (
-                                    <button
-                                        key={sub}
-                                        onClick={() => handleSubCategoryChange(sub)}
-                                        className={`px-4 py-2 rounded-lg text-sm font-bold border transition-all shadow-sm
-                                            ${authorizedSubCategory === sub 
-                                                ? 'bg-green-600 text-white border-green-600 shadow-md' 
-                                                : 'bg-white text-green-700 border-green-200 hover:bg-green-100'
-                                            }
-                                        `}
-                                    >
-                                        {sub}
-                                    </button>
-                                ))}
-                            </div>
-                        </div>
-                    )}
-
-                    {/* Note */}
-                    <div>
-                        <label className="block text-sm font-bold text-base-content-secondary mb-2">상세 사유</label>
-                        <input 
-                            type="text" 
-                            value={formNote}
-                            onChange={(e) => setFormNote(e.target.value)}
-                            placeholder={formCategory === '인정' ? "예: A형 독감, 코로나, 가족체험학습" : "예: 감기, 늦잠 등"}
-                            className="w-full p-4 border border-base-300 bg-white rounded-xl focus:ring-2 focus:ring-primary/50 focus:border-primary text-lg text-base-content placeholder-base-content-secondary/50 shadow-sm transition-all"
-                        />
-                    </div>
-
-                    {/* Document Checklist */}
-                    <div className="bg-base-100 p-4 rounded-xl border border-base-300 shadow-inner">
-                         <div className="flex justify-between items-center mb-3">
-                            <label className="text-sm font-bold text-base-content">제출 서류 관리</label>
-                            {formCategory === '질병' && (
-                                <button 
-                                    onClick={() => {
-                                        const hasCert = formDocs.some(d => d.name === '진료확인서');
-                                        if (hasCert) {
-                                            setFormDocs([{ name: '결석계(담임확인서)', submitted: false }]);
-                                        } else {
-                                            setFormDocs([{ name: '진료확인서', submitted: false }]);
-                                        }
-                                    }}
-                                    className="text-xs text-primary font-bold hover:underline bg-primary/5 px-2 py-1 rounded"
-                                >
-                                    {formDocs.some(d => d.name === '진료확인서') ? '3일 미만 (결석계)' : '3일 이상 (진료확인서)'}
-                                </button>
-                            )}
-                         </div>
-                         
-                         {formDocs.length > 0 ? (
-                             <div className="space-y-2">
-                                 {formDocs.map((doc, idx) => (
-                                     <div key={idx} onClick={() => toggleDoc(idx)} className="flex items-center gap-3 p-3 bg-white rounded-lg border border-base-300 cursor-pointer hover:border-primary/50 hover:bg-base-50 transition-all group">
-                                         <div className={`w-6 h-6 rounded-md flex items-center justify-center border transition-colors ${doc.submitted ? 'bg-primary border-primary' : 'border-base-300 bg-white group-hover:border-primary'}`}>
-                                             {doc.submitted && <svg className="w-4 h-4 text-white" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={3} d="M5 13l4 4L19 7" /></svg>}
-                                         </div>
-                                         <span className={`text-sm font-medium ${doc.submitted ? 'text-base-content-secondary line-through decoration-base-300' : 'text-base-content'}`}>
-                                             {doc.name}
-                                         </span>
-                                         {doc.submitted && <span className="ml-auto text-xs font-bold text-primary bg-primary/10 px-2 py-0.5 rounded-full">제출완료</span>}
-                                     </div>
-                                 ))}
-                             </div>
-                         ) : (
-                             <div className="text-xs text-base-content-secondary text-center py-4 bg-base-200/30 rounded-lg border border-dashed border-base-300">
-                                 필요한 증빙 서류가 없습니다.
-                             </div>
-                         )}
-                    </div>
-
-                    <div className="pt-2">
-                        <button 
-                            onClick={handleSave}
-                            className="w-full bg-primary text-primary-content font-bold py-3.5 rounded-xl shadow-lg hover:bg-primary-focus hover:shadow-xl transition-all active:scale-[0.98] flex items-center justify-center gap-2"
-                        >
-                            <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5" viewBox="0 0 20 20" fill="currentColor">
-                                <path fillRule="evenodd" d="M16.707 5.293a1 1 0 010 1.414l-8 8a1 1 0 01-1.414 0l-4-4a1 1 0 011.414-1.414L8 12.586l7.293-7.293a1 1 0 011.414 0z" clipRule="evenodd" />
-                            </svg>
-                            저장하기
-                        </button>
-                    </div>
-                </div>
-            )}
-        </div>
+            {selected.length > 1 && <p className="att-help">{selected.map(d => Number(d.slice(-2)) + '일').join(', ')}</p>}
+            <fieldset><legend>유형 선택</legend><div className="att-options">
+              {ATTENDANCE_TYPES.map(t => <button key={t.type} aria-pressed={formType === t.type} onClick={() => setFormType(t.type)}>
+                {symbol(t.type, formCategory)}{t.label}
+              </button>)}
+            </div></fieldset>
+            <fieldset><legend>사유 구분</legend><div className="att-options">
+              {CATEGORIES.map(c => <button key={c.category} title={c.label} aria-pressed={formCategory === c.category} onClick={() => handleCategoryChange(c.category)}>
+                {symbol(formType, c.category)}{c.category}
+              </button>)}
+            </div></fieldset>
+            {formCategory === '인정' && <fieldset><legend>인정 사유 상세</legend><div className="att-inline">
+              {AUTHORIZED_SUB_TYPES.map(sub => <button key={sub} className="work-button" aria-pressed={authorizedSubCategory === sub} onClick={() => handleSubCategoryChange(sub)}>{sub}</button>)}
+            </div></fieldset>}
+            <label className="att-note">상세 사유
+              <input value={formNote} onChange={e => setFormNote(e.target.value)} placeholder={formCategory === '인정' ? '예시  가족체험학습' : '예시  감기, 늦잠 등'} />
+            </label>
+            <div>
+              <div className="att-inline">
+                <h4>제출 서류 관리</h4>
+                {formCategory === '질병' && <button className="att-link" onClick={() => {
+                  const hasCert = formDocs.some(d => d.name === '진료확인서');
+                  setFormDocs([{ name: hasCert ? '결석계(담임확인서)' : '진료확인서', submitted: false }]);
+                }}>{formDocs.some(d => d.name === '진료확인서') ? '3일 미만 (결석계)' : '3일 이상 (진료확인서)'}</button>}
+              </div>
+              {formDocs.length > 0 ? formDocs.map((doc, idx) => <label className="att-doc" key={idx}>
+                <input type="checkbox" checked={doc.submitted} onChange={() => toggleDoc(idx)} />
+                {doc.name}{doc.submitted && <b>제출완료</b>}
+              </label>) : <p className="att-help">필요한 증빙 서류가 없습니다.</p>}
+            </div>
+          </div>}
+        </section>
+      </div>
     </div>
   );
 };

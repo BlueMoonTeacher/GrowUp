@@ -1,4 +1,5 @@
 
+import './Planning.css';
 import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import DotLinkSettings from './DotLinkSettings';
@@ -113,20 +114,6 @@ const sortDailyChecklistItems = (list: ChecklistItem[]): ChecklistItem[] => {
     });
 };
 
-/** 일일 체크리스트 순위 뱃지: 1·2·3위는 눈에 띄게 구분 */
-const dailyRankBadgeClass = (rank: number): string => {
-    if (rank === 1) {
-        return 'border-amber-500 bg-gradient-to-b from-amber-200 to-amber-300 text-amber-950 shadow-sm ring-1 ring-amber-400/70';
-    }
-    if (rank === 2) {
-        return 'border-slate-400 bg-gradient-to-b from-slate-200 to-slate-300 text-slate-900 shadow-sm ring-1 ring-slate-300/90';
-    }
-    if (rank === 3) {
-        return 'border-orange-600 bg-gradient-to-b from-orange-200 to-orange-300 text-orange-950 shadow-sm ring-1 ring-orange-500/45';
-    }
-    return 'border-rose-200/80 bg-white/90 text-rose-900/90';
-};
-
 interface ChecklistSectionProps {
     title: string;
     dateLabel: string;
@@ -135,20 +122,13 @@ interface ChecklistSectionProps {
     onAdd: (type: ChecklistType, content: string) => void;
     onComplete: (item: ChecklistItem) => void;
     onDelete: (id: string) => void;
-    colorTheme: {
-        bg: string;
-        border: string;
-        title: string;
-        icon: string;
-        accent: string;
-    };
     /** 일일 체크리스트: 순서 저장·드래그·순위 표시 */
     dailyOrdering?: {
         onReorder: (orderedIds: string[]) => void;
     };
 }
 
-const ChecklistSection = ({ title, dateLabel, type, items, onAdd, onComplete, onDelete, colorTheme, dailyOrdering }: ChecklistSectionProps) => {
+const ChecklistSection = ({ title, dateLabel, type, items, onAdd, onComplete, onDelete, dailyOrdering }: ChecklistSectionProps) => {
     const [newItemText, setNewItemText] = useState('');
     const [isExpanded, setIsExpanded] = useState(false);
     const [dragIndex, setDragIndex] = useState<number | null>(null);
@@ -308,13 +288,12 @@ const ChecklistSection = ({ title, dateLabel, type, items, onAdd, onComplete, on
     };
 
     return (
-        <div className={`${colorTheme.bg} schedule-checklist-card h-full rounded-xl p-4 border ${colorTheme.border} shadow-sm flex flex-col transition-all duration-300`}>
+        <div className="schedule-checklist-card">
             {/* Header with Expand/Collapse Toggle */}
             <div className="flex items-start justify-between gap-2 mb-3 shrink-0 min-h-8">
                 <div className="flex flex-col gap-0.5 min-w-0">
                     <div className="flex items-center gap-2">
-                        <span className="text-lg shrink-0">{colorTheme.icon}</span>
-                        <h3 className={`font-bold ${colorTheme.title} leading-tight`}>{title}</h3>
+                        <h3 className="font-bold leading-tight">{title}</h3>
                     </div>
                     <p className="text-[11px] sm:text-xs font-semibold text-gray-600 pl-7 leading-tight">{dateLabel}</p>
                 </div>
@@ -338,7 +317,7 @@ const ChecklistSection = ({ title, dateLabel, type, items, onAdd, onComplete, on
                             onClick={() => setIsExpanded(!isExpanded)}
                             className={`flex items-center gap-1 px-2 py-1 rounded-full text-xs font-bold transition-all border
                                 ${isExpanded
-                                    ? `bg-white ${colorTheme.title} ${colorTheme.border} shadow-sm`
+                                    ? `bg-secondary text-primary border-base-300`
                                     : `bg-white/60 text-gray-500 border-transparent hover:bg-white hover:text-gray-700`
                                 }
                             `}
@@ -383,13 +362,14 @@ const ChecklistSection = ({ title, dateLabel, type, items, onAdd, onComplete, on
                             >
                                 {enableDailyOrder && showRankNumbers && (
                                     <span
-                                        className={`flex h-6 min-w-[1.35rem] shrink-0 items-center justify-center rounded-md border text-[11px] font-extrabold tabular-nums ${dailyRankBadgeClass(globalIndex + 1)}`}
+                                        className="schedule-rank"
                                     >
                                         {globalIndex + 1}
                                     </span>
                                 )}
                                 <button
                                     type="button"
+                                    aria-label={item.content + " 완료"}
                                     title="완료하면 목록에서 숨겨지고 완료 기록에 남습니다"
                                     onClick={() => onComplete(item)}
                                     className="h-4 w-4 shrink-0 rounded border flex items-center justify-center transition-colors bg-white border-gray-300 hover:border-red-400 hover:bg-red-50"
@@ -400,7 +380,7 @@ const ChecklistSection = ({ title, dateLabel, type, items, onAdd, onComplete, on
                                 <button
                                     type="button"
                                     onClick={() => onDelete(item.id)}
-                                    className="opacity-0 group-hover:opacity-100 text-gray-400 hover:text-red-500 transition-opacity"
+                                    className="planning-remove" aria-label={item.content + " 삭제"}
                                 >
                                     <svg xmlns="http://www.w3.org/2000/svg" className="h-4 w-4" viewBox="0 0 20 20" fill="currentColor">
                                         <path fillRule="evenodd" d="M4.293 4.293a1 1 0 011.414 0L10 8.586l4.293-4.293a1 1 0 111.414 1.414L11.414 10l4.293 4.293a1 1 0 01-1.414 1.414L10 11.414l-4.293 4.293a1 1 0 01-1.414-1.414L8.586 10 4.293 5.707a1 1 0 010-1.414z" clipRule="evenodd" />
@@ -421,7 +401,7 @@ const ChecklistSection = ({ title, dateLabel, type, items, onAdd, onComplete, on
                     type="text"
                     value={newItemText}
                     onChange={(e) => setNewItemText(e.target.value)}
-                    placeholder="항목 추가..."
+                    aria-label={title + " 항목 추가"} placeholder="항목 추가"
                     className="w-full text-sm p-2 rounded-lg border border-gray-200 focus:outline-none focus:ring-1 focus:ring-gray-400 bg-white/50 focus:bg-white transition-all placeholder-gray-400"
                 />
             </form>
@@ -1354,29 +1334,6 @@ const ScheduleManager = ({ appSettings }: { appSettings: AppSettings }): React.R
     const calendarScrollRef = useRef<HTMLDivElement>(null);
     const calendarGridRef = useRef<HTMLDivElement>(null);
 
-    useEffect(() => {
-        const grid = calendarGridRef.current;
-        const scroller = calendarScrollRef.current;
-        if (!grid || !scroller || scheduleMainView !== 'calendar') return;
-
-        const sizeWeeks = () => {
-            // The summary and weekday header also occupy the scroll container.
-            // Include scrollTop so scrolling cannot change the calculated row size.
-            const gridTop = grid.getBoundingClientRect().top - scroller.getBoundingClientRect().top + scroller.scrollTop;
-            const availableHeight = scroller.clientHeight - gridTop;
-            grid.style.setProperty('--schedule-week-height', `${Math.max(48, (availableHeight - 5) / 5)}px`);
-        };
-        const observer = new ResizeObserver(sizeWeeks);
-        observer.observe(scroller);
-        if (grid.previousElementSibling) observer.observe(grid.previousElementSibling);
-        if (grid.previousElementSibling?.previousElementSibling) observer.observe(grid.previousElementSibling.previousElementSibling);
-        sizeWeeks();
-        window.addEventListener('resize', sizeWeeks);
-        return () => {
-            observer.disconnect();
-            window.removeEventListener('resize', sizeWeeks);
-        };
-    }, [scheduleMainView, loading]);
 
     useEffect(() => {
         const grid = calendarGridRef.current;
@@ -1391,6 +1348,12 @@ const ScheduleManager = ({ appSettings }: { appSettings: AppSettings }): React.R
         const handleWheel = (e: WheelEvent) => {
             if (e.ctrlKey || Math.abs(e.deltaY) <= Math.abs(e.deltaX)) return;
             const direction = e.deltaY > 0 ? 1 : -1;
+            const cell = e.target instanceof Element ? e.target.closest(".schedule-day") : null;
+            if (cell && (direction > 0 ? cell.scrollTop + cell.clientHeight < cell.scrollHeight - 1 : cell.scrollTop > 0)) {
+                markNativeScroll();
+                accumulated = 0;
+                return;
+            }
             const canScrollInside = direction > 0
                 ? scroller.scrollTop + scroller.clientHeight < scroller.scrollHeight - 1
                 : scroller.scrollTop > 0;
@@ -1457,8 +1420,8 @@ const ScheduleManager = ({ appSettings }: { appSettings: AppSettings }): React.R
             });
         }
 
-        // Next Month Padding (Fill to 42 days - 6 weeks)
-        const remainingCells = 42 - days.length;
+        // Complete the last week without adding an extra row of next month's dates.
+        const remainingCells = (7 - days.length % 7) % 7;
         for (let i = 1; i <= remainingCells; i++) {
             const date = new Date(year, month + 1, i);
             days.push({
@@ -1652,11 +1615,11 @@ const ScheduleManager = ({ appSettings }: { appSettings: AppSettings }): React.R
     };
 
     return (
-        <div className="h-full flex flex-col gap-6 overflow-y-auto custom-scrollbar xl:flex-row xl:overflow-hidden">
+        <div className="schedule-workspace flex h-full min-h-0 flex-col overflow-y-auto xl:flex-row xl:overflow-hidden">
             {/* Left: Calendar (LG: 70%) — 모바일 order-1 */}
             <div className="schedule-calendar-panel relative order-1 flex h-[72dvh] min-h-[520px] max-h-[900px] shrink-0 flex-col overflow-hidden rounded-xl border border-base-300/60 bg-base-100 shadow-lg xl:order-none xl:h-auto xl:max-h-none xl:min-h-0 xl:flex-[7]">
                 {/* Header */}
-                <div className="p-3 sm:p-4 border-b border-base-300 flex flex-wrap items-center justify-between bg-base-50 shrink-0 gap-2">
+                <div className="planning-tools schedule-tools flex flex-wrap items-center justify-between shrink-0 gap-2">
                     {/* Left Group */}
                     <div className="flex min-w-0 items-center justify-between gap-2 sm:gap-4">
                         <h2 className="text-lg sm:text-xl font-bold text-base-content flex items-center gap-2 shrink-0">
@@ -1664,14 +1627,14 @@ const ScheduleManager = ({ appSettings }: { appSettings: AppSettings }): React.R
                         </h2>
                     </div>
 
-                    <div className="flex min-w-0 flex-1 items-center justify-end gap-2">
+                    <div className="schedule-actions flex min-w-0 flex-1 items-center justify-end gap-2">
                         <div className="flex min-w-0 items-center gap-2">
-                            <div className="flex items-center gap-1 bg-white px-2 py-1 rounded-lg border border-base-300 shadow-sm">
-                                <button onClick={handlePrevMonth} className="p-1 hover:bg-base-100 rounded-full text-base-content-secondary">
+                            <div className="schedule-month">
+                                <button aria-label="이전 달" onClick={handlePrevMonth} className="p-1 hover:bg-base-100 rounded-full text-base-content-secondary">
                                     <svg className="w-4 h-4 sm:w-5 sm:h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 19l-7-7 7-7" /></svg>
                                 </button>
                                 <span className="font-bold text-base-content w-[4.5rem] sm:w-28 text-center text-sm sm:text-lg whitespace-nowrap leading-none pt-0.5">{year}년 {month + 1}월</span>
-                                <button onClick={handleNextMonth} className="p-1 hover:bg-base-100 rounded-full text-base-content-secondary">
+                                <button aria-label="다음 달" onClick={handleNextMonth} className="p-1 hover:bg-base-100 rounded-full text-base-content-secondary">
                                     <svg className="w-4 h-4 sm:w-5 sm:h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" /></svg>
                                 </button>
                             </div>
@@ -1737,7 +1700,7 @@ const ScheduleManager = ({ appSettings }: { appSettings: AppSettings }): React.R
                                             }`}
                                     >
                                         <span>캘린더</span>
-                                        {scheduleMainView === 'calendar' && <span aria-hidden="true">✓</span>}
+                                        {scheduleMainView === 'calendar' && <svg aria-hidden="true" viewBox="0 0 20 20" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth={2}><path d="m3 10 5 5 9-10" /></svg>}
                                     </button>
                                     <button
                                         type="button"
@@ -1753,7 +1716,7 @@ const ScheduleManager = ({ appSettings }: { appSettings: AppSettings }): React.R
                                             }`}
                                     >
                                         <span>완료 기록</span>
-                                        {scheduleMainView === 'checklistLog' && <span aria-hidden="true">✓</span>}
+                                        {scheduleMainView === 'checklistLog' && <svg aria-hidden="true" viewBox="0 0 20 20" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth={2}><path d="m3 10 5 5 9-10" /></svg>}
                                     </button>
                                     <div className="my-1 border-t border-base-200" />
                                     <button
@@ -1789,7 +1752,7 @@ const ScheduleManager = ({ appSettings }: { appSettings: AppSettings }): React.R
                         </div>
 
                         {/* Tablet/Desktop actions */}
-                        <div className="hidden flex-wrap justify-end gap-1.5 sm:flex">
+                        <div className="schedule-buttons hidden flex-wrap justify-end gap-1.5 sm:flex">
                         <button
                             onClick={() => setIsSettingsModalOpen(true)}
                             className="bg-white text-base-content-secondary px-2.5 py-1.5 rounded-lg font-bold border border-base-300 shadow-sm hover:bg-base-50 transition-all text-[11px] flex items-center justify-center gap-1 min-w-0"
@@ -1802,7 +1765,7 @@ const ScheduleManager = ({ appSettings }: { appSettings: AppSettings }): React.R
                         </button>
                         <button
                             type="button"
-                            onClick={() => setScheduleMainView('calendar')}
+                            aria-pressed={scheduleMainView === "calendar"} onClick={() => setScheduleMainView('calendar')}
                             className={`px-2.5 py-1.5 rounded-lg font-bold border shadow-sm transition-all text-[11px] min-w-0 ${scheduleMainView === 'calendar'
                                 ? 'bg-primary text-primary-content border-primary'
                                 : 'bg-white text-base-content-secondary border-base-300 hover:bg-base-50'
@@ -1812,7 +1775,7 @@ const ScheduleManager = ({ appSettings }: { appSettings: AppSettings }): React.R
                         </button>
                         <button
                             type="button"
-                            onClick={() => setScheduleMainView('checklistLog')}
+                            aria-pressed={scheduleMainView === "checklistLog"} onClick={() => setScheduleMainView('checklistLog')}
                             className={`px-2.5 py-1.5 rounded-lg font-bold border shadow-sm transition-all text-[11px] min-w-0 ${scheduleMainView === 'checklistLog'
                                 ? 'bg-primary text-primary-content border-primary'
                                 : 'bg-white text-base-content-secondary border-base-300 hover:bg-base-50'
@@ -1904,10 +1867,10 @@ const ScheduleManager = ({ appSettings }: { appSettings: AppSettings }): React.R
                         </div>
                     ) : (
                         <>
-                    <section className="border-b border-base-300 bg-base-50/80 px-3 py-3">
+                    <section className="schedule-today">
                         <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
                             <h3 className="text-xs font-bold text-base-content">
-                                오늘 일정 <span className="font-semibold text-base-content-secondary">· {formatDateKoreanFull(new Date())}</span>
+                                오늘 일정 <span className="font-semibold text-base-content-secondary">{formatDateKoreanFull(new Date())}</span>
                             </h3>
                             {todayScheduleEvents.length === 0 ? (
                                 <p className="text-xs font-semibold text-base-content-secondary">예정된 일정이 없습니다.</p>
@@ -1945,7 +1908,7 @@ const ScheduleManager = ({ appSettings }: { appSettings: AppSettings }): React.R
                         </div>
                     </section>
                     {/* Day Headers - z-40 to stay above day cells (which can have z-20) */}
-                    <div className="grid grid-cols-7 border-b border-base-300 bg-base-50/90 backdrop-blur-sm sticky top-0 z-[40]">
+                    <div className="schedule-days grid grid-cols-7 sticky top-0 z-[40]">
                         {['일', '월', '화', '수', '목', '금', '토'].map((d, i) => (
                             <div key={d} className={`p-2 text-center text-xs font-bold ${i === 0 ? 'text-red-500' : i === 6 ? 'text-blue-500' : 'text-base-content-secondary'}`}>
                                 {d}
@@ -1954,7 +1917,7 @@ const ScheduleManager = ({ appSettings }: { appSettings: AppSettings }): React.R
                     </div>
 
                     {/* Days Grid */}
-                    <div ref={calendarGridRef} className="schedule-calendar-grid grid grid-cols-7 auto-rows-fr flex-1 bg-base-200 gap-px border-b border-base-300">
+                    <div ref={calendarGridRef} className="schedule-calendar-grid grid grid-cols-7 gap-px">
                         {calendarDays.map((cell, i) => {
                             const dateStr = cell.dateStr;
                             const isToday = dateStr === getTodayString();
@@ -1972,22 +1935,22 @@ const ScheduleManager = ({ appSettings }: { appSettings: AppSettings }): React.R
 
                             return (
                                 <div
-                                    key={i}
+                                    key={i} data-current={cell.isCurrentMonth} data-today={isToday}
                                     onClick={() => openEventModal(dateStr)}
-                                    className={`bg-white p-2 min-h-[80px] hover:bg-base-50 transition-colors cursor-pointer group flex flex-col gap-1 relative
+                                    className={`schedule-day cursor-pointer group flex flex-col gap-1 relative
                                         ${!cell.isCurrentMonth ? 'bg-base-50/50' : ''}
                                         ${isToday ? 'ring-2 ring-primary ring-inset z-20' : ''}
                                     `}
                                 >
                                     <div className="mb-1 flex min-w-0 items-start gap-1">
-                                        <span className={`text-xs font-bold w-6 h-6 shrink-0 flex items-center justify-center rounded-full
+                                        <button type="button" aria-label={dateStr + " 일정 추가"} className={`text-xs font-bold w-6 h-6 shrink-0 flex items-center justify-center rounded-full
                                             ${isToday
                                                 ? 'bg-primary text-primary-content font-extrabold'
                                                 : `${!cell.isCurrentMonth ? 'opacity-40' : ''} ${isHoliday || isSunday ? 'text-red-500' : isSaturday ? 'text-blue-500' : 'text-base-content-secondary'}`
                                             }
                                         `}>
                                             {cell.day}
-                                        </span>
+                                        </button>
                                         {isHoliday && (
                                             <span
                                                 className={`min-w-0 flex-1 truncate pt-0.5 text-[9px] font-bold leading-tight text-red-500 ${!cell.isCurrentMonth ? 'opacity-40' : ''}`}
@@ -2001,27 +1964,34 @@ const ScheduleManager = ({ appSettings }: { appSettings: AppSettings }): React.R
                                     {dayEvents.map(event => (
                                         <div
                                             key={event.id}
+                                            role="button" tabIndex={0} title={event.title}
+                                            onKeyDown={e => {
+                                                if (e.key === "Enter" || e.key === " ") {
+                                                    e.preventDefault();
+                                                    openEventModal(dateStr, event);
+                                                }
+                                            }}
                                             onClick={(e) => { e.stopPropagation(); openEventModal(dateStr, event); }}
                                             style={getCategoryStyle(event.category)}
-                                            className={`px-2 py-0.5 rounded text-[10px] border flex flex-col gap-0.5 shadow-sm transition-all hover:scale-[1.02] hover:shadow-md
+                                            className={`schedule-event rounded border flex flex-col
                                                 ${getCategoryColor(event.category)}
                                                 ${event.isCompleted ? 'opacity-50 grayscale decoration-slate-400' : ''}
                                                 ${!cell.isCurrentMonth ? 'opacity-40' : ''}
                                             `}
                                         >
                                             <div className="flex flex-col gap-0.5">
-                                                <div className="flex items-center gap-1.5 flex-wrap">
+                                                <div className="schedule-event-info">
                                                     {settings.viewOptions.showTime && event.time && (
-                                                        <span className="text-[10px] font-extrabold opacity-90 shrink-0 bg-white/40 px-1 rounded">
+                                                        <span className="schedule-event-time">
                                                             {getEventTimeLabel(event)}
                                                         </span>
                                                     )}
-                                                    <span className={`truncate font-semibold flex-1 ${event.isCompleted ? 'line-through' : ''}`}>
+                                                    <span className={`schedule-event-title font-semibold ${event.isCompleted ? 'line-through' : ''}`}>
                                                         {event.title}
                                                     </span>
                                                 </div>
                                                 {settings.viewOptions.showLocation && event.location && (
-                                                    <div className="text-[9px] flex items-center gap-0.5 opacity-80 truncate">
+                                                    <div className="schedule-event-place flex items-center gap-1 truncate">
                                                         <svg xmlns="http://www.w3.org/2000/svg" className="h-2.5 w-2.5" viewBox="0 0 20 20" fill="currentColor">
                                                             <path fillRule="evenodd" d="M5.05 4.05a7 7 0 119.9 9.9L10 18.9l-4.95-4.95a7 7 0 010-9.9zM10 11a2 2 0 100-4 2 2 0 000 4z" clipRule="evenodd" />
                                                         </svg>
@@ -2043,7 +2013,7 @@ const ScheduleManager = ({ appSettings }: { appSettings: AppSettings }): React.R
             {/* 모바일만: 캘린더 밖에서도 오늘 일정 확인 */}
             {scheduleMainView === 'calendar' && (
                 <section
-                    className="order-2 hidden shrink-0 flex-col gap-2 border-b border-base-300 bg-base-50 px-3 py-3"
+                    className="schedule-mobile-today order-2 flex sm:hidden shrink-0 flex-col gap-2 px-3 py-3"
                     aria-label="오늘 일정 요약"
                 >
                     <h3 className="text-xs font-bold text-base-content">
@@ -2080,8 +2050,8 @@ const ScheduleManager = ({ appSettings }: { appSettings: AppSettings }): React.R
                 </section>
             )}
 
-            {/* Right: Checklists (LG: 30%) - iPad Fix: Added pb-32 — 모바일 order-3 */}
-            <div className="schedule-checklist-grid order-3 grid h-auto min-h-0 shrink-0 grid-cols-1 gap-4 pb-32 custom-scrollbar max-md:w-full md:grid-cols-3 md:pb-20 xl:order-none xl:flex xl:h-full xl:flex-[3] xl:flex-col xl:overflow-y-auto xl:pb-0">
+            {/* Checklists sit below the calendar in portrait. */}
+            <div className="schedule-checklist-grid order-3 grid shrink-0 grid-cols-1 md:grid-cols-3 xl:order-none xl:flex xl:h-full xl:flex-col xl:overflow-y-auto">
                 {/* Daily */}
                 <div className="min-w-0 shrink-0">
                     <ChecklistSection
@@ -2093,13 +2063,6 @@ const ScheduleManager = ({ appSettings }: { appSettings: AppSettings }): React.R
                         onComplete={handleCompleteChecklist}
                         onDelete={handleDeleteChecklist}
                         dailyOrdering={{ onReorder: handleReorderDailyChecklist }}
-                        colorTheme={{
-                            bg: 'bg-red-50',
-                            border: 'border-red-100',
-                            title: 'text-red-800',
-                            icon: '❤️',
-                            accent: 'red-500'
-                        }}
                     />
                 </div>
                 {/* Weekly */}
@@ -2112,13 +2075,6 @@ const ScheduleManager = ({ appSettings }: { appSettings: AppSettings }): React.R
                         onAdd={handleAddChecklist}
                         onComplete={handleCompleteChecklist}
                         onDelete={handleDeleteChecklist}
-                        colorTheme={{
-                            bg: 'bg-fuchsia-50',
-                            border: 'border-fuchsia-100',
-                            title: 'text-fuchsia-800',
-                            icon: '💜',
-                            accent: 'fuchsia-500'
-                        }}
                     />
                 </div>
                 {/* Monthly */}
@@ -2131,13 +2087,6 @@ const ScheduleManager = ({ appSettings }: { appSettings: AppSettings }): React.R
                         onAdd={handleAddChecklist}
                         onComplete={handleCompleteChecklist}
                         onDelete={handleDeleteChecklist}
-                        colorTheme={{
-                            bg: 'bg-amber-50',
-                            border: 'border-amber-100',
-                            title: 'text-amber-800',
-                            icon: '💛',
-                            accent: 'amber-500'
-                        }}
                     />
                 </div>
             </div>

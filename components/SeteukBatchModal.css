@@ -1,0 +1,128 @@
+.seteuk-batch {
+  --inset: clamp(14px, 2.5vw, 28px);
+  --target: max(42px, var(--control-height));
+  position: fixed;
+  inset: 0;
+  margin: auto;
+  padding: 0;
+  width: min(44em, 100vw - 24px);
+  max-width: none;
+  max-height: calc(100dvh - 24px);
+  overflow: auto;
+  overscroll-behavior: contain;
+  border: 0;
+  border-radius: 16px;
+  background: white;
+  color: var(--ink);
+  font-size: max(16px, var(--ui-size));
+  line-height: 1.5;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
+  box-shadow: 0 18px 68px #0e342c33;
+}
+
+.seteuk-batch::backdrop { background: #092a2470; }
+.seteuk-batch-body {
+  display: flex;
+  flex-direction: column;
+  max-height: calc(100dvh - 24px);
+  padding-inline: var(--inset);
+}
+.seteuk-batch-body > * { flex-shrink: 0; }
+.seteuk-batch :is(header, .seteuk-batch-options, .seteuk-batch-selection, footer > div) {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px 12px;
+}
+.seteuk-batch :is(h2, h3, .seteuk-batch-options > div, .seteuk-batch-selection > div) {
+  display: flex;
+  align-items: center;
+  gap: 6px 10px;
+}
+.seteuk-batch svg {
+  width: 1.35em;
+  height: 1.35em;
+  flex: none;
+  fill: none;
+  stroke: currentColor;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 1.8;
+}
+.seteuk-batch button { min-height: var(--target); font-size: 1em; font-weight: 650; }
+.seteuk-batch header { padding-block: .85em; border-bottom: 1px solid var(--rule); }
+.seteuk-batch h2 { font-size: 1.35em; font-weight: 750; line-height: 1.35; letter-spacing: -.035em; flex-wrap: wrap; }
+.seteuk-batch h2 span { font-size: .76em; font-weight: 600; color: var(--pine); }
+.seteuk-batch header button {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: var(--target);
+  border-radius: 8px;
+  margin-right: -6px;
+}
+.seteuk-batch header button:hover { background: #edf5f0; }
+.seteuk-batch-options { padding-top: 1em; flex-wrap: wrap; }
+.seteuk-batch-options button {
+  border: 1px solid #c1d5cb;
+  border-radius: 8px;
+  padding-inline: 1.3em;
+}
+.seteuk-batch-options button:hover { border-color: var(--pine); }
+.seteuk-batch-options button[aria-pressed=true] { background: var(--pine); color: white; border-color: var(--pine); }
+.seteuk-batch-selection { flex-wrap: wrap; margin: .8em 0 .4em; }
+.seteuk-batch h3 { font-weight: 700; }
+.seteuk-batch h3 span { color: var(--muted); font-weight: 550; }
+.seteuk-batch h3 b { font-size: 1.16em; color: var(--active); }
+.seteuk-batch-selection button { color: var(--pine); padding-inline: .25em; }
+.seteuk-batch-selection button:hover { text-decoration: underline; text-underline-offset: 4px; }
+.seteuk-batch-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 9.4em), 1fr));
+  flex: 0 1 auto;
+  min-height: var(--target);
+  border-block: 1px solid var(--rule);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: #9bb9ab transparent;
+  scroll-padding-block: .4em;
+}
+.seteuk-batch-list p { grid-column: 1/-1; text-align: center; color: var(--muted); padding: 1em; }
+.seteuk-batch-list label {
+  display: flex;
+  align-items: center;
+  gap: .45em;
+  min-height: max(44px, var(--row-height));
+  padding: .42em .55em;
+  border-bottom: 1px solid #e8eeea;
+  cursor: pointer;
+}
+.seteuk-batch-list label:has(:checked) { background: #f4faf7; }
+.seteuk-batch-list label:hover { background: #e1f4eb; }
+.seteuk-batch-list label:focus-within { outline: 2px solid var(--active); outline-offset: -2px; }
+.seteuk-batch-list input { flex: none; width: 1.1em; height: 1.1em; accent-color: var(--active); cursor: pointer; }
+.seteuk-batch-list span { min-width: 2.35em; text-align: right; color: var(--muted); }
+.seteuk-batch-list strong { font-weight: 650; }
+.seteuk-batch footer { padding-block: .85em 1em; }
+.seteuk-batch footer p { display: flex; align-items: flex-start; gap: .55em; color: #814208; font-weight: 550; }
+.seteuk-batch footer p svg { margin-top: .06em; }
+.seteuk-batch footer > div { justify-content: flex-end; margin-top: .85em; }
+.seteuk-batch footer button { padding-inline: 1.45em; }
+
+@media (max-width: 620px) {
+  .seteuk-batch-options > div { width: 100%; }
+  .seteuk-batch-options button { flex: 1; padding-inline: 0; }
+  .seteuk-batch-list { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .seteuk-batch-list label { gap: .3em; padding-inline: .3em; }
+  .seteuk-batch footer button { padding-inline: 1em; }
+}
+@media (max-width: 355px) {
+  .seteuk-batch-list { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-height: 560px) {
+  .seteuk-batch-body { max-height: none; }
+  .seteuk-batch-list { max-height: 48dvh; }
+}

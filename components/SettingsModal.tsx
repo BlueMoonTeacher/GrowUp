@@ -240,7 +240,7 @@ const SettingsModal = ({ currentSettings, schoolYearsFromData = [], onSave, onDe
           <div className="bg-primary/5 p-4 rounded-lg border border-primary/20 min-w-0">
             <label className="block text-sm font-bold text-primary mb-2">
               데이터 기준 학년도
-              <span className="text-[10px] bg-white px-2 py-0.5 rounded-full border border-primary/20 ml-1">필수</span>
+              <span className="text-xs bg-white px-2 py-0.5 rounded-full border border-primary/20 ml-1">필수</span>
             </label>
             {entries.length === 0 ? (
               <p className="text-sm text-base-content-secondary py-4 text-center border border-dashed border-base-300 rounded-lg bg-base-100/50">
@@ -391,8 +391,8 @@ const SettingsModal = ({ currentSettings, schoolYearsFromData = [], onSave, onDe
             </div>
 
             <div className="border-t border-base-300 pt-4">
-              <h3 className="text-md font-bold text-base-content mb-3 flex items-center gap-2">
-                <span className="text-lg" title="인증">🔑</span> Gemini AI 설정하기
+              <h3 className="text-lg font-bold text-base-content mb-3">
+                Gemini AI 설정하기
               </h3>
               <div className="bg-base-50 p-4 rounded-lg border border-base-300 space-y-4">
                 <div className="rounded-lg border border-amber-300 bg-amber-50 p-3 text-xs leading-relaxed text-amber-950" role="note">
@@ -427,14 +427,14 @@ const SettingsModal = ({ currentSettings, schoolYearsFromData = [], onSave, onDe
                     </label>
                     {settings.geminiKeyConfigured && (
                       <div className="flex items-center gap-2">
-                        <span className="rounded-full border border-emerald-200 bg-emerald-50 px-2 py-1 text-[10px] font-bold text-emerald-700">
+                        <span className="rounded-full border border-emerald-200 bg-emerald-50 px-2 py-1 text-xs font-bold text-emerald-700">
                           암호화 등록됨{settings.geminiKeyLastFour ? ` · ••••${settings.geminiKeyLastFour}` : ''}
                         </span>
                         <button
                           type="button"
                           onClick={handleDeleteKey}
                           disabled={isDeletingKey}
-                          className="text-[10px] font-semibold text-error underline underline-offset-2 disabled:opacity-50"
+                          className="text-xs font-semibold text-red-700 underline underline-offset-2 disabled:opacity-50"
                         >
                           {isDeletingKey ? '삭제 중…' : '키 삭제'}
                         </button>
@@ -452,7 +452,7 @@ const SettingsModal = ({ currentSettings, schoolYearsFromData = [], onSave, onDe
                     placeholder={settings.geminiKeyConfigured ? '새 키를 입력하면 기존 키가 교체됩니다' : '개인 Gemini API Key 입력'}
                     className="w-full p-2 border border-base-300 rounded-md focus:ring-primary focus:border-primary shadow-sm bg-white text-sm"
                   />
-                  <p className="text-[10px] text-base-content-secondary mt-1 ml-1">
+                  <p className="text-xs leading-relaxed text-base-content-secondary mt-1 ml-1">
                     * 키는 서버에서 Cloud KMS로 암호화되며 Firestore에 평문으로 저장되지 않습니다.
                   </p>
                 </div>

@@ -3,6 +3,7 @@ import './Planning.css';
 import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import DotLinkSettings from './DotLinkSettings';
+import ChecklistEditor from './ChecklistEditor';
 import { getHolidayPreset } from '@hyunbinseo/holidays-kr';
 import { firestore, auth, storage } from '../firebase';
 import { ScheduleEvent, ScheduleSettings, ScheduleCategoryDef, ChecklistItem, ChecklistType, ChecklistCompletion, ScheduleAttachment } from '../types';
@@ -121,6 +122,7 @@ interface ChecklistSectionProps {
     type: ChecklistType;
     items: ChecklistItem[];
     onAdd: (type: ChecklistType, content: string) => void;
+    onEdit: (id: string, content: string) => Promise<void>;
     onComplete: (item: ChecklistItem) => void;
     onDelete: (id: string) => void;
     /** 일일 체크리스트: 순서 저장·드래그·순위 표시 */
@@ -129,8 +131,9 @@ interface ChecklistSectionProps {
     };
 }
 
-const ChecklistSection = ({ title, dateLabel, type, items, onAdd, onComplete, onDelete, dailyOrdering }: ChecklistSectionProps) => {
+const ChecklistSection = ({ title, dateLabel, type, items, onAdd, onEdit, onComplete, onDelete, dailyOrdering }: ChecklistSectionProps) => {
     const [newItemText, setNewItemText] = useState('');
+    const [editingIds, setEditingIds] = useState<string[]>([]);
     const [isExpanded, setIsExpanded] = useState(false);
     const [dragIndex, setDragIndex] = useState<number | null>(null);
     const [dragOverIndex, setDragOverIndex] = useState<number | null>(null);
@@ -158,6 +161,7 @@ const ChecklistSection = ({ title, dateLabel, type, items, onAdd, onComplete, on
     const previewCount = ITEMS_PREVIEW_COUNT[type];
     const hasMoreItems = sortedItems.length > previewCount;
     const currentItems = isExpanded || !hasMoreItems ? sortedItems : sortedItems.slice(0, previewCount);
+    const wouldHideEditor = isExpanded && sortedItems.slice(previewCount).some(item => editingIds.includes(item.id));
 
     const applyReorder = useCallback((from: number, to: number) => {
         if (!dailyOrdering?.onReorder || from === to) return;
@@ -169,8 +173,8 @@ const ChecklistSection = ({ title, dateLabel, type, items, onAdd, onComplete, on
     }, [sortedItems, dailyOrdering]);
 
     const listRef = useRef<HTMLDivElement>(null);
-    const [deleteAction, setDeleteAction] = useState<{ id: string; keyboard: boolean } | null>(null);
-    const deleteButton = useRef<HTMLButtonElement>(null);
+    const [actions, setActions] = useState<{ id: string; keyboard: boolean } | null>(null);
+    const actionGroup = useRef<HTMLDivElement>(null);
     const suppressClick = useRef(false);
     const pointerDragRef = useRef<{
         pointerId: number;
@@ -194,7 +198,7 @@ const ChecklistSection = ({ title, dateLabel, type, items, onAdd, onComplete, on
     useEffect(() => {
         const cancel = () => {
             resetPointerDrag();
-            setDeleteAction(null);
+            setActions(null);
         };
         window.addEventListener('blur', cancel);
         return () => {
@@ -204,18 +208,18 @@ const ChecklistSection = ({ title, dateLabel, type, items, onAdd, onComplete, on
     }, [resetPointerDrag]);
 
     useEffect(() => {
-        if (!deleteAction) return;
-        const button = deleteButton.current;
-        if (!button) return;
-        if (deleteAction.keyboard) button.focus();
+        const group = actionGroup.current;
+        if (!actions || !group) return;
+        if (actions.keyboard) group.querySelector('button')?.focus();
+        group.scrollIntoView({ block: 'nearest' });
         const dismiss = (e: Event) => {
-            if (e.type === 'focusin' && button.parentElement?.contains(e.target as Node)) return;
-            if (!button.contains(e.target as Node)) setDeleteAction(null);
+            if (e.type === 'focusin' && group.parentElement?.contains(e.target as Node)) return;
+            if (!group.contains(e.target as Node)) setActions(null);
         };
         const onKeyDown = (e: KeyboardEvent) => {
             if (e.key !== 'Escape') return;
-            if (button === document.activeElement) button.parentElement?.querySelector('button')?.focus();
-            setDeleteAction(null);
+            if (group.contains(document.activeElement)) group.parentElement?.querySelector('button')?.focus();
+            setActions(null);
         };
         document.addEventListener('pointerdown', dismiss, true);
         document.addEventListener('focusin', dismiss);
@@ -225,7 +229,7 @@ const ChecklistSection = ({ title, dateLabel, type, items, onAdd, onComplete, on
             document.removeEventListener('focusin', dismiss);
             document.removeEventListener('keydown', onKeyDown);
         };
-    }, [deleteAction]);
+    }, [actions]);
 
     useEffect(() => {
         const list = listRef.current;
@@ -248,7 +252,7 @@ const ChecklistSection = ({ title, dateLabel, type, items, onAdd, onComplete, on
     const handleRowPointerDown = (e: React.PointerEvent<HTMLDivElement>, index: number, id: string) => {
         if (!e.isPrimary) return;
         suppressClick.current = false;
-        if (e.button !== 0 || deleteButton.current?.contains(e.target as Node)) return;
+        if (e.button !== 0 || actionGroup.current?.contains(e.target as Node)) return;
         resetPointerDrag();
         const row = e.currentTarget;
         const targetButton = (e.target as Element).closest('button');
@@ -268,7 +272,7 @@ const ChecklistSection = ({ title, dateLabel, type, items, onAdd, onComplete, on
             timer: window.setTimeout(() => {
                 if (!row.isConnected) return;
                 suppressClick.current = true;
-                setDeleteAction({ id, keyboard: false });
+                setActions({ id, keyboard: false });
             }, CHECKLIST_HOLD_MS),
         };
     };
@@ -285,10 +289,10 @@ const ChecklistSection = ({ title, dateLabel, type, items, onAdd, onComplete, on
                 resetPointerDrag();
                 return;
             }
-            // 일일 항목을 누른 채 끌면 삭제 버튼 대신 순서 변경으로 전환한다.
+            // 일일 항목을 누른 채 끌면 순서 변경으로 전환한다.
             window.clearTimeout(state.timer);
             state.active = true;
-            setDeleteAction(null);
+            setActions(null);
             if (state.pointerType !== 'mouse') navigator.vibrate?.(15);
             setDragIndex(state.from);
             setDragOverIndex(state.from);
@@ -358,6 +362,8 @@ const ChecklistSection = ({ title, dateLabel, type, items, onAdd, onComplete, on
                         <button
                             type="button"
                             onClick={() => setIsExpanded(!isExpanded)}
+                            disabled={wouldHideEditor}
+                            title={wouldHideEditor ? '수정을 마친 뒤 목록을 접을 수 있습니다' : undefined}
                             className={`flex items-center gap-1 px-2 py-1 rounded-full text-xs font-bold transition-all border
                                 ${isExpanded
                                     ? `bg-secondary text-primary border-base-300`
@@ -383,6 +389,17 @@ const ChecklistSection = ({ title, dateLabel, type, items, onAdd, onComplete, on
             <div ref={listRef} className={`schedule-checklist-list min-h-[15rem] overflow-y-auto custom-scrollbar transition-all duration-300 ease-in-out ${isExpanded ? 'max-h-[800px]' : 'max-h-[19rem]'} space-y-1 mb-3 pr-0.5`}>
                 {currentItems.length > 0 ? (
                     currentItems.map((item, globalIndex) => {
+                        if (editingIds.includes(item.id)) {
+                            return <ChecklistEditor key={item.id} item={item} title={title} onSave={onEdit}
+                                onClose={() => {
+                                    setEditingIds(ids => ids.filter(id => id !== item.id));
+                                    requestAnimationFrame(() => {
+                                        if (document.activeElement === document.body) {
+                                            document.getElementById('checklist-complete-' + item.id)?.focus({ preventScroll: true });
+                                        }
+                                    });
+                                }} />;
+                        }
                         const isDragging = enableDailyOrder && dragIndex === globalIndex;
                         const isOver = enableDailyOrder && dragOverIndex === globalIndex;
                         return (
@@ -398,61 +415,68 @@ const ChecklistSection = ({ title, dateLabel, type, items, onAdd, onComplete, on
                                     e.preventDefault();
                                     if (pointerDragRef.current?.active) return;
                                     suppressClick.current = true;
-                                    setDeleteAction({ id: item.id, keyboard: false });
+                                    setActions({ id: item.id, keyboard: false });
                                 }}
                                 onKeyDown={e => {
                                     if (e.key === 'ContextMenu' || (e.shiftKey && e.key === 'F10')) {
                                         e.preventDefault();
-                                        setDeleteAction({ id: item.id, keyboard: true });
+                                        setActions({ id: item.id, keyboard: true });
                                     }
                                 }}
                                 onClickCapture={e => {
-                                    // 길게 눌렀다 뗄 때 생기는 클릭으로 완료 또는 삭제하지 않는다.
+                                    // 길게 눌렀다 뗄 때 생기는 클릭으로 버튼이 눌리지 않게 한다.
                                     if (suppressClick.current && e.detail > 0) e.stopPropagation();
                                 }}
-                                title={enableDailyOrder ? '끌어서 순서 변경 · 우클릭하거나 길게 눌러 삭제 버튼 표시' : '우클릭하거나 길게 눌러 삭제 버튼 표시'}
+                                title={(enableDailyOrder ? '끌어서 순서 변경 · ' : '') + '우클릭하거나 길게 눌러 수정 및 삭제'}
                                 className={`group flex items-center gap-1.5 text-sm animate-[fadeIn_0.2s_ease-out] p-1.5 rounded-lg hover:bg-white/80 hover:shadow-sm transition-all
                                     ${enableDailyOrder ? 'cursor-grab active:cursor-grabbing' : ''}
                                     ${isDragging ? 'opacity-60 bg-white shadow-md ring-1 ring-red-200' : ''}
                                     ${isOver && dragIndex !== globalIndex ? 'ring-1 ring-red-300/80 bg-white/90' : ''}
                                 `}
                             >
-                                {enableDailyOrder && showRankNumbers && (
-                                    <span
-                                        className="schedule-rank"
-                                    >
-                                        {globalIndex + 1}
-                                    </span>
-                                )}
-                                <button
-                                    type="button"
-                                    aria-label={item.content + " 완료"}
-                                    aria-keyshortcuts="Shift+F10"
-                                    aria-description="Shift+F10으로 삭제 버튼 표시"
-                                    title="완료하면 목록에서 숨겨지고 완료 기록에 남습니다"
-                                    onClick={() => onComplete(item)}
-                                    className="h-4 w-4 shrink-0 rounded border flex items-center justify-center transition-colors bg-white border-gray-300 hover:border-red-400 hover:bg-red-50"
-                                />
-                                <span className="checklist-text min-w-0 flex-1 leading-tight text-gray-700 font-medium">
-                                    {item.content}
-                                </span>
-                                {deleteAction?.id === item.id && (
+                                <div className="checklist-main">
+                                    {enableDailyOrder && showRankNumbers && (
+                                        <span className="schedule-rank">{globalIndex + 1}</span>
+                                    )}
                                     <button
-                                        ref={deleteButton}
                                         type="button"
-                                        className="checklist-delete"
-                                        aria-label={item.content + " 삭제"}
-                                        onClick={() => {
-                                            setDeleteAction(null);
-                                            onDelete(item.id);
-                                        }}
-                                    >
-                                        <svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" fill="none"
-                                            stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-                                            <path d="M3 6h18m-12 0V3h6v3M5 6l1 14a1 1 0 0 0 1 1h10a1 1 0 0 0 1-1l1-14m-9 4v7m4-7v7"/>
-                                        </svg>
-                                        삭제
-                                    </button>
+                                        id={'checklist-complete-' + item.id}
+                                        aria-label={item.content + " 완료"}
+                                        aria-keyshortcuts="Shift+F10"
+                                        aria-description="Shift+F10으로 수정 및 삭제 버튼 표시"
+                                        title="완료하면 목록에서 숨겨지고 완료 기록에 남습니다"
+                                        onClick={() => onComplete(item)}
+                                        className="h-4 w-4 shrink-0 rounded border flex items-center justify-center transition-colors bg-white border-gray-300 hover:border-red-400 hover:bg-red-50"
+                                    />
+                                    <span className="checklist-text min-w-0 flex-1 leading-tight text-gray-700 font-medium">
+                                        {item.content}
+                                    </span>
+                                </div>
+                                {actions?.id === item.id && (
+                                    <div ref={actionGroup} className="checklist-actions">
+                                        <button type="button" className="checklist-edit" aria-label={item.content + ' 수정'}
+                                            onClick={() => {
+                                                setActions(null);
+                                                setEditingIds(ids => [...ids, item.id]);
+                                            }}>
+                                            <svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" fill="none"
+                                                stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+                                                <path d="M16 4a2.83 2.83 0 0 1 4 4L8 20l-5 1 1-5Z M14 6l4 4"/>
+                                            </svg>
+                                            수정
+                                        </button>
+                                        <button type="button" className="checklist-delete" aria-label={item.content + ' 삭제'}
+                                            onClick={() => {
+                                                setActions(null);
+                                                onDelete(item.id);
+                                            }}>
+                                            <svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" fill="none"
+                                                stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+                                                <path d="M3 6h18m-12 0V3h6v3M5 6l1 14a1 1 0 0 0 1 1h10a1 1 0 0 0 1-1l1-14m-9 4v7m4-7v7"/>
+                                            </svg>
+                                            삭제
+                                        </button>
+                                    </div>
                                 )}
                             </div>
                         );
@@ -1578,6 +1602,13 @@ const ScheduleManager = ({ appSettings }: { appSettings: AppSettings }): React.R
         }
     };
 
+    const handleEditChecklist = async (id: string, content: string) => {
+        const user = auth.currentUser;
+        if (!user) throw new Error('로그인이 필요합니다.');
+        await firestore.collection('users').doc(user.uid).collection('checklists').doc(id).update({ content });
+        setChecklists(prev => prev.map(item => item.id === id ? { ...item, content } : item));
+    };
+
     const handleReorderDailyChecklist = async (orderedIds: string[]) => {
         const user = auth.currentUser;
         if (!user) return;
@@ -2129,6 +2160,7 @@ const ScheduleManager = ({ appSettings }: { appSettings: AppSettings }): React.R
                         type="daily"
                         items={checklists.filter(c => c.type === 'daily' && !isChecklistSuppressedByCompletion(c))}
                         onAdd={handleAddChecklist}
+                        onEdit={handleEditChecklist}
                         onComplete={handleCompleteChecklist}
                         onDelete={handleDeleteChecklist}
                         dailyOrdering={{ onReorder: handleReorderDailyChecklist }}
@@ -2142,6 +2174,7 @@ const ScheduleManager = ({ appSettings }: { appSettings: AppSettings }): React.R
                         type="weekly"
                         items={checklists.filter(c => c.type === 'weekly' && !isChecklistSuppressedByCompletion(c))}
                         onAdd={handleAddChecklist}
+                        onEdit={handleEditChecklist}
                         onComplete={handleCompleteChecklist}
                         onDelete={handleDeleteChecklist}
                     />
@@ -2154,6 +2187,7 @@ const ScheduleManager = ({ appSettings }: { appSettings: AppSettings }): React.R
                         type="monthly"
                         items={checklists.filter(c => c.type === 'monthly' && !isChecklistSuppressedByCompletion(c))}
                         onAdd={handleAddChecklist}
+                        onEdit={handleEditChecklist}
                         onComplete={handleCompleteChecklist}
                         onDelete={handleDeleteChecklist}
                     />

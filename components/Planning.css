@@ -143,19 +143,38 @@
 .workspace .schedule-checklist-card>div:first-child p{padding-left:0;color:var(--muted);font-size:calc(var(--ui-size) - 2px)}
 .workspace .schedule-checklist-card label{color:var(--muted);font-size:calc(var(--ui-size) - 3px);box-shadow:none;padding:4px}
 .workspace .schedule-checklist-list{min-height:0;max-height:36dvh;margin:0 0 8px;padding:0}
-.workspace .schedule-checklist-list>.group{min-height:var(--control-height);padding:1px 0;gap:7px;margin:0;font-size:var(--ui-size);-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}
+.workspace .schedule-checklist-list>.group{min-height:var(--control-height);padding:1px 0;gap:7px;flex-wrap:wrap;margin:0;font-size:var(--ui-size);-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}
 .workspace .schedule-checklist-list>.group:hover{background:#f2f8f4;box-shadow:none}
-.workspace .schedule-checklist-list .checklist-text{word-break:keep-all;overflow-wrap:anywhere}
-.workspace .schedule-checklist-list>.group button:first-of-type{width:22px;height:22px;border-color:#97b4a8;border-radius:6px}
-.workspace .schedule-checklist-list>.group button:first-of-type:hover{border-color:var(--pine);background:#e3f3ec}
-.workspace .checklist-delete{
+.workspace .checklist-main{display:flex;align-items:center;gap:7px;flex:1 1 max-content;min-width:0}
+.workspace .checklist-text{word-break:keep-all;overflow-wrap:anywhere;white-space:pre-wrap}
+.workspace .checklist-main button{width:22px;height:22px;border-color:#97b4a8;border-radius:6px}
+.workspace .checklist-main button:hover{border-color:var(--pine);background:#e3f3ec}
+.workspace .checklist-actions{display:flex;gap:6px;margin-left:auto;justify-content:flex-end}
+.workspace .checklist-actions button{
   display:inline-flex;align-items:center;justify-content:center;gap:5px;flex:none;
   padding:0 11px;min-height:calc(var(--control-height) - 2px);border-radius:8px;
-  background:#fff1ef;color:#a12626;font-weight:650;font-size:calc(var(--ui-size) - 1px);
+  font-weight:650;font-size:calc(var(--ui-size) - 1px);min-width:64px;
 }
-.workspace .checklist-delete:is(:hover,:focus-visible){background:#ffe1dd;color:#8b1c1c;outline-offset:-2px}
+.workspace .schedule-workspace .checklist-actions button:focus-visible{outline-offset:-2px}
+.workspace .checklist-edit{color:var(--pine);background:#e5f5ed}
+.workspace .checklist-edit:is(:hover,:focus-visible){background:#d0eedf}
+.workspace .checklist-delete{background:#fff1ef;color:#a12626}
+.workspace .checklist-delete:is(:hover,:focus-visible){background:#ffe1dd;color:#8b1c1c}
+.workspace .checklist-editor{display:grid;gap:6px;padding:5px 0 8px}
+.workspace .checklist-editor textarea{
+  width:100%;min-height:3em;max-height:8em;field-sizing:content;resize:none;
+  border:1px solid #97b4a8;border-radius:8px;padding:8px 10px;background:white;
+  font-size:var(--ui-size);line-height:1.45;color:var(--ink);caret-color:var(--pine);
+}
+.workspace .checklist-editor textarea:focus{outline:2px solid var(--active);outline-offset:-2px}
+.workspace .checklist-editor p{color:#a12626;font-size:calc(var(--ui-size) - 1px)}
+.workspace .checklist-editor button[type=button]{background:#eef4f1;color:var(--ink)}
+.workspace .checklist-editor button[type=button]:hover{background:#dde9e2}
+.workspace .checklist-editor button[type=submit]{background:var(--active);color:white}
+.workspace .checklist-editor button[type=submit]:hover{background:var(--pine)}
+.workspace .checklist-editor button:disabled{opacity:.55;cursor:default}
 @media(any-pointer:coarse){
- .workspace .checklist-delete{min-height:44px}
+ .workspace .checklist-actions button{min-height:44px}
 }
 .schedule-rank{font-size:calc(var(--ui-size) - 2px);color:var(--muted);font-weight:700;min-width:18px;text-align:center}
 .workspace .schedule-checklist-card form input{font-size:calc(var(--ui-size) - 1px);height:var(--control-height);border-color:#cbdcd4;padding-inline:12px;padding-block:4px}

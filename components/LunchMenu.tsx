@@ -163,27 +163,28 @@ const LunchMenu = ({ settings }: LunchMenuProps): React.ReactElement => {
         getMeal(atptOfcdcScCode, sdSchulCode, selectedDate, setIsSelectedLoading, setSelectedMeal);
     }, [settings, selectedDate]);
 
+    const hasSchoolCode = Boolean(settings.atptOfcdcScCode && settings.sdSchulCode);
     const todayMenuItems = colorizeMealItems(cleanMenuItems(todayMeal?.DDISH_NM), false);
     const nutritionItems = parseNutritionInfo(todayMeal?.NTR_INFO);
     const selectedMenuItems = colorizeMealItems(cleanMenuItems(selectedMeal?.DDISH_NM), true);
 
     return (
-        <div className="flex h-auto min-h-0 min-w-0 flex-col overflow-hidden rounded-xl border border-base-300/60 bg-base-100 shadow-lg max-md:overflow-visible md:h-full md:overflow-hidden">
+        <div className="meal-panel flex h-auto min-h-0 min-w-0 flex-col overflow-hidden rounded-xl border border-base-300/60 bg-base-100 shadow-lg max-md:overflow-visible md:h-full md:overflow-hidden">
             {/* 급식 기준일은 상단 탭 줄(생활기록) 오른쪽에서 표시 — 카드에서는 제목만 */}
-            <div className="shrink-0 border-b border-base-300/60 bg-white p-3 sm:p-4">
+            <div className="meal-title shrink-0 border-b border-base-300/60 bg-white p-3 sm:p-4">
                 <h2 className="flex items-center gap-2 text-base font-extrabold leading-tight text-primary sm:text-lg">
                     <span className="min-w-0 [word-break:keep-all]">오늘의 식단</span>
                 </h2>
             </div>
 
-            <div className="max-md:flex-none max-md:overflow-visible max-md:pb-4 min-h-0 flex-1 overflow-x-hidden overflow-y-auto pb-24 custom-scrollbar sm:pb-8 md:grid md:grid-cols-2 md:pb-6 xl:block">
+            <div className="meal-body max-md:flex-none max-md:overflow-visible max-md:pb-4 min-h-0 flex-1 overflow-x-hidden overflow-y-auto pb-24 custom-scrollbar sm:pb-8 md:grid md:grid-cols-2 md:pb-6 xl:block">
                 {/* Today's Lunch Section */}
-                <div className="min-w-0 border-b border-base-300/60 bg-white p-3 sm:p-5 md:border-b-0 md:border-r xl:border-b xl:border-r-0">
-                    {isTodayLoading ? <LoadingSpinner /> : !todayMeal ? (
+                <div className="meal-today min-w-0 border-b border-base-300/60 bg-white p-3 sm:p-5 md:border-b-0 md:border-r xl:border-b xl:border-r-0">
+                    {hasSchoolCode && isTodayLoading ? <LoadingSpinner /> : !hasSchoolCode || !todayMeal ? (
                         <NoDataMessage message="급식 정보가 없습니다." />
                     ) : (
                         <div className="space-y-3">
-                            <div className="flex flex-col items-center justify-center gap-0.5 rounded-xl border border-amber-400/80 bg-amber-100 px-3 py-2.5 shadow-sm">
+                            <div className="meal-energy flex flex-col items-center justify-center gap-0.5 rounded-xl border border-amber-400/80 bg-amber-100 px-3 py-2.5 shadow-sm">
                                 <span className="text-xs font-bold text-amber-900">총 칼로리</span>
                                 <span className="text-xl font-black tracking-tight text-amber-950 sm:text-2xl">{todayMeal.CAL_INFO}</span>
                             </div>
@@ -216,7 +217,7 @@ const LunchMenu = ({ settings }: LunchMenuProps): React.ReactElement => {
                 </div>
 
                 {/* Other Day's Lunch Section */}
-                <div className="bg-base-50/50 p-3 max-md:pb-2 md:p-5">
+                <div className="meal-other min-w-0 bg-base-50/50 p-3 max-md:pb-2 md:p-5">
                     <h3 className="mb-2 flex items-center gap-2 text-sm font-semibold text-base-content md:mb-3">
                         <svg xmlns="http://www.w3.org/2000/svg" className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" /></svg>
                         다른 날짜 급식 보기
@@ -237,7 +238,7 @@ const LunchMenu = ({ settings }: LunchMenuProps): React.ReactElement => {
                         </button>
                     </div>
 
-                    {isSelectedLoading ? <LoadingSpinner /> : !selectedMeal ? (
+                    {hasSchoolCode && isSelectedLoading ? <LoadingSpinner /> : !hasSchoolCode || !selectedMeal ? (
                         <NoDataMessage message="선택한 날짜의 급식 정보가 없습니다." />
                     ) : (
                         <div className="flex min-w-0 flex-wrap justify-center gap-1.5">

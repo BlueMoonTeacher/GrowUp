@@ -1,4 +1,5 @@
 import './Attendance.css';
+import { StudentNumber } from './StudentNumber';
 import React, { useRef, useEffect, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Student, AttendanceRecord, AttendanceType, AttendanceCategory } from '../types';
@@ -339,7 +340,7 @@ const AttendanceOverview = ({ students, settings, onSelectStudent, onUpdateStude
                     {missingDocsList.map((item, index) => (
                       <div key={`${item.student.id}-${item.record.id}-${item.docName}-${index}`} className="att-missing-row">
                         <div className="flex items-center gap-4">
-                          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-base-200 font-bold text-base-content">{item.student.number}</div>
+                          <StudentNumber student={item.student}/>
                           <div>
                             <div className="font-bold text-base-content">{item.student.name.hangul}</div>
                             <div className="att-caption">{item.record.date} · {item.record.type} ({item.record.category}){item.record.note ? ` · ${item.record.note}` : ''}</div>
@@ -370,7 +371,7 @@ const AttendanceOverview = ({ students, settings, onSelectStudent, onUpdateStude
                     </div>
                     {specialNotesStudents.flatMap(({ student, groups }) => groups.map((group, groupIndex) => (
                       <div key={`${student.id}-${group.startDate}-${groupIndex}`} className="border-b border-gray-300 last:border-b-0">
-                        <div className="border-r border-gray-300 px-3 py-2 text-base-content-secondary">{student.number}</div>
+                        <div className="border-r border-gray-300 px-3 py-2"><StudentNumber student={student}/></div>
                         <button onClick={() => onSelectStudent(student)} className="border-r border-gray-300 px-3 py-2 text-left font-bold hover:underline">{student.name.hangul}</button>
                         <div className="border-r border-gray-300 px-3 py-2 font-semibold">{formatPeriod(group.startDate, group.endDate)}</div>
                         <div className="border-r border-gray-300 px-3 py-2"><span className="mr-1 att-mark" data-kind={group.category}>{getAttendanceSymbol(group.type, group.category)}</span>{group.type}/{group.category}</div>
@@ -405,7 +406,7 @@ const AttendanceOverview = ({ students, settings, onSelectStudent, onUpdateStude
                     const { records, recordsByDay, summary } = getStudentMonthData(student);
                     return (
                       <tr key={student.id}>
-                        <td>{student.number}</td>
+                        <td><StudentNumber student={student}/></td>
                         <td><button title={student.name.hangul} onClick={() => onSelectStudent(student)}>{student.name.hangul}</button></td>
                         {visibleDays.map(day => {
                           const record = recordsByDay.get(day);

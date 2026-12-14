@@ -10,13 +10,13 @@ const logoColors = {
     rays: '#ffdf7b', water: '#8ce1ff', stem: '#b1f4c4',
     sproutLeft: '#6ad4a0', sproutRight: '#aff0a0', leafLeft: '#cbec8e',
     leafRight: '#54ce9a', bud: '#ffa68e', sepal: '#88dc9b',
-    petal: '#ff947e', book: '#c3f3dc',
+    petal: '#ff947e', soil: '#e3aa70', shade: '#c48553', fleck: '#905332',
   },
   login: {
     rays: '#e69a19', water: '#319aca', stem: '#157452',
     sproutLeft: '#16885f', sproutRight: '#53a852', leafLeft: '#79b84e',
     leafRight: '#0e805d', bud: '#ed7359', sepal: '#18805b',
-    petal: '#f07660', book: '#10594d',
+    petal: '#f07660', soil: '#b97849', shade: '#955a35', fleck: '#75432b',
   },
 };
 
@@ -39,7 +39,7 @@ const GrowthLogo = ({ variant }: GrowthLogoProps): React.ReactElement => {
         ))}
       </g>
 
-      <path d="M56 83Q57 66 52 60" stroke={colors.stem} strokeWidth="4.5"/>
+      <path d="M56 87Q57 66 52 60" stroke={colors.stem} strokeWidth="4.5"/>
       <g className="growth-first">
         <path d="M54 66C34 70 20 61 17 43c20-2 33 5 37 23Z" fill={colors.sproutLeft}/>
         <path d="M56 67C57 45 72 36 94 37 92 56 79 68 56 67Z" fill={colors.sproutRight}/>
@@ -64,10 +64,11 @@ const GrowthLogo = ({ variant }: GrowthLogoProps): React.ReactElement => {
         <circle cx="56" cy="23" r="7.3" fill="#ffcf52" stroke="#fff1bf" strokeWidth="2"/>
       </g>
 
-      <path d="M10 72q28 0 46 12 18-12 46-12v25q-27-1-46 10-19-11-46-10Z" fill="#dbf3e8"/>
-      <path d="M56 84q18-12 46-12v25q-27-1-46 10Z" fill="#b3e8d1"/>
-      <path d="M10 72q28 0 46 12 18-12 46-12v25q-27-1-46 10-19-11-46-10ZM56 84v23"
-        stroke={colors.book} strokeWidth="4.2"/>
+      <path d="M12 100Q17 94 26 93Q31 87 41 87Q51 79 63 83Q74 82 81 90Q92 90 100 100
+               Q95 104 85 104Q59 108 28 104Q16 104 12 100Z" fill={colors.soil}/>
+      <path d="M12 100Q17 94 26 93Q31 87 41 87Q51 79 63 83Q48 85 42 94Q34 94 28 104Q16 104 12 100Z"
+        fill={colors.shade}/>
+      <path d="M48 98l4-1m13-7 3 1m10 7h2" stroke={colors.fleck} strokeWidth="3.6"/>
     </svg>
   );
 };

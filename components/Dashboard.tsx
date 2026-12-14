@@ -2,6 +2,7 @@
 import React, { useMemo, useState } from 'react';
 import { BehaviorRecord, Student } from '../types';
 import StudentDetail from './StudentDetail';
+import { StudentNumber } from './StudentNumber';
 import BehaviorLog from './BehaviorLog';
 import { AppSettings } from '../App';
 import LunchMenu from './LunchMenu';
@@ -66,12 +67,15 @@ const Dashboard = ({
                 </nav>}
                 {withStudent && <div className="work-actions">
                     <select className="work-button mobile-students" aria-label="학생 선택" value={selectedStudent?.id ?? ''}
+                        data-gender={selectedStudent?.gender?.trim()}
                         onChange={e => {
                             const student = students.find(s => s.id === e.target.value);
                             if (student) onSelectStudent(student);
                         }}>
                         <option disabled value="">{students.length ? '학생 선택' : '학생 없음'}</option>
-                        {sortedStudents.map(s => <option key={s.id} value={s.id}>{s.number}번 {s.name.hangul}</option>)}
+                        {sortedStudents.map(s => <option key={s.id} value={s.id} data-gender={s.gender?.trim()}>
+                            {s.number}번 {s.name.hangul}{s.gender ? ' · ' + s.gender : ''}
+                        </option>)}
                     </select>
                     {isGrowth && <>
                         <span className="today-label">{new Date().toLocaleDateString('ko-KR', { month:'long', day:'numeric',weekday:'long' })}</span>
@@ -91,7 +95,7 @@ const Dashboard = ({
                     <div className="roster-list">
                         {sortedStudents.map(s => (
                             <button key={s.id} aria-pressed={selectedStudent?.id === s.id} onClick={() => onSelectStudent(s)}>
-                                <span>{s.number}</span><b>{s.name.hangul}</b><small>{s.gender}</small>
+                                <StudentNumber student={s}/><b>{s.name.hangul}</b><small data-gender={s.gender?.trim()}>{s.gender}</small>
                             </button>
                         ))}
                     </div>
@@ -111,7 +115,7 @@ const Dashboard = ({
                                 onUpdateStudent={onUpdateStudent} settings={settings} />
                         </div>
                     </> : prompt}
-                    <aside className="lunch-area" data-expanded={lunchOpen}>
+                    <aside className="lunch-area" aria-label="급식" data-expanded={lunchOpen}>
                         <LunchMenu settings={settings}/>
                     </aside>
                 </div> : <div className="attendance-area">

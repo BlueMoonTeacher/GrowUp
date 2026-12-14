@@ -126,7 +126,7 @@ const StudentDetail = ({ student, onEdit, onDelete }: StudentDetailProps): React
       <div className="bg-base-100 p-5 rounded-xl shadow-lg border border-base-300/60 flex justify-between items-start">
         <div>
           <div className="flex items-center space-x-2 mb-1.5">
-            <span className="px-2.5 py-1 rounded-full text-xs font-bold bg-secondary text-secondary-content border border-green-200/80">
+            <span className="student-class px-2.5 py-1 rounded-full text-xs font-bold" data-gender={student.gender?.trim()}>
               {student.grade}학년 {student.class}반 {student.number}번
             </span>
           </div>
@@ -160,7 +160,7 @@ const StudentDetail = ({ student, onEdit, onDelete }: StudentDetailProps): React
         {/* Changed grid breakpoint from md to xl to prevent wrapping on tablets */}
         <div className="grid grid-cols-1 xl:grid-cols-2 gap-x-6 gap-y-4">
           <InfoItem label="생년월일" value={student.dob} />
-          <InfoItem label="성별" value={student.gender} />
+          <InfoItem label="성별" value={<span className="student-gender" data-gender={student.gender?.trim()}>{student.gender || '-'}</span>} />
           <InfoItem label="특수교육대상" value={student.specialNeeds ? '대상 (O)' : '비대상 (X)'} isFlag={student.specialNeeds} />
           <InfoItem label="휴대폰 번호" value={formatPhoneNumber(student.phone?.mobile)} />
           <InfoItem label="집 전화번호" value={formatPhoneNumber(student.phone?.home)} />

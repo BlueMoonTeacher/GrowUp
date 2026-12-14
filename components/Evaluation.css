@@ -63,7 +63,7 @@
     align-items:center; min-height:var(--row-height); text-align:center;
     border-bottom:1px solid #e1ebe6; font-size:var(--ui-size);
 }
-.ev-line>span:first-child { color:var(--muted); font-size:.94em; }
+.ev-keys>span:first-child { color:var(--muted); font-size:.94em; }
 .ev-line>:nth-child(2) { text-align:left; padding-left:.6em; }
 .ev-line strong { font-size:1.06em; font-weight:600; display:flex; align-items:center; gap:.7em; min-width:0; }
 .ev-line strong span { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }

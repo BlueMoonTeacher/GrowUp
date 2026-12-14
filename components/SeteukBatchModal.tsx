@@ -1,5 +1,6 @@
 import React, { useId, useLayoutEffect, useRef, useState } from 'react';
 import type { Student } from '../types';
+import { StudentNumber } from './StudentNumber';
 import './SeteukBatchModal.css';
 
 interface SeteukBatchModalProps {
@@ -80,7 +81,7 @@ export default function SeteukBatchModal({
           {students.map(student => (
             <label key={student.id}>
               <input type="checkbox" checked={selectedIds.has(student.id)} onChange={() => toggleStudent(student.id)} />
-              <span>{student.number}번</span>
+              <StudentNumber student={student} withUnit/>
               <strong>{student.name.hangul}</strong>
             </label>
           ))}

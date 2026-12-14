@@ -275,12 +275,14 @@ const StudentForm = ({ onSubmit, onCancel, onDelete, studentToEdit, settings }: 
                     <button 
                         type="button"
                         onClick={() => setFormData({...formData, gender: '남'})}
-                        className={`px-3 py-0.5 rounded text-sm font-bold transition-colors ${formData.gender === '남' ? 'bg-primary text-primary-content shadow-sm' : 'text-base-content-secondary hover:bg-base-100/50'}`}
+                        data-gender="남" aria-pressed={formData.gender === '남'}
+                        className="gender-choice px-3 py-0.5 rounded text-sm font-bold transition-colors"
                     >남</button>
                     <button 
                         type="button"
                         onClick={() => setFormData({...formData, gender: '여'})}
-                        className={`px-3 py-0.5 rounded text-sm font-bold transition-colors ${formData.gender === '여' ? 'bg-primary text-primary-content shadow-sm' : 'text-base-content-secondary hover:bg-base-100/50'}`}
+                        data-gender="여" aria-pressed={formData.gender === '여'}
+                        className="gender-choice px-3 py-0.5 rounded text-sm font-bold transition-colors"
                     >여</button>
                 </div>
             </div>

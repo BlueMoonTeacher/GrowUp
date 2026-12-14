@@ -102,7 +102,7 @@
 .seteuk-batch-list label:hover { background: #e1f4eb; }
 .seteuk-batch-list label:focus-within { outline: 2px solid var(--active); outline-offset: -2px; }
 .seteuk-batch-list input { flex: none; width: 1.1em; height: 1.1em; accent-color: var(--active); cursor: pointer; }
-.seteuk-batch-list span { min-width: 2.35em; text-align: right; color: var(--muted); }
+.seteuk-batch-list .student-number { min-width: 2.55em; }
 .seteuk-batch-list strong { font-weight: 650; }
 .seteuk-batch footer { padding-block: .85em 1em; }
 .seteuk-batch footer p { display: flex; align-items: flex-start; gap: .55em; color: #814208; font-weight: 550; }

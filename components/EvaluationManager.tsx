@@ -5,6 +5,7 @@ import SeteukBatchModal from './SeteukBatchModal';
 import { SubjectSelect, SubjectSettingsContext } from './SubjectSelect';
 import { subjectStyle } from '../utils/subjectColors';
 import { useBasicSchedule } from '../hooks/useBasicSchedule';
+import { StudentNumber } from './StudentNumber';
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { firestore, auth } from '../firebase';
 import { Student, Assessment, EvaluationRecord, EvaluationLevel, EvaluationExceptionReason } from '../types';
@@ -941,7 +942,7 @@ const EvaluationEntry = ({ students, assessments, evaluations, onSave, navigateT
         return <div role="group" aria-label={title} key={id}
             className={'ev-line' + (activeStudent === id ? ' ev-active' : '')}
             onFocus={() => setActiveStudent(id)}>
-            <span>{number}</span>
+            <StudentNumber student={student}/>
             <strong title={title}><span>{name.hangul}</span>{isMissing(student) && <small>미입력</small>}</strong>
             {grades.map(([level, label], i) => {
                 const checked = level === 'none' ? except : current?.level === level;
@@ -1138,13 +1139,13 @@ const MissingEvaluationView = ({ students, assessments, evaluations, onNavigateT
                 <h3>미입력 학생 <b>{active.missing.length}명</b></h3>
                 {active.missing.length ? (
                     <ol>{active.missing.map(s =>
-                        <li key={s.id}><span>{s.number}</span>{s.name.hangul}</li>
+                        <li key={s.id}><StudentNumber student={s}/>{s.name.hangul}</li>
                     )}</ol>
                 ) : <p>{students.length ? '모든 학생의 평가를 입력했습니다.' : '등록된 학생이 없습니다.'}</p>}
                 {active.exceptions.length > 0 && <>
                     <h3>미실시 사유 기록 <b>{active.exceptions.length}명</b></h3>
                     {active.exceptions.map(({student, reason}) => (
-                        <p key={student.id}><strong>{student.number}번 {student.name.hangul}</strong> · {EVALUATION_EXCEPTION_LABELS[reason]}</p>
+                        <p key={student.id}><strong><StudentNumber student={student} withUnit/> {student.name.hangul}</strong> · {EVALUATION_EXCEPTION_LABELS[reason]}</p>
                     ))}
                 </>}
             </div>
@@ -1431,7 +1432,7 @@ const SubjectCommentManager = ({ students, assessments, evaluations, settings, n
         const title = number + '번 ' + name.hangul;
         const edit = () => leave(() => setDraft({ id, text }));
         return <article key={id} className="comment-row" aria-label={title}>
-            <h3><span>{number}</span>{name.hangul}</h3>
+            <h3><StudentNumber student={student}/>{name.hangul}</h3>
             {draft?.id === id ? <div className="comment-editor">
                 <textarea autoFocus rows={4} aria-label={title + ' 세특'} value={draft.text} readOnly={busy}
                     placeholder="학생의 성취 수준과 수업 중 관찰한 특징을 적어 주세요."

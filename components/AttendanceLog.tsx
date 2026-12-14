@@ -1,5 +1,6 @@
 
 import './Attendance.css';
+import { StudentNumber } from './StudentNumber';
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { Student, AttendanceRecord, AttendanceType, AttendanceCategory } from '../types';
 import { getAttendanceSymbol, ATTENDANCE_TYPES, CATEGORIES } from '../utils/attendanceUtils';
@@ -342,7 +343,7 @@ const AttendanceLog = ({ student, onUpdateStudent, settings }: AttendanceLogProp
         </div>
         <section className="att-editor att-sheet">
           <div className="att-toolbar">
-            <div><h3>{student.number}번 {student.name.hangul}</h3>
+            <div><h3><StudentNumber student={student} withUnit/> {student.name.hangul}</h3>
             <p aria-live="polite">{selected.length > 1 ? `${selected.length}일 선택됨` : selected.length ? `${month + 1}월 ${Number(selected[0].slice(-2))}일 출결 기록` : `${month+1}월 출결 기록`}</p></div>
             <button className="work-button work-primary" disabled={!selected.length || saving} onClick={save} title="저장하기 (Ctrl / ⌘ + S)">
               <svg viewBox="0 0 24 24"><path d="M4 3h12l5 5v13H3V3zm3 0v6h9V3M7 21v-7h10v7"/></svg>

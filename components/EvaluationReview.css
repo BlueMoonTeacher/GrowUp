@@ -126,13 +126,6 @@ button.review-row:is([aria-pressed=true],[aria-expanded=true]) { background: #e0
   gap: 0 .4em;
 }
 .review-names li { display: flex; align-items: baseline; gap: .55em; font-weight: 600; padding-block: .48em; }
-.review-names li span, .comment-row h3 span {
-  color: var(--muted);
-  font-size: .94em;
-  font-weight: 500;
-  text-align: right;
-  min-width: 1.25em;
-}
 .review-detail footer { border-top: 1px solid var(--rule); padding: var(--gap) var(--inset); }
 .review-detail footer button { width: 100%; }
 .comment-book { flex: 1; }
@@ -230,7 +223,6 @@ button.review-row:is([aria-pressed=true],[aria-expanded=true]) { background: #e0
   .comment-book h2 { font-size: 1.09em; flex: 1 1 12em; }
   .comment-note { line-height: 1.48; }
   .comment-row { grid-template-columns: minmax(0,1fr) auto; gap: .38em; padding-block: .7em; }
-  .comment-row h3 span { min-width: 0; }
   .comment-text, .comment-editor { grid-column: 1/-1; grid-row: 2; }
   .comment-blank { grid-column: 1; }
   .comment-row > .comment-actions { grid-column: 2; grid-row: 1; }

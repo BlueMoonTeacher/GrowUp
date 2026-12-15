@@ -72,8 +72,8 @@
 .att-layout .roster-list button {padding:0 7px;gap:6px}
 .roster-record {display:inline-flex;align-items:center;gap:4px;white-space:nowrap}
 .att-root .att-student-picker {gap:6px;margin-left:0;max-width:100%}
-.att-root .att-student-picker .mobile-students {display:block;min-width:0;width:190px;text-overflow:ellipsis}
-.att-student-picker button {padding:0;width:var(--control-height);flex:none}
+.att-root .att-student-picker .mobile-students {display:flex;justify-content:space-between;min-width:0;width:190px;padding-inline:10px;gap:6px}
+.att-student-picker button:not(.mobile-students) {padding:0;width:var(--control-height);flex:none}
 .att-student-picker button:disabled {opacity:.48}
 .att-layout .att-student-picker {display:none}
 .att-root .button-group {display:flex;align-items:center;gap:8px;flex-wrap:wrap;justify-content:flex-end;margin-left:auto}

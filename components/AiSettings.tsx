@@ -6,6 +6,7 @@ import { aiTasks, hasModelKey, recommendedModels, resolveTaskModel, taskKeys, ty
 import { generateAIContent, getAiUsage, type AiProvider, type UsageSummary } from '../services/secureGeminiApi';
 import { GeminiModelSelect } from './GeminiModelSelect';
 import { AiComparison } from './AiComparison';
+import { OptionSelect } from './SubjectSelect';
 
 export type KeyDrafts = Record<AiProvider, string>;
 interface Props {
@@ -73,10 +74,10 @@ export function AiSettings(props: Props) {
   const testModel = activeModels.find(isOpenAIModel) || 'gpt-6.1-terra';
   const geminiIds = [...new Set([...catalog, base, ...activeModels.filter(isGeminiModelId)])];
   const setModels = (aiTaskModels: TaskModels) => setSettings(prev => ({...prev, aiTaskModels}));
-  const groups = <>
-    <optgroup label="OpenAI">{OPENAI_MODELS.map(m => <option key={m.value} value={m.value}>{m.label}</option>)}</optgroup>
-    <optgroup label="Gemini">{geminiIds.map(id => <option key={id} value={id}>{aiModelLabel(id)}</option>)}</optgroup>
-  </>;
+  const modelOptions = [
+    ...OPENAI_MODELS.map(({ value, label }) => ({ value, text: label, group: 'OpenAI' })),
+    ...geminiIds.map(value => ({ value, text: aiModelLabel(value), group: 'Gemini' })),
+  ];
   const savedForTest = (id: string) => hasModelKey(current, id) && !drafts[isOpenAIModel(id) ? 'openai' : 'gemini'].trim();
   return <>
     <div hidden={page !== 1}>
@@ -91,7 +92,7 @@ export function AiSettings(props: Props) {
           <div className="ai-key-field">
             <KeyField {...props} provider="gemini"/>
             <GeminiModelSelect model={base} savedModel={current.geminiModel}
-              onChange={e => { const geminiModel = e.target.value; setSettings(prev => ({ ...prev, geminiModel })); }}
+              onChange={geminiModel => setSettings(prev => ({ ...prev, geminiModel }))}
               hasKey={!!current.geminiKeyConfigured} pendingKey={!!drafts.gemini.trim()} busy={busy} onListed={setCatalog}/>
           </div>
           <p className="ai-note">키는 서버에서 계정별로 암호화해 보관합니다. 연결 확인 시 소량의 API 사용료가 발생합니다.</p>
@@ -116,12 +117,14 @@ export function AiSettings(props: Props) {
                 <small className={unsupported || missing ? 'ai-missing' : ''}>{unsupported ? '모델 재선택 필요'
                   : missing ? providers[provider] + ' 키 필요' : estimate == null ? '단가 미확인' : unit + ' 약 ' + formatWon(estimate)}</small>
               </div>
-              <select id={'model-' + task} value={unsupported ? id : overrides[task] || ''} disabled={busy}
-                onChange={e => setModels({...overrides, [task]: e.target.value})}>
-                {unsupported && <option disabled value={id}>{aiModelLabel(id)}</option>}
-                <option value="">기본 · {aiModelLabel(base)}</option>
-                {groups}
-              </select>
+              <OptionSelect id={'model-' + task} label={aiTasks[task]} className="settings-select"
+                value={unsupported ? id : overrides[task] || ''} disabled={busy}
+                onChange={value => setModels({...overrides, [task]: value})}
+                options={[
+                  ...(unsupported ? [{ value: id, text: aiModelLabel(id), disabled: true }] : []),
+                  { value: '', text: '기본 · ' + aiModelLabel(base) },
+                  ...modelOptions,
+                ]} />
             </div>;
           })}
           <p className="ai-note">1달러 1,400원 기준 예상액입니다. 교과평어는 2문장 기준이며 긴 문서는 여러 번 요청할 수 있습니다.</p>
@@ -134,7 +137,7 @@ export function AiSettings(props: Props) {
       </p>
     </div>
     <div hidden={page !== 2}>
-      <AiComparison options={groups} geminiIds={geminiIds} ready={savedForTest} defaultGemini={base} busy={busy}/>
+      <AiComparison options={modelOptions} ready={savedForTest} defaultGemini={base} busy={busy}/>
     </div>
     {page === 3 && <UsagePanel/>}
   </>;

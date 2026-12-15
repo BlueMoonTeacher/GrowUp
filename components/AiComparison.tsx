@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { aiModelLabel, estimateTaskCost, formatWon } from '../constants/aiModels';
 import { generateAIContent, type GenerationResult } from '../services/secureGeminiApi';
+import { OptionSelect, type SelectOption } from './SubjectSelect';
 
 const samples = {
   subject: {
@@ -17,8 +18,7 @@ const samples = {
 
 type Task = keyof typeof samples;
 interface Props {
-  options: React.ReactNode;
-  geminiIds: string[];
+  options: SelectOption[];
   ready: (id: string) => boolean;
   defaultGemini: string;
   busy: boolean;
@@ -26,7 +26,7 @@ interface Props {
 
 type Result = Partial<GenerationResult> & { error?: string };
 
-export function AiComparison({ options, geminiIds, ready, defaultGemini, busy }: Props) {
+export function AiComparison({ options, ready, defaultGemini, busy }: Props) {
   const [task, setTask] = useState<Task>('subject');
   const [models, setModels] = useState(() => ready('gpt-6.1-terra') && !ready(defaultGemini)
     ? ['gpt-6.1-terra', 'gpt-6.2-sol'] : [defaultGemini, 'gpt-6.1-terra']);
@@ -76,13 +76,14 @@ export function AiComparison({ options, geminiIds, ready, defaultGemini, busy }:
     <div className="ai-pair">
       {models.map((id, i) => {
         const result = results[i];
+        const label = i === 0 ? '모델 A' : '모델 B';
+        const choices = id.startsWith('gemini-') && !options.some(item => item.value === id)
+          ? [...options, { value: id, text: aiModelLabel(id), group: 'Gemini' }] : options;
         return <div key={i}>
-          <label htmlFor={'compare-' + i}>모델 {i === 0 ? 'A' : 'B'}</label>
-          <select id={'compare-' + i} value={id} disabled={running || busy}
-            onChange={e => { const next = [...models]; next[i] = e.target.value; setModels(next); setResults({}); }}>
-            {id.startsWith('gemini-') && !geminiIds.includes(id) && <option value={id}>{aiModelLabel(id)}</option>}
-            {options}
-          </select>
+          <label htmlFor={'compare-' + i}>{label}</label>
+          <OptionSelect id={'compare-' + i} label={label} className="settings-select"
+            value={id} disabled={running || busy} options={choices}
+            onChange={value => { const next = [...models]; next[i] = value; setModels(next); setResults({}); }} />
           <div className="ai-output" role="status">
             {result?.error ? <span className="ai-missing">{result.error}</span>
               : result?.text ? <><p>{result.text}</p><small>{result.modelVersion || aiModelLabel(id)}</small>

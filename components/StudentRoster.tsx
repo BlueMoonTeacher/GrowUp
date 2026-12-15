@@ -2,6 +2,7 @@ import React from 'react';
 import type { Student } from '../types';
 import { StudentNumber } from './StudentNumber';
 import { AttendanceMark } from './AttendanceMark';
+import { OptionSelect } from './SubjectSelect';
 
 export type StudentSort = 'name' | 'number';
 
@@ -12,6 +13,26 @@ interface StudentRosterProps {
     sortOrder: StudentSort;
     onSort: (order: StudentSort) => void;
     date?: string;
+}
+
+interface StudentSelectProps extends Pick<StudentRosterProps, 'students' | 'date' | 'onSelect'> {
+    selected?: Student;
+    disabled?: boolean;
+}
+
+export function StudentSelect({ students, selected, date, onSelect, disabled }: StudentSelectProps) {
+    return <OptionSelect label={students.length ? '학생 선택' : '학생 없음'} className="work-button mobile-students"
+        value={selected?.id ?? ''} disabled={disabled}
+        onChange={value => {
+            const next = students.find(s => s.id === value);
+            if (next) onSelect(next);
+        }}
+        options={students.map(s => {
+            const gender = s.gender?.trim();
+            const record = date ? s.attendanceRecords?.find(r => r.date === date) : undefined;
+            const text = [`${s.number}번 ${s.name.hangul}`, gender, record?.type].filter(Boolean).join(' · ');
+            return { value: s.id, text, gender };
+        })} />;
 }
 
 export function StudentRoster({ students, selected, onSelect, sortOrder, onSort, date }: StudentRosterProps) {
@@ -27,9 +48,8 @@ export function StudentRoster({ students, selected, onSelect, sortOrder, onSort,
     return <aside className="roster" aria-label="학생 명단">
         <div className="roster-head">
             <strong>학생 {students.length}명</strong>
-            <select aria-label="학생 정렬" value={sortOrder} onChange={e => onSort(e.target.value === 'name' ? 'name' : 'number')}>
-                <option value="number">번호순</option><option value="name">이름순</option>
-            </select>
+            <OptionSelect label="학생 정렬" value={sortOrder} onChange={value => onSort(value === 'name' ? 'name' : 'number')}
+                options={[{ value: 'number', text: '번호순' }, { value: 'name', text: '이름순' }]} />
         </div>
         {date && <div className="roster-day">
             <strong>{Number(date.slice(5, 7))}월 {Number(date.slice(-2))}일</strong>

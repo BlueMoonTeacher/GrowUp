@@ -22,6 +22,7 @@
   font-weight: 650;
   padding: 5px .85em;
   min-height: var(--control-height, 40px);
+  min-width: 0;
 }
 .subject-select.ev-subject {
   flex: 0 0 auto;
@@ -83,21 +84,48 @@
   background-color: var(--subject-fill);
   border-color: var(--subject-ink);
 }
-.subject-options {
-  position: fixed;
-  z-index: 250;
-  width: clamp(240px, var(--trigger-width, 240px), 260px);
-  padding: 5px;
+.subject-options,
+.workspace .choice-menu {
+  padding: 4px;
   overflow-y: auto;
   overscroll-behavior: contain;
+  border: 1px solid #c4d8cd;
+  background: white;
+  color: var(--ink, #18372f);
   border-radius: 12px;
   box-shadow: 0 10px 28px #103f3126;
   font-size: max(17px, var(--ui-size, 17px));
   font-weight: 550;
+  line-height: 1.4;
 }
-.subject-options [role="option"] {
+.subject-options {
+  position: fixed;
+  z-index: 250;
+  width: max-content;
+  min-width: min(max(7em, var(--trigger-width)), 360px, var(--available-width));
+  max-width: min(360px, var(--available-width));
+}
+.subject-options.subject-colors {
+  width: clamp(240px, var(--trigger-width), 260px);
+  min-width: 0;
+}
+:is(.subject-options,.choice-menu) .option-group {
+  font-size: .85em;
+  font-weight: 650;
+  color: var(--muted);
+  padding: 8px 10px 4px;
+}
+.subject-options [role="option"],
+.workspace .choice-menu button {
   min-height: max(44px, var(--control-height, 40px));
-  padding: 9px 12px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  text-align: left;
+}
+.subject-options [role="option"][aria-disabled="true"] {
+  color: var(--muted);
+  background: #eff4f1;
+  cursor: default;
 }
 .subject-options [data-subject]::before {
   content: "";
@@ -110,8 +138,11 @@
 }
 .subject-options [role="option"] span { flex: 1; }
 .subject-options [role="option"][aria-selected="true"] { color: #075947; font-weight: 700; }
-.subject-options [role="option"]:hover { background: #eff7f3; }
-.subject-options [role="option"][data-active="true"] { background: #dff4ea; }
+.subject-options [role="option"]:where(:not([aria-disabled="true"])):hover,
+.workspace .choice-menu button:hover { background: #eff7f3; }
+.subject-options [role="option"][data-active="true"],
+.workspace .choice-menu button:is([aria-pressed=true],[aria-checked=true]) { background: #dff4ea; }
+.workspace .choice-menu button:is([aria-pressed=true],[aria-checked=true]) { color: #075947; font-weight: 700; }
 .subject-options svg { stroke-width: 2.6; }
 @media (max-width: 740px) {
   .subject-select.ev-subject { min-width: 4.6em; max-width: 26%; gap: .3em; padding-inline: .5em; }

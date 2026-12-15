@@ -43,7 +43,7 @@
 .att-portrait .att-options button:hover {border-color:var(--active)}
 .att-portrait .docs .att-options {grid-template-columns:1fr 1fr}
 .att-portrait .att-doc {font-size:.96em;padding:0 2px;min-height:calc(var(--row-height) + 4px)}
-.att-portrait .att-note select {display:block;width:100%;padding:10px;margin-top:8px;background:white;border:1px solid #bacec4;border-radius:8px}
+.att-portrait .att-note .subject-select {width:100%;padding:10px 12px;margin-top:8px}
 .att-portrait .result {display:flex;align-items:center;flex-wrap:wrap;background:#f1f7f4;border-radius:8px;gap:10px;min-height:var(--row-height);margin-top:auto;padding:10px 14px}
 .att-portrait .result>span:first-child {font-size:.92em;color:var(--muted);margin-right:auto}
 
@@ -97,7 +97,7 @@
   .att-portrait .jump button {min-height:36px}
   .att-portrait .att-root .work-actions {gap:3px;flex:1}
   .att-portrait .att-root .work-actions .mobile-students {width:100%;font-size:14px;padding-inline:4px}
-  .att-portrait .work-actions button {width:32px}
+  .att-portrait .work-actions button:not(.mobile-students) {width:32px}
   .att-portrait .att-stack .att-toolbar {gap:6px;min-height:54px;padding:9px}
   .att-portrait .att-stack h2 {font-size:1.13em}
   .att-portrait .att-stack .att-month {gap:3px}

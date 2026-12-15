@@ -4,6 +4,7 @@ import writeXlsxFile, { SheetData } from 'write-excel-file/browser';
 import { BehaviorRecord, Student, AnalysisResult, BehaviorObservationType } from '../types';
 import AnalysisModal from './AnalysisModal';
 import BehaviorRecordHelperModal from './BehaviorRecordHelperModal';
+import { OptionSelect } from './SubjectSelect';
 import { useModal } from '../context/ModalContext';
 import { AppSettings } from '../App';
 import { inferObservationType, resolveObservationType } from '../utils/behaviorUtils';
@@ -17,7 +18,7 @@ interface BehaviorLogProps {
   settings?: AppSettings;
 }
 
-const PERIODS = [
+const PERIOD_OPTIONS = [
   '일반',
   '아침활동',
   '1교시', '1교시 쉬는시간',
@@ -28,13 +29,14 @@ const PERIODS = [
   '5교시', '5교시 쉬는시간',
   '6교시', '6교시 쉬는시간',
   '방과후'
-];
+].map(value => ({ value, text: value }));
 
 const OBSERVATION_TYPES = [
   { value: 'positive' as const, label: '긍정 행동', icon: '＋', activeClass: 'border-emerald-400 bg-emerald-50 text-emerald-700' },
   { value: 'neutral' as const, label: '일반 관찰', icon: '•', activeClass: 'border-slate-400 bg-slate-50 text-slate-700' },
   { value: 'guidance' as const, label: '지도 필요', icon: '!', activeClass: 'border-rose-400 bg-rose-50 text-rose-700' },
 ];
+const OBSERVATION_OPTIONS = OBSERVATION_TYPES.map(({ value, label }) => ({ value, text: label }));
 
 // Helper to get local date string in YYYY-MM-DD format
 const getTodayString = () => {
@@ -312,15 +314,8 @@ const BehaviorLog = ({ student, onAddRecord, onDeleteRecord, onUpdateStudent, se
             className={inputClass}
             required
           />
-          <select
-            value={period}
-            onChange={(e) => setPeriod(e.target.value)}
-            className={inputClass}
-          >
-            {PERIODS.map((p) => (
-              <option key={p} value={p}>{p}</option>
-            ))}
-          </select>
+          <OptionSelect label="관찰 시간" className="record-choice" value={period}
+            onChange={setPeriod} options={PERIOD_OPTIONS} />
         </div>
         <p className="text-xs text-base-content-secondary break-keep">기록 내용에 따라 긍정 행동·일반 관찰·지도 필요 항목으로 자동 구분됩니다.</p>
         <input
@@ -439,23 +434,12 @@ const BehaviorLog = ({ student, onAddRecord, onDeleteRecord, onUpdateStudent, se
                                 onChange={(e) => setEditData({...editData, date: e.target.value})}
                                  className={`${inputClass} text-xs`}
                            />
-                           <select
-                                value={editData.period}
-                                onChange={(e) => setEditData({...editData, period: e.target.value})}
-                                className={`${inputClass} text-xs`}
-                           >
-                                {PERIODS.map((p) => (
-                                <option key={p} value={p}>{p}</option>
-                                ))}
-                            </select>
-                            <select
-                                value={editData.observationType}
-                                onChange={(e) => setEditData({...editData, observationType: e.target.value as BehaviorObservationType})}
-                                className={`${inputClass} text-xs`}
+                            <OptionSelect label="관찰 시간 수정" className="record-choice" value={editData.period}
+                                onChange={period => setEditData({ ...editData, period })} options={PERIOD_OPTIONS} />
+                            <OptionSelect label="관찰 유형 수정" className="record-choice" value={editData.observationType}
                                 title="자동 분류가 맞지 않을 때만 수정하세요."
-                            >
-                                {OBSERVATION_TYPES.map(type => <option key={type.value} value={type.value}>{type.label}</option>)}
-                            </select>
+                                onChange={value => setEditData({ ...editData, observationType: value as BehaviorObservationType })}
+                                options={OBSERVATION_OPTIONS} />
                         </div>
                         <input
                             value={editData.context}

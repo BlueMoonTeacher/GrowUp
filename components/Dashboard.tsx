@@ -2,7 +2,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { BehaviorRecord, Student } from '../types';
 import StudentDetail from './StudentDetail';
-import { StudentRoster } from './StudentRoster';
+import { StudentRoster, StudentSelect } from './StudentRoster';
 import { byStudentNumber } from '../utils/studentOrder';
 import BehaviorLog from './BehaviorLog';
 import { AppSettings } from '../App';
@@ -77,17 +77,7 @@ const Dashboard = ({
                     <button aria-current={attendanceView === 'overview' ? 'page' : undefined} onClick={() => setAttendanceView('overview')}>전체</button>
                 </nav>}
                 {isGrowth && <div className="work-actions">
-                    <select className="work-button mobile-students" aria-label="학생 선택" value={selectedStudent?.id ?? ''}
-                        data-gender={selectedStudent?.gender?.trim()}
-                        onChange={e => {
-                            const student = students.find(s => s.id === e.target.value);
-                            if (student) onSelectStudent(student);
-                        }}>
-                        <option disabled value="">{students.length ? '학생 선택' : '학생 없음'}</option>
-                        {sortedStudents.map(s => <option key={s.id} value={s.id} data-gender={s.gender?.trim()}>
-                            {s.number}번 {s.name.hangul}{s.gender ? ' · ' + s.gender : ''}
-                        </option>)}
-                    </select>
+                    <StudentSelect students={sortedStudents} selected={selectedStudent} onSelect={onSelectStudent} />
                     <span className="today-label">{new Date().toLocaleDateString('ko-KR', { month:'long', day:'numeric',weekday:'long' })}</span>
                     <button className="work-button lunch-toggle" aria-expanded={lunchOpen} onClick={() => setLunchOpen(v => !v)}>{lunchOpen ? '급식 닫기' : '급식'}</button>
                     <button className="work-button add-student" onClick={onAddStudent}>학생 추가</button>

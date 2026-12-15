@@ -728,10 +728,9 @@ const AssessmentSetup = ({
                     <div className="grid grid-cols-2 gap-2">
                         <div>
                             <label className="block text-xs font-bold mb-1 text-gray-600">학기</label>
-                            <select className={inputClass} value={formData.semester} onChange={e => setFormData({...formData, semester: e.target.value})}>
-                                <option value="1">1학기</option>
-                                <option value="2">2학기</option>
-                            </select>
+                            <OptionSelect label="학기" className="w-full" value={formData.semester}
+                                onChange={semester => setFormData({...formData, semester})}
+                                options={[{ value: '1', text: '1학기' }, { value: '2', text: '2학기' }]} />
                         </div>
                         <div>
                             <label className="block text-xs font-bold mb-1 text-gray-600">교과</label>
@@ -920,7 +919,7 @@ const EvaluationEntry = ({ students, assessments, evaluations, onSave, navigateT
         const invalid = sorted.find(s => changes[s.id]?.exceptionReason === '');
         if (invalid) {
             await showAlert(invalid.name.hangul + ' 학생의 평가 미실시 사유를 선택해 주세요.');
-            roster.current?.querySelector<HTMLSelectElement>('select:invalid')?.focus();
+            roster.current?.querySelector<HTMLButtonElement>('[role=combobox][aria-invalid=true]')?.focus();
             return;
         }
         setSaving(true);
@@ -993,15 +992,14 @@ const EvaluationEntry = ({ students, assessments, evaluations, onSave, navigateT
                     <span>{checked && <EvalIcon name="check"/>}</span>
                 </button>;
             })}
-            {except && <select required disabled={saving} aria-label={title + ' 미실시 사유'} value={current.exceptionReason || ''}
-                onChange={e => {
-                    const reason = e.currentTarget.value as EvaluationExceptionReason;
+            {except && <OptionSelect required disabled={saving} label={title + ' 미실시 사유'} value={current.exceptionReason || ''}
+                onChange={value => {
+                    const reason = value as EvaluationExceptionReason | '';
                     update(id, {level:'none', exceptionReason:reason});
                     if (reason) advanceAfterInput(student, grades.length - 1);
-                }}>
-                <option value="">미실시 사유 선택</option>
-                {Object.entries(EVALUATION_EXCEPTION_LABELS).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
-            </select>}
+                }}
+                options={[{ value: '', text: '미실시 사유 선택' },
+                    ...Object.entries(EVALUATION_EXCEPTION_LABELS).map(([value, text]) => ({value, text}))]} />}
         </div>;
     };
 

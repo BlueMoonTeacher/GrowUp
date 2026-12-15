@@ -1,11 +1,12 @@
 import React, { useEffect, useState } from 'react';
 import { GEMINI_MODELS, geminiModelLabel, isRedirectedModel, normalizeGeminiModel, selectableGeminiModels } from '../constants/geminiModels';
 import { generateAIContent, getGeminiModels } from '../services/secureGeminiApi';
+import { OptionSelect } from './SubjectSelect';
 
 interface Props {
   model?: string;
   savedModel?: string;
-  onChange: React.ChangeEventHandler<HTMLSelectElement>;
+  onChange: (value: string) => void;
   hasKey: boolean;
   pendingKey: boolean;
   busy: boolean;
@@ -78,11 +79,9 @@ export function GeminiModelSelect({ model, savedModel, onChange, hasKey, pending
           </button>
         )}
       </div>
-      <select id="geminiModel" name="geminiModel" value={selected} disabled={busy || testing}
-        onChange={e => { setResult(''); onChange(e); }}
-        className="block w-full min-w-0 rounded-md border border-base-300 bg-white p-2 text-base font-semibold shadow-sm focus:ring-primary focus:border-primary">
-        {[...options].map(id => <option key={id} value={id}>{geminiModelLabel(id)}</option>)}
-      </select>
+      <OptionSelect id="geminiModel" label="Gemini 기본 모델" className="settings-select"
+        value={selected} disabled={busy || testing} onChange={value => { setResult(''); onChange(value); }}
+        options={[...options].map(value => ({ value, text: geminiModelLabel(value) }))} />
       <p className="mt-1 text-sm leading-relaxed text-base-content-secondary" role="status">
         {!canQuery ? '키를 저장한 뒤 설정을 다시 열면 Google 모델 목록을 불러옵니다.'
           : loading ? '저장한 키로 Google 모델 목록을 확인하고 있습니다.'

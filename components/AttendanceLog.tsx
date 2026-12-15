@@ -3,6 +3,7 @@ import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { StudentNumber } from './StudentNumber';
 import { StudentRoster, type StudentSort } from './StudentRoster';
+import { OptionSelect } from './SubjectSelect';
 import { AttendanceMark } from './AttendanceMark';
 import {
   Arrow, AttendanceFollowUp, AttendanceToolbar, AttendanceStudentPicker, RecordLabel, formatSchoolDay,
@@ -362,9 +363,10 @@ const AttendanceLog = ({
       </button>)}
     </div></fieldset>
     {formCategory === '인정' && (portrait ?
-      <label className="att-note">인정 사유<select value={authorizedSubCategory} onChange={e => handleSubCategoryChange(e.target.value)}>
-        {AUTHORIZED_SUB_TYPES.map(sub => <option key={sub}>{sub}</option>)}
-      </select></label> :
+      <div className="att-note">인정 사유
+        <OptionSelect label="인정 사유" value={authorizedSubCategory} onChange={handleSubCategoryChange} disabled={saving}
+          options={AUTHORIZED_SUB_TYPES.map(value => ({ value, text: value }))} />
+      </div> :
       <fieldset><legend>인정 사유 상세</legend><div className="att-inline">
         {AUTHORIZED_SUB_TYPES.map(sub => <button key={sub} className="work-button" aria-pressed={authorizedSubCategory === sub} onClick={() => handleSubCategoryChange(sub)}>{sub}</button>)}
       </div></fieldset>)}

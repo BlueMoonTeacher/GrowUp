@@ -1,6 +1,7 @@
 import React from 'react';
 import type { Student, AttendanceRecord } from '../types';
 import { StudentNumber } from './StudentNumber';
+import { StudentSelect } from './StudentRoster';
 import { AttendanceMark } from './AttendanceMark';
 import './AttendancePortrait.css';
 
@@ -54,18 +55,7 @@ export function AttendanceStudentPicker({ students, index, busy, date, onStudent
   return (
     <div className="work-actions att-student-picker">
       <button className="work-button" disabled={busy || index <= 0} aria-label="이전 학생" onClick={() => onStudent(students[index - 1])}><Arrow prev/></button>
-      <select className="work-button mobile-students" value={current?.id ?? ''} data-gender={current?.gender?.trim()}
-        disabled={busy} aria-label="학생 선택" onChange={e => {
-          const next = students.find(s => s.id === e.target.value);
-          if (next) onStudent(next);
-        }}>
-        {students.map(s => {
-          const record = s.attendanceRecords?.find(r => r.date === date);
-          return <option key={s.id} value={s.id} data-gender={s.gender?.trim()}>
-            {s.number}번 {s.name.hangul}{s.gender ? ' · ' + s.gender : ''}{record ? ' · ' + record.type : ''}
-          </option>;
-        })}
-      </select>
+      <StudentSelect students={students} selected={current} date={date} disabled={busy} onSelect={onStudent} />
       <button className="work-button" disabled={busy || !students[index + 1]} aria-label="다음 학생" onClick={() => onStudent(students[index + 1])}><Arrow/></button>
     </div>
   );

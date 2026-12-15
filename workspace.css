@@ -20,7 +20,6 @@
 .workspace .text-sm{font-size:max(.9375rem,calc(var(--ui-size) - 1px));line-height:1.5}
 .workspace .text-xs{font-size:max(.875rem,calc(var(--ui-size) - 3px));line-height:1.45}
 .workspace :is(.text-\[10px\],.text-\[11px\]){font-size:.8125rem;line-height:1.35}
-.workspace select option{font-size:max(1rem,var(--ui-size));color:var(--ink);background:white;font-weight:550}
 .workspace :where(button,input,select,textarea){letter-spacing:inherit}
 .workspace :is(button,select,input,textarea,a,summary):focus-visible{outline:2px solid var(--active);outline-offset:2px}
 .workspace :is(button,select):not(:disabled){cursor:pointer}
@@ -49,14 +48,13 @@
 .site-nav button[aria-current=page],.work-tabs>button[aria-current=page]{font-weight:750}
 .site-nav button[aria-current=page]::after,.work-tabs>button[aria-current=page]::after{content:"";position:absolute;inset:auto 0 0;height:3px;background:#a7ebc8}
 .site-tools>button:is(:hover,[aria-expanded=true]),.class-picker:hover{color:#bbf3d5}
-.site-popover,.class-popover{max-height:calc(100dvh - var(--sat) - var(--sab) - 95px)}
-.site-popover{position:absolute;z-index:5;right:0;top:calc(100% + 5px);padding:9px;width:245px;max-width:95vw;overflow-y:auto;box-shadow:0 10px 36px #103f312a;border:1px solid var(--rule);border-radius:12px;background:white;color:var(--ink)}
+.site-popover,.class-popover{max-height:calc(100dvh - var(--sat) - var(--sab) - 95px);max-width:calc(100vw - 24px)}
+.site-popover{position:absolute;z-index:5;right:0;top:calc(100% + 6px);width:245px}
+.class-picker[aria-expanded=true] svg{transform:rotate(180deg)}
 .site-popover :is(p,strong){display:block;margin:6px 10px;overflow-wrap:anywhere}
 .site-popover p{font-size:max(.875rem,.86em);color:var(--muted)}
 .site-popover hr{border-color:var(--rule);margin:6px 0}
-.site-popover button{display:flex;align-items:center;gap:12px;width:100%;padding:0 10px;min-height:max(40px,var(--control-height));border-radius:7px;text-align:left}
-.site-popover button:hover{background:#f0f6f3}
-.site-popover button[aria-pressed=true]{color:var(--pine);background:#e2f4ea;font-weight:700}
+.site-popover button{display:flex;align-items:center;gap:12px;width:100%}
 .app-main{min-height:0;flex:1;overflow:hidden}
 .app-entry{padding:1rem}
 @media (display-mode:standalone){
@@ -89,8 +87,8 @@
 .student-area,.growth-area{display:flex;gap:var(--gap);flex:1;min-height:0;min-width:0;position:relative}
 .roster,.student-prompt{background:white;border-radius:13px;border:1px solid var(--rule)}
 .roster{width:clamp(180px,14.4vw,248px);flex-shrink:0;display:flex;flex-direction:column;overflow:hidden}
-.roster-head{display:flex;align-items:center;justify-content:space-between;padding:0 14px;height:var(--bar-height);flex-shrink:0;border-bottom:1px solid var(--rule)}
-.roster-head select{font-size:.9em;color:var(--muted);background:white;min-height:34px}
+.roster-head{display:flex;align-items:center;justify-content:space-between;padding:0 9px 0 12px;height:var(--bar-height);flex-shrink:0;border-bottom:1px solid var(--rule)}
+.roster-head .subject-select{font-size:.9em;color:var(--muted);min-height:34px;padding:0 5px;gap:4px;border-color:transparent;flex:none}
 .roster-list,.student-details{overflow-y:auto;min-height:0}
 .roster-list{padding:6px}
 .roster-list button{width:100%;display:flex;align-items:center;gap:10px;min-height:var(--row-height);padding:0 10px;border-radius:7px;text-align:left}
@@ -109,7 +107,8 @@
 .gender-choice:hover{background:var(--student-fill)}
 .gender-choice[aria-pressed=true]{background:var(--student-ink);color:white}
 .workspace .mobile-students[data-gender],
-.workspace .mobile-students option[data-gender]{color:var(--student-ink);font-weight:650}
+.workspace .subject-options [role=option][data-gender]{color:var(--student-ink);font-weight:650}
+.workspace .mobile-students>span{min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
 .workspace .mobile-students[data-gender]{background-color:var(--student-fill)}
 .roster-list b{flex:1;overflow-wrap:anywhere;font-weight:600}
 .roster-list small{font-size:.84em;font-weight:600;color:var(--student-ink,var(--muted))}
@@ -122,7 +121,7 @@
 .student-details>div>div{margin-top:0}
 .student-records>div{padding:var(--gap)}
 .student-records form{background:#f7faf8;border-color:#e1ede6}
-.student-records form :is(input,textarea,select){background:white;font-size:var(--ui-size);min-height:var(--control-height)}
+.student-records form :is(input,textarea,.record-choice){background:white;font-size:var(--ui-size);min-height:var(--control-height)}
 .student-records :is(button.bg-primary,button.from-primary){border-radius:8px;min-height:var(--control-height);font-size:.9em}
 .student-records :is(.group:hover,.group:focus-within) .opacity-0{opacity:1}
 .student-prompt{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;text-align:center;color:var(--muted);padding:20px;min-height:180px}
@@ -143,7 +142,7 @@
  .site-tools>button span{display:none}
  .site-nav{gap:clamp(12px,2.1vw,24px)}
  .roster{display:none}
- .student-workspace .mobile-students{display:block;min-width:0;max-width:210px;text-overflow:ellipsis}
+ .student-workspace .mobile-students{display:flex;min-width:0;max-width:210px}
  .student-details{width:40%}
 }
 @media(max-width:980px){

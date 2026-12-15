@@ -1776,7 +1776,7 @@ const ScheduleManager = ({ appSettings }: { appSettings: AppSettings }): React.R
                                 <div
                                     id="schedule-mobile-actions"
                                     role="menu"
-                                    className="absolute right-0 top-full z-40 mt-2 w-48 overflow-hidden rounded-xl border border-base-300 bg-white p-1.5 shadow-xl"
+                                    className="choice-menu absolute right-0 top-full z-40 mt-1.5 w-48"
                                 >
                                     <button
                                         type="button"
@@ -1785,7 +1785,7 @@ const ScheduleManager = ({ appSettings }: { appSettings: AppSettings }): React.R
                                             setIsSettingsModalOpen(true);
                                             setIsMobileActionsOpen(false);
                                         }}
-                                        className="flex w-full items-center gap-2 rounded-lg px-3 py-2.5 text-left text-sm font-bold text-base-content-secondary hover:bg-base-100"
+                                        className="flex w-full items-center gap-2"
                                     >
                                         <svg className="h-4 w-4" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
                                             <path fillRule="evenodd" d="M11.49 3.17c-.38-1.56-2.6-1.56-2.98 0a1.532 1.532 0 01-2.286.948c-1.372-.836-2.942.734-2.106 2.106.54.886.061 2.042-.947 2.287-1.561.379-1.561 2.6 0 2.978a1.532 1.532 0 01.947 2.287c-.836 1.372.734 2.942 2.106 2.106a1.532 1.532 0 012.287.947c.379 1.561 2.6 1.561 2.978 0a1.533 1.533 0 012.287-.947c1.372.836 2.942-.734 2.106-2.106a1.533 1.533 0 01.947-2.287c1.561-.379 1.561-2.6 0-2.978a1.532 1.532 0 01-.947-2.287c.836-1.372-.734-2.942-2.106-2.106a1.532 1.532 0 01-2.287-.947zM10 13a3 3 0 100-6 3 3 0 000 6z" clipRule="evenodd" />
@@ -1801,10 +1801,7 @@ const ScheduleManager = ({ appSettings }: { appSettings: AppSettings }): React.R
                                             setScheduleMainView('calendar');
                                             setIsMobileActionsOpen(false);
                                         }}
-                                        className={`flex w-full items-center justify-between rounded-lg px-3 py-2.5 text-left text-sm font-bold ${scheduleMainView === 'calendar'
-                                            ? 'bg-primary/10 text-primary'
-                                            : 'text-base-content-secondary hover:bg-base-100'
-                                            }`}
+                                        className="flex w-full items-center justify-between"
                                     >
                                         <span>캘린더</span>
                                         {scheduleMainView === 'calendar' && <svg aria-hidden="true" viewBox="0 0 20 20" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth={2}><path d="m3 10 5 5 9-10" /></svg>}
@@ -1817,10 +1814,7 @@ const ScheduleManager = ({ appSettings }: { appSettings: AppSettings }): React.R
                                             setScheduleMainView('checklistLog');
                                             setIsMobileActionsOpen(false);
                                         }}
-                                        className={`flex w-full items-center justify-between rounded-lg px-3 py-2.5 text-left text-sm font-bold ${scheduleMainView === 'checklistLog'
-                                            ? 'bg-primary/10 text-primary'
-                                            : 'text-base-content-secondary hover:bg-base-100'
-                                            }`}
+                                        className="flex w-full items-center justify-between"
                                     >
                                         <span>완료 기록</span>
                                         {scheduleMainView === 'checklistLog' && <svg aria-hidden="true" viewBox="0 0 20 20" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth={2}><path d="m3 10 5 5 9-10" /></svg>}
@@ -1833,7 +1827,7 @@ const ScheduleManager = ({ appSettings }: { appSettings: AppSettings }): React.R
                                             setIsRecurringModalOpen(true);
                                             setIsMobileActionsOpen(false);
                                         }}
-                                        className="flex w-full items-center gap-2 rounded-lg px-3 py-2.5 text-left text-sm font-bold text-primary hover:bg-primary/5"
+                                        className="flex w-full items-center gap-2"
                                     >
                                         <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" aria-hidden="true">
                                             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
@@ -1847,7 +1841,7 @@ const ScheduleManager = ({ appSettings }: { appSettings: AppSettings }): React.R
                                             openEventModal(getTodayString());
                                             setIsMobileActionsOpen(false);
                                         }}
-                                        className="mt-1 flex w-full items-center gap-2 rounded-lg bg-primary px-3 py-2.5 text-left text-sm font-bold text-primary-content hover:bg-primary-focus"
+                                        className="flex w-full items-center gap-2 text-primary"
                                     >
                                         <svg className="h-4 w-4" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
                                             <path fillRule="evenodd" d="M10 3a1 1 0 011 1v5h5a1 1 0 110 2h-5v5a1 1 0 11-2 0v-5H4a1 1 0 110-2h5V4a1 1 0 011-1z" clipRule="evenodd" />

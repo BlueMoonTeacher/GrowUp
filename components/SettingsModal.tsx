@@ -1,8 +1,10 @@
 
 import React, { useState, useEffect, useMemo } from 'react';
+import { createPortal } from 'react-dom';
 import { AppSettings, SchoolYearEntry } from '../App';
 import { searchSchool, School } from '../services/neisService';
 import { AiSettings, type KeyDrafts } from './AiSettings';
+import { OptionSelect, useOptionPanel } from './SubjectSelect';
 import type { AiProvider } from '../services/secureGeminiApi';
 import './AiSettings.css';
 
@@ -63,7 +65,11 @@ const SettingsModal = ({ currentSettings, schoolYearsFromData = [], onSave, onDe
   const [searchQuery, setSearchQuery] = useState(currentSettings.school || '');
   const [searchResults, setSearchResults] = useState<School[]>([]);
   const [isSearching, setIsSearching] = useState(false);
-  const [isDropdownOpen, setIsDropdownOpen] = useState(false);
+  const [schoolIndex, setSchoolIndex] = useState<number | null>(null);
+  const schoolInput = React.useRef<HTMLInputElement>(null);
+  const schoolList = React.useRef<HTMLDivElement>(null);
+  const schoolListId = React.useId();
+  const dismissSchools = React.useCallback(() => setSchoolIndex(null), []);
   const [isSaving, setIsSaving] = useState(false);
   const [isDeletingKey, setIsDeletingKey] = useState(false);
   const [page, setPage] = useState(0);
@@ -71,6 +77,8 @@ const SettingsModal = ({ currentSettings, schoolYearsFromData = [], onSave, onDe
   const scroll = React.useRef<HTMLDivElement>(null);
 
   const entries = useMemo(() => settings.schoolYearEntries || [], [settings.schoolYearEntries]);
+  const showSchools = page === 0 && schoolIndex !== null && searchResults.length > 0;
+  useOptionPanel(schoolInput, schoolList, showSchools, searchResults.length, schoolIndex ?? 0, dismissSchools);
 
   /** 학생 데이터에 있는 학년도·학반을 목록에 병합 (저장된 모든 학년도가 보이도록) */
   useEffect(() => {
@@ -93,35 +101,30 @@ const SettingsModal = ({ currentSettings, schoolYearsFromData = [], onSave, onDe
   }, [schoolYearsFromData]);
 
   useEffect(() => {
+    if (!settings.atptOfcdcScCode || searchQuery.trim().length < 2 || searchQuery === settings.school) return;
+    let cancelled = false;
     const handler = setTimeout(async () => {
-      if (searchQuery.trim().length > 1 && settings.atptOfcdcScCode && searchQuery !== settings.school) {
-        setIsSearching(true);
-        const results = await searchSchool(settings.atptOfcdcScCode, searchQuery);
-        setSearchResults(results || []);
-        setIsSearching(false);
-        setIsDropdownOpen(true);
-      } else {
-        setSearchResults([]);
-      }
+      setIsSearching(true);
+      const results = await searchSchool(settings.atptOfcdcScCode, searchQuery);
+      if (cancelled) return;
+      setSearchResults(results || []);
+      setIsSearching(false);
     }, 500);
 
     return () => {
+      cancelled = true;
       clearTimeout(handler);
     };
   }, [searchQuery, settings.atptOfcdcScCode, settings.school]);
 
-
-  const handleChange = (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => {
-    const { name, value } = e.target;
-    setSettings(prev => ({ ...prev, [name]: value }));
-  };
-
   const handleSearchChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     setSearchQuery(e.target.value);
+    setSearchResults([]);
+    setIsSearching(false);
+    setSchoolIndex(0);
   }
 
-  const handleOfficeChange = (e: React.ChangeEvent<HTMLSelectElement>) => {
-    const selectedCode = e.target.value;
+  const handleOfficeChange = (selectedCode: string) => {
     setSettings(prev => ({
       ...prev,
       atptOfcdcScCode: selectedCode,
@@ -130,7 +133,8 @@ const SettingsModal = ({ currentSettings, schoolYearsFromData = [], onSave, onDe
     }));
     setSearchQuery('');
     setSearchResults([]);
-    setIsDropdownOpen(false);
+    setIsSearching(false);
+    dismissSchools();
   };
 
   const handleSelectSchool = (school: School) => {
@@ -142,7 +146,24 @@ const SettingsModal = ({ currentSettings, schoolYearsFromData = [], onSave, onDe
     }));
     setSearchQuery(school.SCHUL_NM);
     setSearchResults([]);
-    setIsDropdownOpen(false);
+    dismissSchools();
+  }
+
+  const handleSchoolKey = (event: React.KeyboardEvent<HTMLInputElement>) => {
+    if (event.nativeEvent.isComposing) return;
+    if (event.key === 'Escape' && schoolIndex !== null) {
+      event.stopPropagation();
+      dismissSchools();
+    } else if (event.key === 'Enter' && searchQuery !== settings.school) {
+      event.preventDefault();
+      event.stopPropagation();
+      if (showSchools) handleSelectSchool(searchResults[schoolIndex]);
+    } else if (searchResults.length && (event.key === 'ArrowDown' || event.key === 'ArrowUp')) {
+      event.preventDefault();
+      const last = searchResults.length - 1;
+      setSchoolIndex(event.key === 'ArrowDown'
+        ? Math.min(last, (schoolIndex ?? -1) + 1) : Math.max(0, (schoolIndex ?? last + 1) - 1));
+    }
   }
 
   const setEntries = (next: SchoolYearEntry[]) => {
@@ -202,10 +223,6 @@ const SettingsModal = ({ currentSettings, schoolYearsFromData = [], onSave, onDe
 
   const handleKeyDown = (e: React.KeyboardEvent) => {
     if (e.key === 'Enter' && !e.nativeEvent.isComposing && e.target instanceof HTMLInputElement) {
-      // Prevent submission if in the search field and dropdown is open (user might be selecting)
-      if (document.activeElement?.id === 'school' && isDropdownOpen) {
-        return;
-      }
       if (!isInitialSetup || canSave) {
         handleSave();
       }
@@ -352,17 +369,9 @@ const SettingsModal = ({ currentSettings, schoolYearsFromData = [], onSave, onDe
                 <label className="block text-sm font-semibold text-base-content-secondary mb-2" htmlFor="atptOfcdcScCode">
                   광역시/도 교육청
                 </label>
-                <select
-                  id="atptOfcdcScCode"
-                  name="atptOfcdcScCode"
-                  value={settings.atptOfcdcScCode || ''}
-                  onChange={handleOfficeChange}
-                  className="w-full p-2 border border-base-300 rounded-md focus:ring-primary focus:border-primary shadow-sm bg-base-100 focus:bg-white transition-colors"
-                >
-                  {EDUCATION_OFFICES.map(office => (
-                    <option key={office.code} value={office.code}>{office.name}</option>
-                  ))}
-                </select>
+                <OptionSelect id="atptOfcdcScCode" label="광역시/도 교육청" className="settings-select"
+                  value={settings.atptOfcdcScCode || ''} onChange={handleOfficeChange} disabled={isSaving}
+                  options={EDUCATION_OFFICES.map(({ code, name }) => ({ value: code, text: name }))} />
               </div>
               <div className="relative">
                 <label className="block text-sm font-semibold text-base-content-secondary mb-2" htmlFor="school">학교 이름 검색</label>
@@ -370,26 +379,36 @@ const SettingsModal = ({ currentSettings, schoolYearsFromData = [], onSave, onDe
                   id="school"
                   name="school"
                   type="text"
+                  ref={schoolInput}
+                  role="combobox"
+                  autoComplete="off"
+                  aria-autocomplete="list"
+                  aria-expanded={showSchools}
+                  aria-controls={showSchools ? schoolListId : undefined}
+                  aria-activedescendant={showSchools ? schoolListId + '-' + schoolIndex : undefined}
                   value={searchQuery}
                   onChange={handleSearchChange}
+                  onKeyDown={handleSchoolKey}
+                  onFocus={() => setSchoolIndex(0)}
+                  onClick={() => { if (schoolIndex === null) setSchoolIndex(0); }}
+                  onBlur={dismissSchools}
                   disabled={!settings.atptOfcdcScCode}
                   placeholder={settings.atptOfcdcScCode ? "학교 이름을 입력하여 검색..." : "교육청을 먼저 선택해주세요"}
                   className="w-full p-2 border border-base-300 rounded-md focus:ring-primary focus:border-primary shadow-sm bg-base-100 focus:bg-white transition-colors disabled:bg-base-200"
                 />
                 {isSearching && <div className="absolute right-3 top-10 text-xs text-base-content-secondary">검색 중...</div>}
-                {isDropdownOpen && searchResults.length > 0 && (
-                  <ul className="absolute z-10 w-full mt-1 bg-base-100 border border-base-300 rounded-md shadow-lg max-h-60 overflow-auto">
-                    {searchResults.map((school) => (
-                      <li
-                        key={school.SD_SCHUL_CODE}
-                        onClick={() => handleSelectSchool(school)}
-                        className="px-4 py-2 hover:bg-base-200 cursor-pointer"
-                      >
-                        <span className="font-semibold">{school.SCHUL_NM}</span>
-                        <span className="text-sm text-base-content-secondary ml-2">({school.LCTN_SC_NM})</span>
-                      </li>
+                {showSchools && createPortal(
+                  <div ref={schoolList} id={schoolListId} className="subject-options school-results"
+                    role="listbox" aria-label="학교 검색 결과" onMouseDown={event => event.preventDefault()}>
+                    {searchResults.map((school, index) => (
+                      <div key={school.SD_SCHUL_CODE} role="option" id={schoolListId + '-' + index}
+                        aria-selected={school.SD_SCHUL_CODE === settings.sdSchulCode}
+                        data-active={schoolIndex === index} onClick={() => handleSelectSchool(school)}>
+                        <span>{school.SCHUL_NM} <small>{school.LCTN_SC_NM}</small></span>
+                      </div>
                     ))}
-                  </ul>
+                  </div>,
+                  schoolInput.current?.closest('.workspace') ?? document.body
                 )}
               </div>
             </div>

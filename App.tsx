@@ -239,11 +239,9 @@ const App = (): React.ReactElement => {
                 </svg>
               </button>
                   {isClassMenuOpen && (
-                    <div className="class-popover absolute top-full z-[120] md:mt-2 flex w-64 flex-col text-base-content overflow-hidden rounded-xl border border-base-300 bg-white shadow-2xl">
-                      <div className="border-b border-base-200 px-3 py-2">
-                        <p className="text-xs font-bold text-base-content-secondary">학년도·학급 전환</p>
-                      </div>
-                      <div className="max-h-72 overflow-y-auto p-1.5 custom-scrollbar">
+                    <div className="choice-menu class-popover absolute top-full z-[120] md:mt-2 w-64" role="group" aria-label="학년도·학급 전환">
+                      <p className="option-group">학년도·학급 전환</p>
+                      <div className="max-h-72 overflow-y-auto custom-scrollbar">
                         {classEntries.map(entry => {
                           const isActive = entry.schoolYear === settings.schoolYear && entry.grade === settings.grade && entry.class === settings.class;
                           return (
@@ -255,24 +253,26 @@ const App = (): React.ReactElement => {
                                 setIsClassMenuOpen(false);
                                 await handleSwitchClass(entry);
                               }}
-                              className={`flex w-full items-center justify-between rounded-lg px-3 py-2.5 text-left transition-colors ${isActive ? 'bg-primary/10 text-primary' : 'text-base-content hover:bg-base-100'}`}
+                              className="flex w-full items-center justify-between"
                             >
                               <span>
-                                <span className="block text-sm font-bold">{entry.grade}학년 {entry.class}반</span>
+                                <span className="block">{entry.grade}학년 {entry.class}반</span>
                                 <span className="block text-xs text-base-content-secondary">{entry.schoolYear}학년도</span>
                               </span>
-                              {isActive && <span className="text-base font-black" aria-hidden="true">✓</span>}
+                              {isActive && <svg aria-hidden="true" viewBox="0 0 24 24" width="18" height="18" fill="none"
+                                stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round"><path d="m5 12 4.8 4.8L19 7"/></svg>}
                             </button>
                           );
                         })}
                       </div>
+                      <hr className="my-1 border-base-200" />
                       <button
                         type="button"
                         onClick={() => {
                           setIsClassMenuOpen(false);
                           setIsSettingsModalOpen(true);
                         }}
-                        className="w-full border-t border-base-200 px-3 py-2 text-left text-xs font-bold text-base-content-secondary hover:bg-base-100"
+                        className="w-full text-sm font-semibold text-base-content-secondary"
                       >
                         학급 목록 관리 · 설정
                       </button>
@@ -308,7 +308,7 @@ const App = (): React.ReactElement => {
             <span>메뉴</span>
           </button>
           {openPanel === 'density' && (
-            <div className="site-popover" role="group" aria-label="표시 밀도">
+            <div className="choice-menu site-popover" role="group" aria-label="표시 밀도">
               <strong>표시 밀도</strong>
               {(Object.keys(densities) as Density[]).map(value => (
                 <button key={value} type="button" aria-pressed={density === value} onClick={() => {
@@ -326,7 +326,7 @@ const App = (): React.ReactElement => {
             </div>
           )}
           {openPanel === 'menu' && (
-            <div className="site-popover">
+            <div className="choice-menu site-popover">
               <strong>{user.displayName || '교사'}</strong>
               <p>{user.email}</p>
               <hr />

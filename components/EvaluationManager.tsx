@@ -1017,16 +1017,9 @@ const EvaluationEntry = ({ students, assessments, evaluations, onSave, navigateT
         </EvaluationBar>
         <section className="ev-entry">
             <div className="ev-filters">
-                <label className="ev-select">
-                    <span>{semester}학기</span><EvalIcon name="down"/>
-                    <select aria-label="학기" disabled={saving} value={semester} onChange={e => {
-                        const v = e.currentTarget.value;
-                        void leave(() => setSemester(v));
-                    }}>
-                        <option value="1">1학기</option>
-                        <option value="2">2학기</option>
-                    </select>
-                </label>
+                <OptionSelect label="학기" className="ev-select" menuClassName="ev-options ev-short-options"
+                    value={semester} disabled={saving} onChange={value => void leave(() => setSemester(value))}
+                    options={[{ value: '1', text: '1학기' }, { value: '2', text: '2학기' }]} />
                 {selected && <>
                     <SubjectSelect label="과목" className="ev-subject" value={currentSubject}
                         options={subjects} disabled={saving} onChange={value => void leave(() => setSubject(value))} />
@@ -1058,17 +1051,13 @@ const EvaluationEntry = ({ students, assessments, evaluations, onSave, navigateT
                             setMissingOnly(e.currentTarget.checked);
                             roster.current?.scrollTo(0, 0);
                         }}/>미입력 {missing.length}명만 보기</label>
-                        <label className="ev-select">
-                            {missingOnly ? '미입력 일괄 입력' : '일괄 입력'}<EvalIcon name="down"/>
-                            <select aria-label="일괄 입력" disabled={saving || !visible.length} value="" onChange={e => {
-                                if (e.currentTarget.value) batch(e.currentTarget.value as EvaluationLevel);
-                            }}>
-                                <option disabled value="">일괄 입력</option>
-                                {grades.slice(0, 3).map(([key, label]) =>
-                                    <option key={key} value={key}>{visible.length}명 {label}</option>)}
-                                {!missingOnly && <option value="none">전체 초기화</option>}
-                            </select>
-                        </label>
+                        <OptionSelect label={missingOnly ? '미입력 일괄 입력' : '일괄 입력'}
+                            className="ev-select" menuClassName="ev-options ev-short-options"
+                            value="" disabled={saving || !visible.length} onChange={value => batch(value as EvaluationLevel)}
+                            options={[
+                                ...grades.slice(0, 3).map(([value, label]) => ({ value, text: `${visible.length}명 ${label}` })),
+                                ...(missingOnly ? [] : [{ value: 'none', text: '전체 초기화' }]),
+                            ]} />
                     </div>
                     <div className={'ev-roster' + (paired ? ' ev-paired' : '')} ref={roster}>
                         {visible.length ? groups.map(({ title, members }) => <section className="ev-sheet" key={title} aria-label={title}>

@@ -2,14 +2,18 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { AppSettings, SchoolYearEntry } from '../App';
 import { searchSchool, School } from '../services/neisService';
-import { GeminiModelSelect } from './GeminiModelSelect';
+import { AiSettings, type KeyDrafts } from './AiSettings';
+import type { AiProvider } from '../services/secureGeminiApi';
+import './AiSettings.css';
+
+const pages = ['학교·학급', 'AI 설정', '결과 비교', '사용량'];
 
 interface SettingsModalProps {
   currentSettings: AppSettings;
   /** 이 계정 학생 데이터에서 추출한 학년도·학반 목록 (설정에 없어도 표시용으로 병합) */
   schoolYearsFromData?: { schoolYear: string; grade: string; class: string }[];
-  onSave: (settings: AppSettings) => void | Promise<void>;
-  onDeleteGeminiKey: () => Promise<void>;
+  onSave: (settings: AppSettings, drafts: KeyDrafts) => void | Promise<void>;
+  onDeleteAiKey: (provider: AiProvider) => Promise<void>;
   onClose: () => void;
   isInitialSetup?: boolean;
 }
@@ -41,7 +45,7 @@ const defaultSchoolYear = () => {
   return String(m >= 3 ? y : y - 1);
 };
 
-const SettingsModal = ({ currentSettings, schoolYearsFromData = [], onSave, onDeleteGeminiKey, onClose, isInitialSetup = false }: SettingsModalProps): React.ReactElement => {
+const SettingsModal = ({ currentSettings, schoolYearsFromData = [], onSave, onDeleteAiKey, onClose, isInitialSetup = false }: SettingsModalProps): React.ReactElement => {
   const [settings, setSettings] = useState<AppSettings>(() => {
     const entries = currentSettings.schoolYearEntries;
     if (entries?.length) return currentSettings;
@@ -62,7 +66,9 @@ const SettingsModal = ({ currentSettings, schoolYearsFromData = [], onSave, onDe
   const [isDropdownOpen, setIsDropdownOpen] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
   const [isDeletingKey, setIsDeletingKey] = useState(false);
-  const hasSavedKey = Boolean(currentSettings.geminiKeyConfigured);
+  const [page, setPage] = useState(0);
+  const [drafts, setDrafts] = useState<KeyDrafts>({ openai: '', gemini: '' });
+  const scroll = React.useRef<HTMLDivElement>(null);
 
   const entries = useMemo(() => settings.schoolYearEntries || [], [settings.schoolYearEntries]);
 
@@ -172,20 +178,20 @@ const SettingsModal = ({ currentSettings, schoolYearsFromData = [], onSave, onDe
   };
 
   const handleSave = async () => {
-    if (isSaving) return;
+    if (isSaving || isDeletingKey) return;
     setIsSaving(true);
     try {
-      await onSave(settings);
+      await onSave(settings, drafts);
     } finally {
       setIsSaving(false);
     }
   };
 
-  const handleDeleteKey = async () => {
+  const handleDeleteKey = async (provider: AiProvider) => {
     if (isDeletingKey) return;
     setIsDeletingKey(true);
     try {
-      await onDeleteGeminiKey();
+      await onDeleteAiKey(provider);
     } finally {
       setIsDeletingKey(false);
     }
@@ -209,10 +215,10 @@ const SettingsModal = ({ currentSettings, schoolYearsFromData = [], onSave, onDe
   return (
     <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/50 backdrop-blur-sm">
       <div
-        className="bg-base-100 rounded-xl shadow-2xl p-8 w-full max-w-5xl m-4 transform transition-all border border-base-300 max-h-[90vh] overflow-y-auto custom-scrollbar"
+        className="settings-window" role="dialog" aria-modal="true" aria-label="설정"
         onKeyDown={handleKeyDown}
       >
-        <div className="flex justify-between items-center mb-6">
+        <div className="settings-heading">
           <h2 className="text-2xl font-bold text-base-content">{isInitialSetup ? '학급 정보 설정' : '설정'}</h2>
           <button type="button" onClick={onClose} className="text-base-content-secondary hover:text-base-content p-1 rounded" aria-label="닫기">
             <svg xmlns="http://www.w3.org/2000/svg" className="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
@@ -221,8 +227,14 @@ const SettingsModal = ({ currentSettings, schoolYearsFromData = [], onSave, onDe
           </button>
         </div>
 
+        <nav className="settings-tabs" aria-label="설정 항목">
+          {pages.map((label, i) => <button type="button" key={label} aria-current={page === i ? 'page' : undefined}
+            onClick={() => { setPage(i); scroll.current?.scrollTo(0, 0); }}>{label}</button>)}
+        </nav>
+        <div ref={scroll} className="settings-content">
+        <div hidden={page !== 0}>
         {isInitialSetup && (
-          <p className="text-center text-base-content-secondary -mt-4 mb-6">
+          <p className="text-center text-base-content-secondary mb-6">
             환영합니다! 시작하기 전에 학급 정보를 설정해주세요.
           </p>
         )}
@@ -333,7 +345,7 @@ const SettingsModal = ({ currentSettings, schoolYearsFromData = [], onSave, onDe
             </p>
           </div>
 
-          {/* 오른쪽: 광역시/학교 + Gemini AI 설정 */}
+          {/* 교육청과 학교 */}
           <div className="space-y-6 min-w-0">
             <div className="space-y-4">
               <div>
@@ -382,87 +394,15 @@ const SettingsModal = ({ currentSettings, schoolYearsFromData = [], onSave, onDe
               </div>
             </div>
 
-            <div className="border-t border-base-300 pt-4">
-              <h3 className="text-lg font-bold text-base-content mb-3">
-                Gemini AI 설정하기
-              </h3>
-              <div className="bg-base-50 p-4 rounded-lg border border-base-300 space-y-4">
-                <div className="rounded-lg border border-amber-300 bg-amber-50 p-3 text-xs leading-relaxed text-amber-950" role="note">
-                  <p className="font-bold">학생자료 처리에는 유료 Gemini API 키 사용을 권장합니다.</p>
-                  <p className="mt-1">
-                    결제 수단이 연결된 Google Cloud 프로젝트에서 발급한 개인 키를 사용해 주세요.
-                    무료 서비스 키에는 학생 이름, 행동 기록, 성적, 건강정보 등 개인정보·민감정보를 전송하지 마세요.
-                  </p>
-                  <div className="mt-2 flex flex-wrap gap-x-3 gap-y-1 font-semibold">
-                    <a
-                      href="https://ai.google.dev/gemini-api/docs/billing"
-                      target="_blank"
-                      rel="noreferrer"
-                      className="text-amber-900 underline underline-offset-2 hover:text-amber-700"
-                    >
-                      결제 설정 안내
-                    </a>
-                    <a
-                      href="https://ai.google.dev/gemini-api/terms"
-                      target="_blank"
-                      rel="noreferrer"
-                      className="text-amber-900 underline underline-offset-2 hover:text-amber-700"
-                    >
-                      데이터 처리 약관
-                    </a>
-                  </div>
-                </div>
-                <div>
-                  <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
-                    <label className="block text-sm font-semibold text-base-content-secondary" htmlFor="geminiApiKey">
-                      Gemini API Key
-                    </label>
-                    {hasSavedKey && (
-                      <div className="flex items-center gap-2">
-                        <span className="rounded-full border border-emerald-200 bg-emerald-50 px-2 py-1 text-xs font-bold text-emerald-700">
-                          암호화 등록됨{currentSettings.geminiKeyLastFour ? ` · ••••${currentSettings.geminiKeyLastFour}` : ''}
-                        </span>
-                        <button
-                          type="button"
-                          onClick={handleDeleteKey}
-                          disabled={isDeletingKey || isSaving || Boolean(settings.geminiApiKey?.trim())}
-                          className="text-xs font-semibold text-red-700 underline underline-offset-2 disabled:opacity-50"
-                        >
-                          {isDeletingKey ? '삭제 중…' : '키 삭제'}
-                        </button>
-                      </div>
-                    )}
-                  </div>
-                  <input
-                    id="geminiApiKey"
-                    name="geminiApiKey"
-                    type="password"
-                    value={settings.geminiApiKey || ''}
-                    disabled={isDeletingKey || isSaving}
-                    onChange={handleChange}
-                    autoComplete="off"
-                    spellCheck={false}
-                    placeholder={hasSavedKey ? '새 키를 입력하면 기존 키가 교체됩니다' : '개인 Gemini API Key 입력'}
-                    className="w-full p-2 border border-base-300 rounded-md focus:ring-primary focus:border-primary shadow-sm bg-white text-sm"
-                  />
-                  <p className="text-xs leading-relaxed text-base-content-secondary mt-1 ml-1">
-                    * 키는 서버에서 Cloud KMS로 암호화되며 Firestore에 평문으로 저장되지 않습니다.
-                  </p>
-                </div>
-                <GeminiModelSelect
-                  model={settings.geminiModel}
-                  savedModel={currentSettings.geminiModel}
-                  onChange={handleChange}
-                  hasKey={hasSavedKey}
-                  pendingKey={Boolean(settings.geminiApiKey?.trim())}
-                  busy={isSaving || isDeletingKey}
-                />
-              </div>
-            </div>
           </div>
         </div>
+        </div>
+        {page !== 0 && <AiSettings page={page} current={currentSettings} drafts={drafts} setDrafts={setDrafts}
+          settings={settings} setSettings={setSettings} onDelete={handleDeleteKey} busy={isSaving || isDeletingKey}/>}
+        </div>
 
-        <div className="flex justify-end space-x-4 mt-8">
+        <div className="settings-footer">
+          {(drafts.openai || drafts.gemini) && <span>저장 후 새 키를 사용할 수 있습니다.</span>}
           {!isInitialSetup && (
             <button
               type="button"
@@ -475,7 +415,7 @@ const SettingsModal = ({ currentSettings, schoolYearsFromData = [], onSave, onDe
           <button
             type="button"
             onClick={handleSave}
-            disabled={isSaving || (isInitialSetup && !canSave)}
+            disabled={isSaving || isDeletingKey || (isInitialSetup && !canSave)}
             className="bg-primary text-primary-content font-semibold py-2 px-6 rounded-lg shadow-md hover:bg-primary-focus transition-colors disabled:bg-base-300 disabled:cursor-not-allowed"
           >
             {isSaving ? '저장 중…' : '저장하기 (Enter)'}

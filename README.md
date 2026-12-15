@@ -18,14 +18,27 @@ View your app in AI Studio: https://ai.studio/apps/b162ce2d-c429-4ae9-9e43-06a9b
 2. Run the app:
    `npm run dev`
 
-Gemini 기능은 로그인 후 설정 화면에 등록한 교사 개인 API 키를 사용합니다.
-학생자료를 처리할 때에는 결제 수단이 연결된 Google Cloud 프로젝트에서 발급한 유료 서비스 키를 사용하세요.
+## AI 설정과 비용
+
+로그인 후 **메뉴 → 설정 → AI 설정**에서 필요한 서비스의 개인 API 키를 등록하고 작업별 모델을 선택한 뒤 저장합니다. [OpenAI API 키](https://platform.openai.com/api-keys)는 ChatGPT 구독과 별도로 결제됩니다. 새 키를 저장한 뒤 다시 설정을 열면 연결을 확인할 수 있습니다. 연결 확인도 과금 대상이 될 수 있습니다.
+
+- 기존 사용자는 작업별 모델을 선택하기 전까지 저장한 Gemini 모델을 그대로 사용합니다. 키를 추가해도 자동으로 서비스가 바뀌지 않습니다.
+- **추천 조합**은 교과평어·세특에 GPT-6.1 Terra, 행동특성 및 종합의견과 표현 순화에 GPT-6.2 Sol, 평가계획서·명단·일정 분석에 Gemini 4 Hydrogen을 지정합니다. **모두 Gemini 기본**을 누르면 각 작업이 Gemini 기본 모델을 따릅니다.
+- **결과 비교**에서 가상 학생의 교과평어나 행동특성 및 종합의견을 두 모델로 생성합니다. 비교 버튼을 한 번 누르면 모델별로 한 번씩 요청합니다. 결과는 설정 창에서만 보여 줍니다.
+- **사용량**은 이 기능 도입 후 GrowUp에서 호출한 요청 중 사용량 정보가 있는 건을 모델별로 누적합니다. 연결 확인, 비교 및 토큰이 소비된 미완료 응답도 포함될 수 있습니다. 집계에는 요청·응답 본문을 저장하지 않습니다.
+- 실행 전 비용은 작업별로 가정한 분량과 추론 500토큰 기준입니다. 실행 후 추정액은 제공자가 보고한 토큰 수와 요청 시점의 앱 단가를 사용합니다. 단가는 `constants/aiPricing.js`에서 관리하며 1달러당 1,400원으로 표시합니다. 무료 한도, 할인, 세금, 환율, 집계 누락 등으로 청구액과 차이가 생길 수 있습니다. [OpenAI 요금](https://developers.openai.com/api/docs/pricing)과 [Gemini 요금](https://aistudio.google.com/docs/pricing)을 확인하세요.
+
+### 자료 처리
+
+작업에 사용되는 자료는 선택한 서비스로 전송됩니다. 학교의 자료 처리 기준을 먼저 확인하고 불필요한 식별 정보나 민감정보는 제거하세요. 특히 학생 명단을 추출할 때는 첨부 원본이 전송됩니다. 무료 Gemini 키로 학생 자료를 처리하지 마세요. [OpenAI의 데이터 처리 안내](https://developers.openai.com/api/docs/guides/your-data)와 [Gemini 약관](https://ai.google.dev/gemini-api/terms)을 확인하세요.
+
+- OpenAI 요청은 Responses API에 `store: false`로 전송합니다. 서비스 제공자의 별도 보관 정책은 적용될 수 있습니다.
 
 - 모델을 처음 설정할 때는 `gemini-4-hydrogen`을 기본으로 사용합니다. 기존 선택은 유지합니다.
-- 설정을 열면 저장한 키로 [Google 모델 목록](https://aistudio.google.com/api-reference/models)을 조회합니다. 목록에는 앱에서 지원하는 범용 모델 중 `generateContent`를 제공하는 모델을 표시합니다. 조회가 실패하면 기본 목록을 사용합니다.
+- AI 설정을 열면 저장한 Gemini 키로 [Google 모델 목록](https://aistudio.google.com/api-reference/models)을 조회합니다. 목록에는 앱에서 지원하는 범용 모델 중 `generateContent`를 제공하는 모델을 표시합니다. 조회가 실패하면 기본 목록을 사용합니다.
 - [Google이 자동으로 연결하는 이전 모델](https://aistudio.google.com/docs/deprecations)은 설정에서 화살표로 표시합니다. 연결 확인은 선택한 모델에만 짧은 테스트 요청을 보냅니다.
 - 교사 API 키는 Cloud Run API가 Firebase ID 토큰을 확인한 뒤 Cloud KMS로 암호화합니다.
-- 암호문은 `_privateGeminiCredentials/{uid}`에 저장되며 클라이언트의 Firestore 규칙에서는 접근할 수 없습니다.
+- 암호문은 `_privateGeminiCredentials/{uid}`와 `_privateOpenAICredentials/{uid}`에 따로 저장합니다. `_privateAiUsage/{uid}/models/{model}`에는 사용량과 비용만 집계합니다. 클라이언트는 Firestore 규칙에 따라 이 경로들에 직접 접근할 수 없습니다.
 - 모델 목록 조회와 AI 호출 시에만 서버 메모리에서 키를 복호화하며 프롬프트·응답·키를 서버 로그에 기록하지 않습니다.
 
 ## Deployment projects
@@ -47,5 +60,5 @@ gcloud services enable cloudkms.googleapis.com --project=forstudents-e1117
 
 런타임 계정은 `cloudrun.service.yaml`에 지정하며, Firebase 프로젝트의
 `roles/datastore.user`와 해당 KMS 키의 `roles/cloudkms.cryptoKeyEncrypterDecrypter`가 필요합니다.
-키 저장 실패 로그는 `gemini-key-save-failure`의 `phase` (`encrypt` / `store`)와
+키 저장 실패 로그는 `gemini-key-save-failure` 또는 `openai-key-save-failure`의 `phase` (`encrypt` / `store`)와
 상태 코드만 기록합니다. 실제 키나 요청 본문은 기록하지 않습니다.

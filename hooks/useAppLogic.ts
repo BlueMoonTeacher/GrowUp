@@ -5,7 +5,9 @@ import { extractStudentInfoFromFile } from '../services/geminiService';
 import { useModal } from '../context/ModalContext';
 import { AppSettings, SchoolYearEntry } from '../App';
 import { DEFAULT_GEMINI_MODEL, normalizeGeminiModel } from '../constants/geminiModels';
-import { deleteGeminiApiKey, getGeminiKeyStatus, saveGeminiApiKey } from '../services/secureGeminiApi';
+import { deleteAiKey, getAiKeyStatus, saveAiKey, type AiProvider } from '../services/secureGeminiApi';
+import { hasModelKey, resolveTaskModel, taskKeys } from '../utils/aiSettings';
+import { aiModelLabel } from '../constants/aiModels';
 
 export type View = 'dashboard' | 'form' | 'notice';
 
@@ -90,61 +92,39 @@ export const useAppLogic = () => {
                     const currentYear = today.getFullYear();
                     const defaultSchoolYear = currentMonth >= 3 ? String(currentYear) : String(currentYear - 1);
 
-                    let newSettings: AppSettings;
-
-                    if (settingsDoc.exists) {
-                        const loadedSettings = settingsDoc.data() as AppSettings;
-                        const legacyApiKey = loadedSettings.geminiApiKey?.trim() || '';
-                        let keyStatus: { configured: boolean; lastFour?: string } = {
-                            configured: Boolean(loadedSettings.geminiKeyConfigured),
-                            lastFour: loadedSettings.geminiKeyLastFour || '',
-                        };
-
+                    const loaded = (settingsDoc.data() ?? { school: '', grade: '', class: '' }) as AppSettings;
+                    const { geminiApiKey, ...stored } = loaded;
+                    const legacyKey = geminiApiKey?.trim();
+                    async function loadKey(provider: AiProvider) {
                         try {
-                            keyStatus = legacyApiKey
-                                ? await saveGeminiApiKey(legacyApiKey)
-                                : await getGeminiKeyStatus();
-
-                            if (legacyApiKey) {
-                                await settingsRef.set({
-                                    geminiApiKey: firebase.firestore.FieldValue.delete(),
-                                }, { merge: true });
+                            if (provider === 'gemini' && legacyKey) {
+                                const status = await saveAiKey(provider, legacyKey);
+                                await settingsRef.set({ geminiApiKey: firebase.firestore.FieldValue.delete() }, { merge: true });
+                                return status;
                             }
-                        } catch (error) {
-                            console.warn('Gemini API 키 보안 저장소 상태를 확인하지 못했습니다.', error);
+                            return await getAiKeyStatus(provider);
+                        } catch {
+                            console.warn(provider + ' API 키 등록 상태를 확인하지 못했습니다.');
+                            return { configured: Boolean(loaded[`${provider}KeyConfigured`]), lastFour: loaded[`${provider}KeyLastFour`] };
                         }
-
-                        const { geminiApiKey: _legacyApiKey, ...safeSettings } = loadedSettings;
-                        newSettings = {
-                            ...safeSettings,
-                            geminiApiKey: '',
-                            geminiKeyConfigured: keyStatus.configured,
-                            geminiKeyLastFour: keyStatus.lastFour || '',
-                            schoolYear: loadedSettings.schoolYear || defaultSchoolYear,
-                            geminiModel: normalizeGeminiModel(loadedSettings.geminiModel)
-                        };
-                        const active = getActiveYearFromSettings(newSettings);
-                        if (active) {
-                            newSettings.schoolYear = active.schoolYear;
-                            newSettings.grade = active.grade;
-                            newSettings.class = active.class;
-                        }
-                    } else {
-                        let keyStatus: { configured: boolean; lastFour?: string } = { configured: false };
-                        try {
-                            keyStatus = await getGeminiKeyStatus();
-                        } catch (error) {
-                            console.warn('Gemini API 키 보안 저장소 상태를 확인하지 못했습니다.', error);
-                        }
-                        newSettings = {
-                            school: '', grade: '', class: '', schoolYear: defaultSchoolYear,
-                            geminiApiKey: '',
-                            geminiKeyConfigured: keyStatus.configured,
-                            geminiKeyLastFour: keyStatus.lastFour || '',
-                            geminiModel: DEFAULT_GEMINI_MODEL
-                        };
                     }
-
+                    const [gemini, openai] = await Promise.all([loadKey('gemini'), loadKey('openai')]);
+                    const newSettings: AppSettings = {
+                        ...stored,
+                        geminiApiKey: '',
+                        geminiKeyConfigured: gemini.configured,
+                        geminiKeyLastFour: gemini.lastFour || '',
+                        openaiKeyConfigured: openai.configured,
+                        openaiKeyLastFour: openai.lastFour || '',
+                        schoolYear: loaded.schoolYear || defaultSchoolYear,
+                        geminiModel: normalizeGeminiModel(loaded.geminiModel),
+                    };
+                    const active = getActiveYearFromSettings(newSettings);
+                    if (active) {
+                        newSettings.schoolYear = active.schoolYear;
+                        newSettings.grade = active.grade;
+                        newSettings.class = active.class;
+                    }
                     setSettings(newSettings);
 
                     const needSetup = !newSettings.school || !newSettings.atptOfcdcScCode || !newSettings.sdSchulCode || !hasValidActiveEntry(newSettings);
@@ -372,7 +352,9 @@ export const useAppLogic = () => {
 
         setIsLoading(true);
         try {
-            const extractedDataArray = await extractStudentInfoFromFile(file, settings.geminiApiKey, settings.geminiModel);
+            const model = resolveTaskModel(settings, 'roster');
+            if (!hasModelKey(settings, model)) throw new Error('AI 설정에서 ' + aiModelLabel(model) + '에 맞는 API 키를 등록해 주세요.');
+            const extractedDataArray = await extractStudentInfoFromFile(file, undefined, model);
 
             if (!Array.isArray(extractedDataArray) || extractedDataArray.length === 0) {
                 await showAlert("AI가 문서에서 학생 정보를 추출하지 못했습니다. 다른 파일을 시도해 주세요.");
@@ -430,29 +412,28 @@ export const useAppLogic = () => {
         }
     };
 
-    const handleSaveSettings = async (newSettings: AppSettings) => {
+    const handleSaveSettings = async (newSettings: AppSettings, drafts: Partial<Record<AiProvider, string>> = {}) => {
         if (!user) {
             await showAlert("설정을 저장하려면 로그인이 필요합니다.");
             return;
         }
         try {
-            const apiKeyDraft = newSettings.geminiApiKey?.trim() || '';
-            let geminiKeyConfigured = settings.geminiKeyConfigured || false;
-            let geminiKeyLastFour = settings.geminiKeyLastFour || '';
-
-            if (apiKeyDraft) {
-                const keyStatus = await saveGeminiApiKey(apiKeyDraft);
-                geminiKeyConfigured = keyStatus.configured;
-                geminiKeyLastFour = keyStatus.lastFour || '';
-            }
-
             const normalizedSettings: AppSettings = {
                 ...newSettings,
                 geminiApiKey: '',
-                geminiKeyConfigured,
-                geminiKeyLastFour,
                 geminiModel: normalizeGeminiModel(newSettings.geminiModel),
+                // Explicit empty values reset earlier overrides when Firestore merges a nested map.
+                aiTaskModels: Object.fromEntries(taskKeys.map(key => [key, newSettings.aiTaskModels?.[key] || ''])),
             };
+            for (const provider of ['gemini', 'openai'] as const) {
+                const draft = drafts[provider]?.trim();
+                const status = draft ? await saveAiKey(provider, draft) : null;
+                const flag = `${provider}KeyConfigured` as const;
+                const tail = `${provider}KeyLastFour` as const;
+                normalizedSettings[flag] = status?.configured ?? settings[flag] ?? false;
+                normalizedSettings[tail] = status?.lastFour ?? settings[tail] ?? '';
+                if (status) setSettings(prev => ({ ...prev, [flag]: status.configured, [tail]: status.lastFour || '' }));
+            }
             const active = getActiveYearFromSettings(normalizedSettings);
             if (active) {
                 normalizedSettings.schoolYear = active.schoolYear;
@@ -487,33 +468,24 @@ export const useAppLogic = () => {
         }
     };
 
-    const handleDeleteGeminiKey = async () => {
-        if (!user || !settings.geminiKeyConfigured) return;
-        const confirmed = await showConfirm(
-            '등록된 Gemini API 키를 삭제하시겠습니까? 삭제 후에는 새 키를 등록할 때까지 AI 기능을 사용할 수 없습니다.',
-            'Gemini API 키 삭제',
-            '삭제하기'
-        );
-        if (!confirmed) return;
-
+    const handleDeleteAiKey = async (provider: AiProvider) => {
+        if (!user || !settings[`${provider}KeyConfigured`]) return;
+        const label = provider === 'openai' ? 'OpenAI' : 'Gemini';
+        if (!await showConfirm(
+            label + ' 키를 삭제하면 이 서비스에 연결된 작업이 중단됩니다. 다른 서비스의 키와 기록은 유지됩니다.',
+            label + ' API 키 삭제', '삭제하기'
+        )) return;
         try {
-            await deleteGeminiApiKey();
-            const settingsRef = firestore.collection('users').doc(user.uid).collection('appData').doc('settings');
-            await settingsRef.set({
+            await deleteAiKey(provider);
+            const update = { [`${provider}KeyConfigured`]: false, [`${provider}KeyLastFour`]: '' };
+            setSettings(prev => ({ ...prev, ...update }));
+            await firestore.collection('users').doc(user.uid).collection('appData').doc('settings').set({
+                ...update,
                 geminiApiKey: firebase.firestore.FieldValue.delete(),
-                geminiKeyConfigured: false,
-                geminiKeyLastFour: firebase.firestore.FieldValue.delete(),
             }, { merge: true });
-            setSettings(prev => ({
-                ...prev,
-                geminiApiKey: '',
-                geminiKeyConfigured: false,
-                geminiKeyLastFour: '',
-            }));
-            await showAlert('Gemini API 키가 삭제되었습니다.');
+            await showAlert(label + ' API 키가 삭제되었습니다.');
         } catch (error) {
-            console.error('Gemini API 키 삭제 실패:', error);
-            await showAlert(error instanceof Error ? error.message : 'Gemini API 키를 삭제하지 못했습니다.');
+            await showAlert(error instanceof Error ? error.message : label + ' API 키를 삭제하지 못했습니다.');
         }
     };
 
@@ -586,7 +558,7 @@ export const useAppLogic = () => {
         handleAddBehaviorRecord,
         handleDeleteBehaviorRecord,
         handleSaveSettings,
-        handleDeleteGeminiKey,
+        handleDeleteAiKey,
         handleSwitchClass,
         handleLogout,
         schoolYearsFromData

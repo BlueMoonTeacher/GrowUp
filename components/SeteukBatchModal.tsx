@@ -1,5 +1,6 @@
 import React, { useId, useLayoutEffect, useRef, useState } from 'react';
 import type { Student } from '../types';
+import { aiModelLabel, estimateTaskCost, formatWon } from '../constants/aiModels.js';
 import { StudentNumber } from './StudentNumber';
 import './SeteukBatchModal.css';
 
@@ -7,12 +8,14 @@ interface SeteukBatchModalProps {
   students: Student[];
   subject: string;
   semester: string;
+  model: string;
+  keyWarning?: string;
   onConfirm: (count: number, ids: string[]) => void;
   onClose: () => void;
 }
 
 export default function SeteukBatchModal({
-  students, subject, semester, onConfirm, onClose,
+  students, subject, semester, model, keyWarning, onConfirm, onClose,
 }: SeteukBatchModalProps) {
   const dialog = useRef<HTMLDialogElement>(null);
   const id = useId();
@@ -37,7 +40,7 @@ export default function SeteukBatchModal({
   }
 
   function confirm() {
-    if (!targets.length) return;
+    if (!targets.length || keyWarning) return;
     dialog.current?.close();
     onConfirm(sentenceCount, targets.map(student => student.id));
   }
@@ -70,6 +73,11 @@ export default function SeteukBatchModal({
           </div>
         </div>
 
+        <div className="seteuk-batch-cost" aria-live="polite" aria-atomic="true">
+          <span>{aiModelLabel(model)}</span>
+          <strong>{targets.length}명 예상 비용 {formatWon(estimateTaskCost('subject', model, targets.length, sentenceCount))}</strong>
+        </div>
+
         <div className="seteuk-batch-selection">
           <h3 id={`${id}-students`}>학생 선택 <span aria-live="polite" aria-atomic="true"><b>{targets.length}</b> / {students.length}명</span></h3>
           <div>
@@ -93,11 +101,11 @@ export default function SeteukBatchModal({
             <svg viewBox="0 0 24 24" aria-hidden="true">
               <path d="M10.3 4.3a2 2 0 0 1 3.4 0l8 13.8a2 2 0 0 1-1.7 3H4a2 2 0 0 1-1.7-3zM12 9v5m0 3v.1" />
             </svg>
-            생성한 세특은 자동으로 저장되며 기존 내용을 덮어쓸 수 있습니다.
+            {keyWarning || '생성한 세특은 자동으로 저장되며 기존 내용을 덮어쓸 수 있습니다.'}
           </p>
           <div>
             <button type="button" className="work-button" onClick={onClose}>취소</button>
-            <button type="button" className="work-primary" disabled={!targets.length} onClick={confirm} aria-describedby={`${id}-warning`}>
+            <button type="button" className="work-primary" disabled={!targets.length || !!keyWarning} onClick={confirm} aria-describedby={`${id}-warning`}>
               {targets.length}명 생성 시작
             </button>
           </div>

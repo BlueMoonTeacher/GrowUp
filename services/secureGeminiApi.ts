@@ -1,11 +1,14 @@
 import { auth } from '../firebase';
+import { isOpenAIModel } from '../constants/aiModels';
 
-export interface GeminiKeyStatus {
+export type AiProvider = 'gemini' | 'openai';
+
+export interface AiKeyStatus {
   configured: boolean;
   lastFour?: string;
 }
 
-interface GeminiGenerateRequest {
+interface AiGenerateRequest {
   model: string;
   exactModel?: boolean;
   contents: unknown;
@@ -68,28 +71,50 @@ async function requestApi<T>(path: string, init: RequestInit = {}): Promise<T> {
   return response.json() as Promise<T>;
 }
 
-export function getGeminiKeyStatus(): Promise<GeminiKeyStatus> {
-  return requestApi<GeminiKeyStatus>('/api/gemini-key');
+export function getAiKeyStatus(provider: AiProvider) {
+  return requestApi<AiKeyStatus>('/api/' + provider + '-key');
 }
 
-export function saveGeminiApiKey(apiKey: string): Promise<GeminiKeyStatus> {
-  return requestApi<GeminiKeyStatus>('/api/gemini-key', {
+export function saveAiKey(provider: AiProvider, apiKey: string) {
+  return requestApi<AiKeyStatus>('/api/' + provider + '-key', {
     method: 'POST',
     body: JSON.stringify({ apiKey }),
   });
 }
 
-export function deleteGeminiApiKey(): Promise<void> {
-  return requestApi<void>('/api/gemini-key', { method: 'DELETE' });
+export function deleteAiKey(provider: AiProvider): Promise<void> {
+  return requestApi<void>('/api/' + provider + '-key', { method: 'DELETE' });
 }
 
 export function getGeminiModels(signal: AbortSignal) {
   return requestApi<{ models: string[] }>('/api/gemini/models', { signal });
 }
 
-export function generateGeminiContent(request: GeminiGenerateRequest) {
-  return requestApi<{ text: string; modelVersion?: string }>('/api/gemini/generate', {
+export interface GenerationResult {
+  text: string;
+  modelVersion?: string;
+  usage?: { inputTokens: number; outputTokens: number; costUsd: number | null };
+}
+
+export function generateAIContent(request: AiGenerateRequest) {
+  const provider = isOpenAIModel(request.model) ? 'openai' : 'gemini';
+  return requestApi<GenerationResult>('/api/' + provider + '/generate', {
     method: 'POST',
     body: JSON.stringify(request),
   });
+}
+
+export interface UsageSummary {
+  model: string;
+  calls: number;
+  inputTokens: number;
+  outputTokens: number;
+  reasoningTokens: number;
+  cachedTokens: number;
+  unpriced: number;
+  costUsd: number;
+}
+
+export function getAiUsage(signal: AbortSignal) {
+  return requestApi<{ models: UsageSummary[] }>('/api/ai/usage', { signal });
 }

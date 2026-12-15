@@ -30,7 +30,7 @@
   padding-inline: var(--inset);
 }
 .seteuk-batch-body > * { flex-shrink: 0; }
-.seteuk-batch :is(header, .seteuk-batch-options, .seteuk-batch-selection, footer > div) {
+.seteuk-batch :is(header, .seteuk-batch-options, .seteuk-batch-cost, .seteuk-batch-selection, footer > div) {
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -72,6 +72,8 @@
 }
 .seteuk-batch-options button:hover { border-color: var(--pine); }
 .seteuk-batch-options button[aria-pressed=true] { background: var(--pine); color: white; border-color: var(--pine); }
+.seteuk-batch-cost { flex-wrap: wrap; margin-top: .6em; font-size: .93em; color: var(--muted); }
+.seteuk-batch-cost strong { color: var(--pine); }
 .seteuk-batch-selection { flex-wrap: wrap; margin: .8em 0 .4em; }
 .seteuk-batch h3 { font-weight: 700; }
 .seteuk-batch h3 span { color: var(--muted); font-weight: 550; }

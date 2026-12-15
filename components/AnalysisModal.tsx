@@ -2,6 +2,8 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { Student, AnalysisResult, MonthlyTrend, BehaviorAnalysisMode } from '../types';
 import { analyzeBehaviorRecords, softenBehaviorReport } from '../services/geminiService';
+import { aiModelLabel, estimateTaskCost, formatWon } from '../constants/aiModels.js';
+import { hasModelKey, resolveTaskModel } from '../utils/aiSettings';
 import { useModal } from '../context/ModalContext';
 import { AppSettings } from '../App';
 import { getUtf8ByteLength } from '../utils/behaviorUtils';
@@ -228,6 +230,8 @@ const TrendChart = ({ data }: { data: MonthlyTrend[] }) => {
 const AnalysisModal = ({ student, onClose, onSaveAnalysis, onUpdateStudent, settings }: AnalysisModalProps): React.ReactElement => {
   const { showAlert, showToast } = useModal();
   const initialMode: BehaviorAnalysisMode = student.analysisResult?.mode || 'semester1';
+  const behaviorModel = resolveTaskModel(settings, 'behavior');
+  const softenModel = resolveTaskModel(settings, 'soften');
   const [loading, setLoading] = useState(false);
   const [analysisMode, setAnalysisMode] = useState<BehaviorAnalysisMode>(initialMode);
   const [result, setResult] = useState<AnalysisResult | null>(
@@ -294,13 +298,6 @@ const AnalysisModal = ({ student, onClose, onSaveAnalysis, onUpdateStudent, sett
     return () => window.removeEventListener('keydown', handleEsc);
   }, [onClose]);
 
-  // Auto-analyze if no result exists
-  useEffect(() => {
-    if (!student.analysisResult && !loading && !result && !error) {
-      handleAnalyze();
-    }
-  }, []);
-
   // Sync editable report when result changes
   useEffect(() => {
     if (result) {
@@ -350,6 +347,10 @@ const AnalysisModal = ({ student, onClose, onSaveAnalysis, onUpdateStudent, sett
   }, [result, validMonths]);
 
   const handleAnalyze = async () => {
+    if (!hasModelKey(settings, behaviorModel)) {
+        await showAlert(`AI 설정에서 ${aiModelLabel(behaviorModel)}에 사용할 API 키를 등록해 주세요.`);
+        return;
+    }
     if ((!student.behaviorRecords || student.behaviorRecords.length === 0) && selectedStudentTraits.length === 0) {
         setError("분석할 행동 기록 또는 학생 특성이 필요합니다.");
         return;
@@ -362,15 +363,16 @@ const AnalysisModal = ({ student, onClose, onSaveAnalysis, onUpdateStudent, sett
           student.name.hangul, 
           student.behaviorRecords || [], 
           analysisMode,
-          settings?.geminiApiKey,
-          settings?.geminiModel,
+          undefined,
+          behaviorModel,
           selectedStudentTraits
       );
       setResult(analysisData);
       await onSaveAnalysis(analysisData);
     } catch (err) {
-      console.error(err);
-      setError("분석 중 오류가 발생했습니다. 잠시 후 다시 시도해주세요.");
+      const message = err instanceof Error ? err.message : "분석 중 오류가 발생했습니다. 잠시 후 다시 시도해 주세요.";
+      if (result) await showAlert(message);
+      else setError(message);
     } finally {
       setLoading(false);
     }
@@ -382,8 +384,7 @@ const AnalysisModal = ({ student, onClose, onSaveAnalysis, onUpdateStudent, sett
       try {
           await onUpdateStudent({ ...student, studentTraits: traits });
           await showAlert("학생 특성이 저장되었습니다.");
-      } catch (e) {
-          console.error(e);
+      } catch {
           await showAlert("학생 특성 저장 중 오류가 발생했습니다.");
       }
   };
@@ -405,8 +406,7 @@ const AnalysisModal = ({ student, onClose, onSaveAnalysis, onUpdateStudent, sett
           setResult(updatedResult);
           await onSaveAnalysis(updatedResult);
           await showAlert("수정된 내용이 저장되었습니다.");
-      } catch (e) {
-          console.error(e);
+      } catch {
           await showAlert("저장 중 오류가 발생했습니다.");
       } finally {
           setIsSavingReport(false);
@@ -415,6 +415,10 @@ const AnalysisModal = ({ student, onClose, onSaveAnalysis, onUpdateStudent, sett
 
   const handleSoftenReport = async () => {
       if (!result || !editableReport.trim()) return;
+      if (!hasModelKey(settings, softenModel)) {
+          await showAlert(`AI 설정에서 ${aiModelLabel(softenModel)}에 사용할 API 키를 등록해 주세요.`);
+          return;
+      }
       setIsSofteningReport(true);
       try {
           const softenedReport = await softenBehaviorReport(
@@ -422,14 +426,13 @@ const AnalysisModal = ({ student, onClose, onSaveAnalysis, onUpdateStudent, sett
               student.behaviorRecords || [],
               editableReport,
               result.mode || analysisMode,
-              settings?.geminiApiKey,
-              settings?.geminiModel
+              undefined,
+              softenModel
           );
           commitReportHistory(softenedReport);
           await showAlert("초안을 순화했습니다. 내용을 검토한 뒤 저장해 주세요.");
       } catch (e) {
-          console.error(e);
-          await showAlert("초안 순화 중 오류가 발생했습니다.");
+          await showAlert(e instanceof Error ? e.message : "초안 순화 중 오류가 발생했습니다.");
       } finally {
           setIsSofteningReport(false);
       }
@@ -473,8 +476,8 @@ const AnalysisModal = ({ student, onClose, onSaveAnalysis, onUpdateStudent, sett
                   {student.grade}학년 {student.class}반 {student.name.hangul} 학생
               </p>
               <div className="mt-2 flex flex-wrap rounded-lg border border-base-300 bg-white p-0.5 w-fit">
-                <button type="button" onClick={() => handleModeChange('semester1')} title="3월부터 8월까지의 기록만 분석" className={`rounded-md px-2.5 py-1 text-xs font-bold ${analysisMode === 'semester1' ? 'bg-primary text-white' : 'text-base-content-secondary hover:bg-base-100'}`}>1학기용 · 3~8월</button>
-                <button type="button" onClick={() => handleModeChange('yearEnd')} title="학년도 전체 누적 기록을 분석" className={`rounded-md px-2.5 py-1 text-xs font-bold ${analysisMode === 'yearEnd' ? 'bg-primary text-white' : 'text-base-content-secondary hover:bg-base-100'}`}>학년말용 · 전체</button>
+                <button type="button" disabled={loading || isSofteningReport || isSavingReport} onClick={() => handleModeChange('semester1')} title="3월부터 8월까지의 기록만 분석" className={`rounded-md px-2.5 py-1 text-xs font-bold ${analysisMode === 'semester1' ? 'bg-primary text-white' : 'text-base-content-secondary hover:bg-base-100'}`}>1학기용 · 3~8월</button>
+                <button type="button" disabled={loading || isSofteningReport || isSavingReport} onClick={() => handleModeChange('yearEnd')} title="학년도 전체 누적 기록을 분석" className={`rounded-md px-2.5 py-1 text-xs font-bold ${analysisMode === 'yearEnd' ? 'bg-primary text-white' : 'text-base-content-secondary hover:bg-base-100'}`}>학년말용 · 전체</button>
               </div>
               <div className="mt-2 flex flex-wrap items-center gap-1.5">
                 <button
@@ -514,15 +517,13 @@ const AnalysisModal = ({ student, onClose, onSaveAnalysis, onUpdateStudent, sett
                  <div className="absolute top-0 left-0 w-full h-full border-4 border-primary rounded-full animate-spin border-t-transparent"></div>
               </div>
               <div className="text-center">
-                  <p className="text-xl font-bold text-base-content">Gemini가 기록을 분석하고 있습니다</p>
+                  <p className="text-xl font-bold text-base-content">{aiModelLabel(behaviorModel)} · 기록 분석 중</p>
                   <p className="text-sm text-base-content-secondary mt-2">{analysisMode === 'semester1' ? '1학기' : '학년말'} 행동특성 및 종합의견 초안을 작성 중입니다...</p>
               </div>
             </div>
           ) : error ? (
             <div className="flex flex-col items-center justify-center h-full space-y-4 text-center p-8">
                 <p className="text-lg font-bold text-red-700" role="alert">{error}</p>
-                <p className="text-sm text-base-content-secondary max-w-md">네트워크 문제이거나 기록 내용이 부족할 수 있습니다.</p>
-                <button onClick={handleAnalyze} className="btn bg-primary text-primary-content px-6 py-2.5 rounded-lg hover:bg-primary-focus font-bold shadow-md mt-4 text-sm">다시 시도</button>
             </div>
           ) : result ? (
             <div className="h-full p-4 xl:p-5 overflow-y-auto">
@@ -692,8 +693,11 @@ const AnalysisModal = ({ student, onClose, onSaveAnalysis, onUpdateStudent, sett
                                 </div>
                             </div>
                             
-                            <textarea 
-                                className="flex-1 min-h-0 p-5 bg-white resize-none focus:outline-none text-base text-slate-800 leading-loose font-medium custom-scrollbar"
+                            <p className="px-5 pt-3 text-sm text-base-content-secondary bg-white">
+                                순화 · {aiModelLabel(softenModel)} · 예상 비용 {formatWon(estimateTaskCost('soften', softenModel))}
+                            </p>
+                            <textarea
+                                className="flex-1 min-h-0 p-5 pt-3 bg-white resize-none focus:outline-none text-base text-slate-800 leading-loose font-medium custom-scrollbar"
                                 value={editableReport}
                                 onChange={(e) => setEditableReport(e.target.value)}
                                 onBlur={() => commitReportHistory(editableReport)}
@@ -760,10 +764,14 @@ const AnalysisModal = ({ student, onClose, onSaveAnalysis, onUpdateStudent, sett
 
         {/* Footer */}
         <div className="px-3 sm:px-6 py-3 border-t border-base-300 bg-base-100 flex flex-wrap justify-end items-center gap-3 shrink-0">
+            <p className="mr-auto text-sm text-base-content-secondary">
+                초안 · {aiModelLabel(behaviorModel)} · 예상 비용 <strong className="text-primary">{formatWon(estimateTaskCost('behavior', behaviorModel))}</strong>
+            </p>
              {!loading && (
                 <button 
                     onClick={handleAnalyze}
-                    className="px-4 py-2 bg-base-200 text-base-content font-bold rounded-lg hover:bg-base-300 transition-colors text-sm flex items-center gap-2"
+                    disabled={isSofteningReport || isSavingReport}
+                    className="px-4 py-2 bg-primary text-primary-content font-bold rounded-lg hover:bg-primary-focus transition-colors text-sm flex items-center gap-2 disabled:opacity-50"
                 >
                         <svg xmlns="http://www.w3.org/2000/svg" className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                         <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
@@ -773,7 +781,7 @@ const AnalysisModal = ({ student, onClose, onSaveAnalysis, onUpdateStudent, sett
             )}
             <button 
                 onClick={onClose} 
-                className="px-6 py-2 bg-primary text-primary-content font-bold rounded-lg hover:bg-primary-focus hover:shadow-lg transition-all text-sm"
+                className="px-6 py-2 bg-base-200 text-base-content font-bold rounded-lg hover:bg-base-300 transition-colors text-sm"
             >
                 닫기
             </button>

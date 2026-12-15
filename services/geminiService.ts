@@ -1,9 +1,9 @@
 
 import { ThinkingLevel, Type } from "@google/genai";
 import { Student, BehaviorRecord, AnalysisResult, Assessment, BehaviorAnalysisMode } from "../types";
-import { normalizeGeminiModel } from "../constants/geminiModels";
+import { normalizeAIModel } from "../constants/aiModels.js";
 import { resolveObservationType } from "../utils/behaviorUtils";
-import { generateGeminiContent } from "./secureGeminiApi";
+import { generateAIContent } from "./secureGeminiApi";
 
 export interface ExtractedScheduleDraft {
     date: string;
@@ -249,15 +249,21 @@ const scheduleDraftSchema = {
 };
 
 
+// JSON.parse may include a fragment of a student's record in its error message.
+function generationError(error: unknown): Error {
+    if (error instanceof SyntaxError) return new Error('AI 응답 형식이 올바르지 않습니다. 다시 시도해 주세요.');
+    return error instanceof Error ? error : new Error('AI 요청을 처리하지 못했습니다.');
+}
+
 export async function extractStudentInfoFromFile(file: File, _apiKey?: string, model?: string): Promise<Omit<Student, 'id'>[]> {
-    const selectedModel = normalizeGeminiModel(model);
+    const selectedModel = normalizeAIModel(model);
 
     const imagePart = await fileToGenerativePart(file);
 
     const prompt = `다음은 여러 학생의 정보가 포함될 수 있는 학생 기초 조사서 파일입니다. 파일에 있는 모든 학생의 정보를 추출하여, 제공된 스키마에 따라 각 학생을 객체로 하는 JSON 배열을 생성해주세요. 모든 필드를 채우려고 노력하되, 이미지에 정보가 없는 필드는 빈 문자열("")이나 적절한 기본값(예: 불리언의 경우 false, 빈 배열 [])으로 남겨두세요. 날짜 형식은 YYYY-MM-DD를 따라야 합니다.`;
 
     try {
-        const response = await generateGeminiContent({
+        const response = await generateAIContent({
             model: selectedModel,
             contents: { parts: [imagePart, { text: prompt }] },
             config: {
@@ -273,14 +279,12 @@ export async function extractStudentInfoFromFile(file: File, _apiKey?: string, m
         if (Array.isArray(studentData)) {
             return studentData as Omit<Student, 'id'>[];
         } else if (typeof studentData === 'object' && studentData !== null) {
-            // If Gemini returns a single object instead of an array with one object
             return [studentData as Omit<Student, 'id'>];
         }
 
         return []; // Return empty array if parsing fails or result is not an object/array
     } catch (error) {
-        console.error("Error processing file with Gemini API:", error);
-        throw error;
+        throw generationError(error);
     }
 }
 
@@ -292,12 +296,12 @@ export async function analyzeBehaviorRecords(
     model?: string,
     studentTraits: string[] = []
 ): Promise<AnalysisResult> {
-    const normalizedTraits = studentTraits.map(trait => trait.trim()).filter(Boolean);
+    const normalizedTraits = studentTraits.map(trait => redactStudentName(trait.trim(), studentName)).filter(Boolean);
     if ((!records || records.length === 0) && normalizedTraits.length === 0) {
         throw new Error("분석할 기록이나 학생 특성이 없습니다.");
     }
 
-    const selectedModel = normalizeGeminiModel(model);
+    const selectedModel = normalizeAIModel(model);
 
     const recordsText = formatBehaviorRecordsForPrompt(records, mode, studentName);
 
@@ -343,7 +347,7 @@ export async function analyzeBehaviorRecords(
     `;
 
     try {
-        const response = await generateGeminiContent({
+        const response = await generateAIContent({
             model: selectedModel,
             contents: { parts: [{ text: prompt }] },
             config: {
@@ -357,6 +361,9 @@ export async function analyzeBehaviorRecords(
             throw new Error("AI 응답이 비어있습니다.");
         }
         const result = JSON.parse(text) as AnalysisResult;
+        if (typeof result?.report !== 'string' || !result.report.trim()) {
+            throw new Error('행동특성 초안이 비어 있습니다. 다시 시도해 주세요.');
+        }
 
         // Add timestamp if missing
         return {
@@ -365,8 +372,7 @@ export async function analyzeBehaviorRecords(
             mode
         };
     } catch (error) {
-        console.error("Error analyzing behavior records:", error);
-        throw error;
+        throw generationError(error);
     }
 }
 
@@ -387,7 +393,7 @@ export async function softenBehaviorReport(
         throw new Error(mode === 'semester1' ? '1학기에 해당하는 행동 기록이 없습니다.' : '분석할 행동 기록이 없습니다.');
     }
 
-    const selectedModel = normalizeGeminiModel(model);
+    const selectedModel = normalizeAIModel(model);
     const modeTitle = mode === 'semester1' ? '1학기 행동특성 및 종합의견 초안' : '학년말 행동특성 및 종합의견 초안';
     const lengthGuide = mode === 'semester1' ? '4~6문장, 공백 포함 400~600자 내외' : '5~7문장, 공백 포함 500~700자 내외';
 
@@ -401,7 +407,7 @@ export async function softenBehaviorReport(
     ${recordsText}
 
     [기존 초안]:
-    ${draftReport}
+    ${redactStudentName(draftReport, studentName)}
 
     [순화 목표]
     - 부정적 낙인 표현을 줄이고, 관찰 가능한 사실과 지도 후 변화 가능성이 드러나도록 표현하십시오.
@@ -420,7 +426,7 @@ export async function softenBehaviorReport(
     `;
 
     try {
-        const response = await generateGeminiContent({
+        const response = await generateAIContent({
             model: selectedModel,
             contents: { parts: [{ text: prompt }] },
             config: {
@@ -430,14 +436,13 @@ export async function softenBehaviorReport(
         });
 
         const parsed = JSON.parse(response.text || "{}");
-        const report = typeof parsed.report === 'string' ? parsed.report.trim() : '';
+        const report = typeof parsed?.report === 'string' ? parsed.report.trim() : '';
         if (!report) {
             throw new Error("AI 응답이 비어있습니다.");
         }
         return report;
     } catch (error) {
-        console.error("Error softening behavior report:", error);
-        throw error;
+        throw generationError(error);
     }
 }
 
@@ -641,7 +646,7 @@ async function extractAssessmentChunk(chunk: AssessmentDocumentChunk, model: str
         ${buildChunkInstructions(chunk)}
     `;
 
-    const response = await generateGeminiContent({
+    const response = await generateAIContent({
         model,
         contents: { parts: [chunk.part, { text: prompt }] },
         config: {
@@ -660,10 +665,10 @@ export async function extractAssessmentPlanFromFile(
     model?: string,
     onProgress?: (completed: number, total: number) => void
 ): Promise<AssessmentPlanExtraction> {
-    const selectedModel = normalizeGeminiModel(model);
+    const selectedModel = normalizeAIModel(model);
     const chunks = await splitAssessmentDocument(file);
     const results: (unknown[] | null)[] = new Array(chunks.length).fill(null);
-    const errors: unknown[] = [];
+    const errors: Error[] = [];
     let completed = 0;
     let nextIndex = 0;
     onProgress?.(0, chunks.length);
@@ -674,8 +679,7 @@ export async function extractAssessmentPlanFromFile(
             try {
                 results[index] = await extractAssessmentChunk(chunks[index], selectedModel);
             } catch (error) {
-                console.error(`Error extracting assessment plan (pages ${chunks[index].firstPage}-${chunks[index].lastPage}):`, error);
-                errors.push(error);
+                errors.push(generationError(error));
             }
             onProgress?.(++completed, chunks.length);
         }
@@ -683,7 +687,7 @@ export async function extractAssessmentPlanFromFile(
     await Promise.all(Array.from({ length: Math.min(PDF_CHUNK_CONCURRENCY, chunks.length) }, worker));
 
     if (results.every(result => result === null)) {
-        throw errors[0] instanceof Error ? errors[0] : new Error('평가 계획을 분석하지 못했습니다.');
+        throw errors[0] ?? new Error('평가 계획을 분석하지 못했습니다.');
     }
 
     const failedPages = chunks
@@ -708,7 +712,7 @@ export async function extractScheduleEventsFromImage(
     if (file.size > 12 * 1024 * 1024) {
         throw new Error('분석 이미지는 12MB 이하여야 합니다. 이미지 크기를 줄여 주세요.');
     }
-    const selectedModel = normalizeGeminiModel(model);
+    const selectedModel = normalizeAIModel(model);
     const imagePart = await fileToGenerativePart(file);
     const availableCategories = categories.length ? categories : ['업무'];
     const defaultCategory = availableCategories[0] || '업무';
@@ -739,7 +743,7 @@ export async function extractScheduleEventsFromImage(
     `;
 
     try {
-        const response = await generateGeminiContent({
+        const response = await generateAIContent({
             model: selectedModel,
             contents: { parts: [imagePart, { text: prompt }] },
             config: {
@@ -788,8 +792,7 @@ export async function extractScheduleEventsFromImage(
             })
             .filter((row: ExtractedScheduleDraft) => row.title.length > 0);
     } catch (error) {
-        console.error("Error extracting schedule from image:", error);
-        throw error instanceof Error ? error : new Error("캡처 이미지에서 일정을 분석하지 못했습니다.");
+        throw generationError(error);
     }
 }
 
@@ -801,10 +804,10 @@ export async function generateSubjectComment(
     _apiKey?: string,
     model?: string
 ): Promise<string> {
-    const selectedModel = normalizeGeminiModel(model);
+    const selectedModel = normalizeAIModel(model);
 
     if (!evaluations || evaluations.length === 0) {
-        return "평가 결과가 없어 생성할 수 없습니다.";
+        throw new Error("평가 결과가 없어 생성할 수 없습니다.");
     }
 
     // Construct the context string from evaluations
@@ -831,7 +834,7 @@ export async function generateSubjectComment(
         - 교과: ${subject}
 
         [평가 데이터]
-        ${evalDetails || "평가 데이터 없음"}
+        ${redactStudentName(evalDetails, studentName)}
 
         [작성 원칙 - **필수 준수**]
         1. **데이터 기반 작성:** 위 [평가 데이터]에 나열된 항목 중, 평가 결과가 '잘함', '보통', '노력요함'인 항목만을 근거로 작성하세요. '미실시'인 항목은 절대 언급하지 마세요.
@@ -852,7 +855,7 @@ export async function generateSubjectComment(
     `;
 
     try {
-        const response = await generateGeminiContent({
+        const response = await generateAIContent({
             model: selectedModel,
             contents: { parts: [{ text: prompt }] },
             config: {
@@ -870,9 +873,10 @@ export async function generateSubjectComment(
         });
 
         const json = JSON.parse(response.text || "{}");
-        return json.comment?.trim() || "생성된 내용이 없습니다.";
+        const comment = typeof json?.comment === 'string' ? json.comment.trim() : '';
+        if (!comment) throw new Error('세특 초안이 비어 있습니다. 다시 시도해 주세요.');
+        return comment;
     } catch (error) {
-        console.error("Error generating subject comment:", error);
-        throw error instanceof Error ? error : new Error("AI 생성 중 오류가 발생했습니다.");
+        throw generationError(error);
     }
 }

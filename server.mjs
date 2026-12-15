@@ -7,6 +7,9 @@ import { KeyManagementServiceClient } from '@google-cloud/kms';
 import { GoogleGenAI } from '@google/genai';
 import { generateGemini, listGeminiModels, classifyGeminiError, isValidGeminiKeyInput, getGeminiQuotaDetails } from './services/geminiGateway.mjs';
 import { isGeminiModelId } from './constants/geminiModels.js';
+import { isOpenAIModel } from './constants/aiModels.js';
+import { generateOpenAI, classifyOpenAIError } from './services/openaiGateway.mjs';
+import { geminiUsage, recordUsage, readUsage } from './services/aiUsage.mjs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -15,7 +18,8 @@ import { fileURLToPath } from 'node:url';
 const firebaseProjectId = process.env.FIREBASE_PROJECT_ID || 'forstudents-e1117';
 const kmsKeyName = process.env.GEMINI_KEY_KMS_NAME || '';
 const port = Number(process.env.PORT || 8080);
-const credentialCollection = '_privateGeminiCredentials';
+const credentialRef = (uid, provider) => db.collection(provider === 'openai' ? '_privateOpenAICredentials' : '_privateGeminiCredentials').doc(uid);
+const keyPath = '/api/:provider(gemini|openai)-key';
 
 if (getApps().length === 0) {
   initializeApp({ projectId: firebaseProjectId });
@@ -25,6 +29,7 @@ const auth = getAuth();
 const db = getFirestore();
 const kms = new KeyManagementServiceClient();
 const app = express();
+app.enable('case sensitive routing');
 
 const requestWindows = new Map();
 const rateLimitWindowMs = 60_000;
@@ -120,9 +125,9 @@ app.get('/api/health', (_req, res) => {
 
 app.use('/api/dot', dotRouter(db, requireFirebaseUser));
 
-app.get('/api/gemini-key', requireFirebaseUser, requireKmsConfiguration, async (req, res) => {
+app.get(keyPath, requireFirebaseUser, requireKmsConfiguration, async (req, res) => {
   try {
-    const snapshot = await db.collection(credentialCollection).doc(req.firebaseUser.uid).get();
+    const snapshot = await credentialRef(req.firebaseUser.uid, req.params.provider).get();
     if (!snapshot.exists) {
       return res.json({ configured: false });
     }
@@ -133,17 +138,17 @@ app.get('/api/gemini-key', requireFirebaseUser, requireKmsConfiguration, async (
   }
 });
 
-app.post('/api/gemini-key', requireFirebaseUser, requireKmsConfiguration, parseKeyRequest, async (req, res) => {
+app.post(keyPath, requireFirebaseUser, requireKmsConfiguration, parseKeyRequest, async (req, res) => {
   const apiKey = typeof req.body?.apiKey === 'string' ? req.body.apiKey.trim() : '';
-  if (!isValidGeminiKeyInput(apiKey)) {
-    return sendApiError(res, 400, 'invalid-api-key', '올바른 형식의 Gemini API 키를 입력해 주세요.');
+  if (!isValidGeminiKeyInput(apiKey) || (req.params.provider === 'openai' ? !apiKey.startsWith('sk-') : apiKey.startsWith('sk-'))) {
+    return sendApiError(res, 400, 'invalid-api-key', '선택한 서비스에 맞는 API 키를 입력해 주세요.');
   }
 
   let phase = 'encrypt';
   try {
     const ciphertext = await encryptApiKey(apiKey);
     phase = 'store';
-    await db.collection(credentialCollection).doc(req.firebaseUser.uid).set({
+    await credentialRef(req.firebaseUser.uid, req.params.provider).set({
       ciphertext,
       lastFour: apiKey.slice(-4),
       keyVersion: 1,
@@ -152,7 +157,7 @@ app.post('/api/gemini-key', requireFirebaseUser, requireKmsConfiguration, parseK
     return res.json({ configured: true, lastFour: apiKey.slice(-4) });
   } catch (error) {
     // Log only stage/status, never the key or the upstream error body.
-    console.error(JSON.stringify({ event: 'gemini-key-save-failure', phase, status: Number(error?.code || error?.status || 0) }));
+    console.error(JSON.stringify({ event: req.params.provider + '-key-save-failure', phase, status: Number(error?.code || error?.status || 0) }));
     return sendApiError(res, 503, phase === 'encrypt' ? 'key-encryption-failed' : 'key-storage-failed',
       phase === 'encrypt'
         ? '서버의 API 키 암호화 서비스에 연결하지 못했습니다. 관리자에게 문의해 주세요.'
@@ -160,21 +165,26 @@ app.post('/api/gemini-key', requireFirebaseUser, requireKmsConfiguration, parseK
   }
 });
 
-app.delete('/api/gemini-key', requireFirebaseUser, requireKmsConfiguration, async (req, res) => {
+app.delete(keyPath, requireFirebaseUser, requireKmsConfiguration, async (req, res) => {
   try {
-    await db.collection(credentialCollection).doc(req.firebaseUser.uid).delete();
+    await credentialRef(req.firebaseUser.uid, req.params.provider).delete();
     return res.status(204).send();
   } catch {
     return sendApiError(res, 500, 'key-delete-failed', 'API 키를 삭제하지 못했습니다.');
   }
 });
 
-async function geminiClientFor(uid) {
-  const snapshot = await db.collection(credentialCollection).doc(uid).get();
+async function savedKey(uid, provider) {
+  const snapshot = await credentialRef(uid, provider).get();
   const ciphertext = snapshot.data()?.ciphertext;
-  if (!ciphertext) return null;
+  return ciphertext ? decryptApiKey(ciphertext) : null;
+}
+
+async function geminiClientFor(uid) {
+  const apiKey = await savedKey(uid, 'gemini');
+  if (!apiKey) return null;
   // Cloud Run cuts requests at 300s; fail first so the client gets a readable error.
-  return new GoogleGenAI({ apiKey: await decryptApiKey(ciphertext), httpOptions: { timeout: geminiRequestTimeoutMs } });
+  return new GoogleGenAI({ apiKey, httpOptions: { timeout: geminiRequestTimeoutMs } });
 }
 
 app.get('/api/gemini/models', requireFirebaseUser, requireKmsConfiguration, enforceAiRateLimit, async (req, res) => {
@@ -189,37 +199,66 @@ app.get('/api/gemini/models', requireFirebaseUser, requireKmsConfiguration, enfo
   }
 });
 
+app.get('/api/ai/usage', requireFirebaseUser, async (req, res) => {
+  try {
+    return res.json({ models: await readUsage(db, req.firebaseUser.uid) });
+  } catch {
+    return sendApiError(res, 503, 'usage-unavailable', '사용량을 불러오지 못했습니다. 잠시 후 다시 시도해 주세요.');
+  }
+});
+
+async function countUsage(uid, model, response) {
+  try {
+    return await recordUsage(db, uid, model, response.modelVersion, response.usage ?? geminiUsage(response.usageMetadata));
+  } catch {
+    // A metering outage must never cause a second paid request.
+    console.warn(JSON.stringify({ event: 'ai-metering-failed', model }));
+  }
+}
+
 app.post(
-  '/api/gemini/generate',
+  '/api/:provider(gemini|openai)/generate',
   requireFirebaseUser,
   requireKmsConfiguration,
   parseAiRequest,
   enforceAiRateLimit,
   async (req, res) => {
     const { model, contents, config } = req.body || {};
-    if (!isGeminiModelId(model)) {
-      return sendApiError(res, 400, 'unsupported-model', '지원하지 않는 Gemini 모델입니다.');
+    const openai = req.params.provider === 'openai';
+    if (!(openai ? isOpenAIModel(model) : isGeminiModelId(model))) {
+      return sendApiError(res, 400, 'unsupported-model', '지원하지 않는 AI 모델입니다.');
     }
-    if (!contents || typeof contents !== 'object') {
+    if (!Array.isArray(contents?.parts) || !contents.parts.length) {
       return sendApiError(res, 400, 'invalid-request', 'AI 요청 내용이 없습니다.');
     }
-
+    // Accept only application generation settings, never transport overrides.
+    const options = {};
+    for (const key of ['responseMimeType', 'responseSchema', 'maxOutputTokens', 'thinkingConfig']) {
+      if (config?.[key] !== undefined) options[key] = config[key];
+    }
+    const uid = req.firebaseUser.uid;
     let phase = 'credentials';
     try {
-      const ai = await geminiClientFor(req.firebaseUser.uid);
-      if (!ai) {
-        return sendApiError(res, 412, 'gemini-key-required', '설정에서 개인 Gemini API 키를 먼저 등록해 주세요.');
+      const client = openai ? await savedKey(uid, 'openai') : await geminiClientFor(uid);
+      if (!client) {
+        const name = openai ? 'OpenAI' : 'Gemini';
+        return sendApiError(res, 412, req.params.provider + '-key-required', '설정에서 개인 ' + name + ' API 키를 먼저 등록해 주세요.');
       }
       phase = 'generate';
-      const response = await generateGemini(ai, { model, contents, config }, req.body.exactModel === true);
+      const request = { model, contents, config: options };
+      const response = openai ? await generateOpenAI(client, request)
+        : await generateGemini(client, request, req.body.exactModel === true);
+      const usage = await countUsage(uid, model, response);
       if (!response.text?.trim()) {
-        return sendApiError(res, 422, 'gemini-empty-response', 'AI가 분석 결과를 반환하지 않았습니다. 이미지 내용을 확인하고 다시 시도해 주세요.');
+        return sendApiError(res, 422, 'ai-empty-response', 'AI가 결과를 반환하지 않았습니다. 입력 내용을 확인하고 다시 시도해 주세요.');
       }
-      return res.json({ text: response.text, modelVersion: response.modelVersion });
+      return res.json({ text: response.text, modelVersion: response.modelVersion, usage });
     } catch (error) {
+      if (openai && error?.usage) await countUsage(uid, model, error);
       // Never log upstream messages: they may contain credentials or user content.
-      console.error(JSON.stringify({ event: 'gemini-failure', phase, model, status: Number(error?.status || error?.code || 0), quota: getGeminiQuotaDetails(error) }));
-      return sendApiError(res, ...classifyGeminiError(error, phase));
+      console.error(JSON.stringify({ event: req.params.provider + '-failure', phase, model, status: Number(error?.status || error?.code || 0),
+        quota: openai ? undefined : getGeminiQuotaDetails(error) }));
+      return sendApiError(res, ...(openai && phase !== 'credentials' ? classifyOpenAIError(error) : classifyGeminiError(error, phase)));
     }
   },
 );

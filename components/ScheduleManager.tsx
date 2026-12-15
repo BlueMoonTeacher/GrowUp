@@ -10,6 +10,8 @@ import { ScheduleEvent, ScheduleSettings, ScheduleCategoryDef, ChecklistItem, Ch
 import { useModal } from '../context/ModalContext';
 import type { AppSettings } from '../App';
 import { extractScheduleEventsFromImage } from '../services/geminiService';
+import { aiModelLabel } from '../constants/aiModels.js';
+import { hasModelKey, resolveTaskModel } from '../utils/aiSettings';
 import type { ExtractedScheduleDraft } from '../services/geminiService';
 import {
     formatDateKoreanFull,
@@ -1280,10 +1282,15 @@ const ScheduleManager = ({ appSettings }: { appSettings: AppSettings }): React.R
         setCaptureMessage(`"${draft.title}" 이렇게 등록할까요? 필요하면 아래에서 수정해 주세요.`);
     };
 
+    const scheduleModel = resolveTaskModel(appSettings, 'schedule');
     const analyzeScheduleCapture = async (file: File) => {
         if (isAnalyzingCapture) return;
         if (!file.type.startsWith('image/')) {
             await showAlert('이미지 캡처만 분석할 수 있습니다.');
+            return;
+        }
+        if (!hasModelKey(appSettings, scheduleModel)) {
+            await showAlert(`AI 설정에서 ${aiModelLabel(scheduleModel)}에 사용할 API 키를 등록해 주세요.`);
             return;
         }
         setIsAnalyzingCapture(true);
@@ -1294,8 +1301,8 @@ const ScheduleManager = ({ appSettings }: { appSettings: AppSettings }): React.R
                 file,
                 settings.categories.map(c => c.label),
                 formData.date || getTodayString(),
-                appSettings.geminiApiKey,
-                appSettings.geminiModel
+                undefined,
+                scheduleModel
             );
             setScheduleDrafts(drafts);
             if (drafts.length === 0) {
@@ -2229,7 +2236,7 @@ const ScheduleManager = ({ appSettings }: { appSettings: AppSettings }): React.R
                                     >
                                         <div className="flex items-center justify-between gap-3">
                                             <div className="min-w-0">
-                                                <p className="text-sm font-bold text-base-content">AI로 일정 입력</p>
+                                                <p className="text-sm font-bold text-base-content">AI로 일정 입력 · {aiModelLabel(scheduleModel)}</p>
                                                 <p className="text-xs leading-snug text-base-content-secondary">
                                                     이미지를 선택하거나 이 영역에 붙여넣으면 일정 후보를 분석합니다. 메모에 붙여넣으면 첨부만 됩니다.
                                                 </p>

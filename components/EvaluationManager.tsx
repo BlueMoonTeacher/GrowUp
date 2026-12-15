@@ -13,6 +13,8 @@ import { Student, Assessment, EvaluationRecord, EvaluationLevel, EvaluationExcep
 import { AppSettings } from '../App';
 import { useModal } from '../context/ModalContext';
 import { extractAssessmentPlanFromFile, generateSubjectComment } from '../services/geminiService';
+import { aiModelLabel, estimateTaskCost, formatWon } from '../constants/aiModels.js';
+import { hasModelKey, resolveTaskModel } from '../utils/aiSettings';
 
 interface EvaluationManagerProps {
   students: Student[];
@@ -422,6 +424,15 @@ const AssessmentSetup = ({
         }
     };
 
+    const assessmentModel = resolveTaskModel(settings, 'assessment');
+    const chooseAssessmentFile = () => {
+        if (!hasModelKey(settings, assessmentModel)) {
+            void showAlert(`AI 설정에서 ${aiModelLabel(assessmentModel)}에 사용할 API 키를 등록해 주세요.`);
+            return;
+        }
+        fileInputRef.current?.click();
+    };
+
     const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
         const file = e.target.files?.[0];
         if (!file) return;
@@ -438,8 +449,8 @@ const AssessmentSetup = ({
         try {
             const { plans: extractedPlans, failedPages } = await extractAssessmentPlanFromFile(
                 file,
-                settings.geminiApiKey,
-                settings.geminiModel,
+                undefined,
+                assessmentModel,
                 (completed, total) => {
                     if (total <= 1) return;
                     progressCap = Math.min(95, 5 + (90 * (completed + 1)) / total);
@@ -463,7 +474,6 @@ const AssessmentSetup = ({
                 }
             }, 500);
         } catch (err) {
-            console.error(err);
             clearInterval(progressInterval);
             setIsProcessing(false);
             const reason = err instanceof Error && err.message ? `\n${err.message}` : '';
@@ -476,9 +486,9 @@ const AssessmentSetup = ({
     useEffect(() => {
         if (!isProcessing) return;
         if (processingProgress < 30) setProcessingMessage("AI 서버로 문서를 전송하고 있습니다...");
-        else if (processingProgress < 70) setProcessingMessage("Gemini AI가 문서를 정밀 분석 중입니다...");
+        else if (processingProgress < 70) setProcessingMessage(`${aiModelLabel(assessmentModel)} · 문서를 분석하고 있습니다...`);
         else setProcessingMessage("평가 요소와 기준을 추출하여 구조화하고 있습니다...");
-    }, [processingProgress, isProcessing]);
+    }, [processingProgress, isProcessing, assessmentModel]);
 
     const handleSavePreview = async (data: Omit<Assessment, 'id' | 'createdAt' | 'schoolYear'>[]) => {
         try {
@@ -545,7 +555,7 @@ const AssessmentSetup = ({
                          </span>
                          <div className="flex flex-wrap items-center gap-1.5">
                             <button type="button" onClick={handleOpenNewForm} className="lg:hidden text-xs bg-primary text-white hover:bg-primary-focus px-3 py-1.5 rounded-lg font-bold shadow-sm transition-colors">+ 새 계획</button>
-                            <button type="button" onClick={() => fileInputRef.current?.click()} className="lg:hidden text-xs bg-white border border-base-300 hover:bg-base-100 px-3 py-1.5 rounded-lg font-bold shadow-sm text-gray-700 transition-colors">PDF/이미지</button>
+                            <button type="button" onClick={chooseAssessmentFile} title={aiModelLabel(assessmentModel)} className="lg:hidden text-xs bg-white border border-base-300 hover:bg-base-100 px-3 py-1.5 rounded-lg font-bold shadow-sm text-gray-700 transition-colors">PDF/이미지</button>
                             <button onClick={() => onDeleteSemester('1')} className="text-[11px] text-red-500 hover:text-red-700 hover:bg-red-50 px-2 py-1 rounded-md font-bold transition-colors">1학기 초기화</button>
                             <button onClick={() => onDeleteSemester('2')} className="text-[11px] text-red-500 hover:text-red-700 hover:bg-red-50 px-2 py-1 rounded-md font-bold transition-colors">2학기 초기화</button>
                          </div>
@@ -703,7 +713,7 @@ const AssessmentSetup = ({
                     </h3>
                     <div className="flex items-center gap-1.5">
                         {!editingId && (
-                            <button type="button" onClick={() => fileInputRef.current?.click()} className="hidden lg:flex text-xs bg-white border border-base-300 hover:bg-base-100 px-3 py-1.5 rounded-lg font-bold items-center gap-1 shadow-sm text-gray-700">
+                            <button type="button" onClick={chooseAssessmentFile} title={aiModelLabel(assessmentModel)} className="hidden lg:flex text-xs bg-white border border-base-300 hover:bg-base-100 px-3 py-1.5 rounded-lg font-bold items-center gap-1 shadow-sm text-gray-700">
                                 <svg xmlns="http://www.w3.org/2000/svg" className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M15 13l-3-3m0 0l-3 3m3-3v12" /></svg>
                                 PDF/이미지
                             </button>
@@ -1257,6 +1267,9 @@ const SubjectCommentManager = ({ students, assessments, evaluations, settings, n
     EvaluationData & { settings: AppSettings; navigate: (tab: Tab) => void }
 ) => {
     const { showAlert, showConfirm, showToast } = useModal();
+    const subjectModel = resolveTaskModel(settings, 'subject');
+    const subjectKeyReady = hasModelKey(settings, subjectModel);
+    const subjectKeyHint = `AI 설정에서 ${aiModelLabel(subjectModel)}에 사용할 API 키를 등록해 주세요.`;
     const [semester, setSemester] = useState(getCurrentSemester);
     const [chosenSubject, setSubject] = useState('');
     const [comments, setComments] = useState<Record<string, string>>({});
@@ -1329,7 +1342,7 @@ const SubjectCommentManager = ({ students, assessments, evaluations, settings, n
         );
 
         if (relevantAssessments.length === 0) {
-            return "평가 계획이 없습니다.";
+            throw new Error("평가 계획이 없습니다.");
         }
 
         const studentEvals = relevantAssessments.map(a => {
@@ -1349,8 +1362,8 @@ const SubjectCommentManager = ({ students, assessments, evaluations, settings, n
             subject, 
             studentEvals, 
             count,
-            settings.geminiApiKey,
-            settings.geminiModel
+            undefined,
+            subjectModel
         );
     };
 
@@ -1367,6 +1380,7 @@ const SubjectCommentManager = ({ students, assessments, evaluations, settings, n
 
     const handleSave = async (student: Student, generate = false) => {
         if (busy || !draft || draft.id !== student.id) return;
+        if (generate && !subjectKeyReady) return showAlert(subjectKeyHint);
         setPending(generate ? 'generate' : 'save');
         try {
             let text = draft.text;
@@ -1378,8 +1392,8 @@ const SubjectCommentManager = ({ students, assessments, evaluations, settings, n
             if (!generate || onlyBlank) setDraft(null);
             showToast(student.name.hangul + ' 학생의 세특을 저장했습니다.');
         } catch (error) {
-            console.error(error);
-            await showAlert('세특을 저장하지 못했습니다. 작성 내용을 확인하고 다시 시도해 주세요.');
+            await showAlert(generate && error instanceof Error ? error.message
+                : '세특을 저장하지 못했습니다. 작성 내용을 확인하고 다시 시도해 주세요.');
         } finally {
             setPending(null);
         }
@@ -1388,10 +1402,12 @@ const SubjectCommentManager = ({ students, assessments, evaluations, settings, n
     const handleBatchGenerate = async (sentenceCount: number, selectedStudentIds: string[]) => {
         setIsBatchModalOpen(false);
         if (!subject || busy) return;
+        if (!subjectKeyReady) return showAlert(subjectKeyHint);
         setIsBatchGenerating(true);
         setProgress(0);
         const targets = sorted.filter(s => selectedStudentIds.includes(s.id));
         const failures: string[] = [];
+        let firstError = '';
         try {
             for (const [i, student] of targets.entries()) {
                 setCurrentProcessingName(student.name.hangul);
@@ -1399,13 +1415,14 @@ const SubjectCommentManager = ({ students, assessments, evaluations, settings, n
                     const text = await generateCommentForStudent(student, sentenceCount);
                     await saveComment(student, text);
                 } catch (error) {
-                    console.error(error);
+                    if (!firstError && error instanceof Error) firstError = error.message;
                     failures.push(student.name.hangul);
                 }
                 setProgress(Math.round(((i + 1) / targets.length) * 100));
             }
             await showAlert((targets.length - failures.length) + '명의 세특을 생성해 저장했습니다.' +
-                (failures.length ? '\n저장하지 못한 학생은 ' + failures.join(', ') + '입니다.' : ''));
+                (failures.length ? '\n저장하지 못한 학생은 ' + failures.join(', ') + '입니다.' : '') +
+                (firstError ? '\n' + firstError : ''));
         } finally {
             setIsBatchGenerating(false);
             setCurrentProcessingName('');
@@ -1473,6 +1490,9 @@ const SubjectCommentManager = ({ students, assessments, evaluations, settings, n
                         }
                         if (e.key === 'Escape') setDraft(null);
                     }} />
+                <p className="comment-ai-cost">
+                    {aiModelLabel(subjectModel)} · 2문장 예상 비용 {formatWon(estimateTaskCost('subject', subjectModel))}
+                </p>
                 <div className="comment-actions">
                     <button className="work-button" disabled={busy} onClick={() => handleSave(student, true)}>
                         {pending === 'generate' ? '생성 중…' : 'AI 생성 후 저장'}
@@ -1540,7 +1560,8 @@ const SubjectCommentManager = ({ students, assessments, evaluations, settings, n
                         {visible.length > half && <div>{visible.slice(half).map(renderStudent)}</div>}
                     </div>}
                 </div>}
-            {isBatchModalOpen && <SeteukBatchModal students={visible} subject={subject} semester={semester}
+            {isBatchModalOpen && <SeteukBatchModal students={visible} subject={subject} semester={semester} model={subjectModel}
+                keyWarning={subjectKeyReady ? undefined : subjectKeyHint}
                 onConfirm={handleBatchGenerate} onClose={() => setIsBatchModalOpen(false)} />}
         </section>
     </>;

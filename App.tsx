@@ -10,6 +10,7 @@ import GrowthLogo from './components/GrowthLogo';
 
 import NoticeBoard from './components/NoticeBoard';
 import { useAppLogic, View } from './hooks/useAppLogic';
+import type { TaskModels } from './utils/aiSettings';
 
 export interface SchoolYearEntry {
   schoolYear: string;
@@ -32,6 +33,9 @@ export interface AppSettings {
   geminiKeyConfigured?: boolean;
   geminiKeyLastFour?: string;
   geminiModel?: string;
+  openaiKeyConfigured?: boolean;
+  openaiKeyLastFour?: string;
+  aiTaskModels?: TaskModels;
 }
 
 const densities = { auto: '자동', roomy: '넓게', compact: '촘촘하게' } as const;
@@ -98,7 +102,7 @@ const App = (): React.ReactElement => {
     handleAddBehaviorRecord,
     handleDeleteBehaviorRecord,
     handleSaveSettings,
-    handleDeleteGeminiKey,
+    handleDeleteAiKey,
     handleSwitchClass,
     handleLogout,
     schoolYearsFromData
@@ -206,7 +210,7 @@ const App = (): React.ReactElement => {
           currentSettings={settings}
           schoolYearsFromData={schoolYearsFromData}
           onSave={handleSaveSettings}
-          onDeleteGeminiKey={handleDeleteGeminiKey}
+          onDeleteAiKey={handleDeleteAiKey}
           onClose={() => setIsSettingsModalOpen(false)}
           isInitialSetup={isInitialSetupRequired}
         />

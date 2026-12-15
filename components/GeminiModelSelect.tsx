@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { GEMINI_MODELS, geminiModelLabel, isRedirectedModel, normalizeGeminiModel, selectableGeminiModels } from '../constants/geminiModels';
-import { generateGeminiContent, getGeminiModels } from '../services/secureGeminiApi';
+import { generateAIContent, getGeminiModels } from '../services/secureGeminiApi';
 
 interface Props {
   model?: string;
@@ -9,11 +9,12 @@ interface Props {
   hasKey: boolean;
   pendingKey: boolean;
   busy: boolean;
+  onListed: (ids: string[]) => void;
 }
 
 const defaults = GEMINI_MODELS.map(m => m.value);
 
-export function GeminiModelSelect({ model, savedModel, onChange, hasKey, pendingKey, busy }: Props) {
+export function GeminiModelSelect({ model, savedModel, onChange, hasKey, pendingKey, busy, onListed }: Props) {
   const [refresh, setRefresh] = useState(0);
   const [listed, setListed] = useState<string[] | null>(null);
   const [loading, setLoading] = useState(false);
@@ -21,6 +22,10 @@ export function GeminiModelSelect({ model, savedModel, onChange, hasKey, pending
   const [result, setResult] = useState('');
   const canQuery = hasKey && !pendingKey;
   const selected = normalizeGeminiModel(model);
+
+  useEffect(() => {
+    onListed(listed?.length ? listed : defaults);
+  }, [listed, onListed]);
 
   useEffect(() => {
     setResult('');
@@ -51,7 +56,7 @@ export function GeminiModelSelect({ model, savedModel, onChange, hasKey, pending
     setTesting(true);
     setResult('');
     try {
-      const response = await generateGeminiContent({
+      const response = await generateAIContent({
         model: selected, exactModel: true, contents: { parts: [{ text: 'Reply with OK.' }] },
       });
       setResult('연결 성공 · ' + (response.modelVersion || selected));
@@ -65,7 +70,7 @@ export function GeminiModelSelect({ model, savedModel, onChange, hasKey, pending
   return (
     <div>
       <div className="mb-1 flex flex-wrap items-center justify-between gap-2">
-        <label className="text-sm font-semibold text-base-content-secondary" htmlFor="geminiModel">AI 모델 선택</label>
+        <label className="text-sm font-semibold text-base-content-secondary" htmlFor="geminiModel">Gemini 기본 모델</label>
         {canQuery && (
           <button type="button" disabled={busy || loading || testing} onClick={() => setRefresh(n => n + 1)}
             className="py-1 text-sm font-semibold text-primary hover:underline disabled:opacity-60">
@@ -86,12 +91,11 @@ export function GeminiModelSelect({ model, savedModel, onChange, hasKey, pending
           : missing ? 'Google 목록에 없는 모델입니다. 사용 전에 연결을 확인해 주세요.'
           : '저장된 키로 조회한 모델입니다. 사용 한도와 요금은 모델마다 다릅니다.'}
       </p>
-      <button type="button" disabled={busy || testing || !canQuery}
+      {canQuery && <button type="button" disabled={busy || testing}
         className="mt-3 rounded-md border border-primary px-3 py-2 text-sm font-bold text-primary disabled:opacity-40"
         onClick={testModel}>
-        {testing ? '연결 확인 중…' : '선택한 모델 연결 확인'}
-      </button>
-      <p className="mt-1 text-xs leading-relaxed text-base-content-secondary">연결 확인 시 소량의 API 사용량이 발생합니다.</p>
+        {testing ? '연결 확인 중…' : 'Gemini 연결 확인'}
+      </button>}
       {canQuery && result && <p role="status" className="mt-2 text-sm break-words">{result}</p>}
     </div>
   );

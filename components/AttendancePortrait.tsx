@@ -20,41 +20,55 @@ export function RecordLabel({ type, category }: Pick<AttendanceRecord, 'type' | 
 }
 
 interface ToolbarProps {
-  students: Student[];
-  index: number;
+  portrait: boolean;
   busy: boolean;
   pendingCount: number;
   onOverview: () => void;
-  onStudent: (student: Student) => void;
   onJump: (section: 'cal' | 'history' | 'pending') => void;
 }
 
-export function PortraitToolbar({ students, index, busy, pendingCount, onOverview, onStudent, onJump }: ToolbarProps) {
-  const current = students[index];
+export function AttendanceToolbar({ portrait, busy, pendingCount, onOverview, onJump }: ToolbarProps) {
   return <>
     <nav className="work-tabs" aria-label="출결관리 보기">
       <button aria-current="page" onClick={() => onJump('cal')}>개별</button>
       <button disabled={busy} onClick={onOverview}>전체</button>
     </nav>
-    <nav className="jump" aria-label="빠른 이동">
+    {portrait && <nav className="jump" aria-label="빠른 이동">
       <button onClick={() => onJump('cal')}>입력</button>
       <button onClick={() => onJump('history')}>이달 기록</button>
       <button onClick={() => onJump('pending')}>미제출 서류 <b>{pendingCount}</b></button>
-    </nav>
-    <div className="work-actions">
+    </nav>}
+  </>;
+}
+
+interface StudentPickerProps {
+  students: Student[];
+  index: number;
+  busy: boolean;
+  date: string;
+  onStudent: (student: Student) => void;
+}
+
+export function AttendanceStudentPicker({ students, index, busy, date, onStudent }: StudentPickerProps) {
+  const current = students[index];
+  return (
+    <div className="work-actions att-student-picker">
       <button className="work-button" disabled={busy || index <= 0} aria-label="이전 학생" onClick={() => onStudent(students[index - 1])}><Arrow prev/></button>
       <select className="work-button mobile-students" value={current?.id ?? ''} data-gender={current?.gender?.trim()}
         disabled={busy} aria-label="학생 선택" onChange={e => {
           const next = students.find(s => s.id === e.target.value);
           if (next) onStudent(next);
         }}>
-        {students.map(s => <option key={s.id} value={s.id} data-gender={s.gender?.trim()}>
-          {s.number}번 {s.name.hangul}{s.gender ? ' · ' + s.gender : ''}
-        </option>)}
+        {students.map(s => {
+          const record = s.attendanceRecords?.find(r => r.date === date);
+          return <option key={s.id} value={s.id} data-gender={s.gender?.trim()}>
+            {s.number}번 {s.name.hangul}{s.gender ? ' · ' + s.gender : ''}{record ? ' · ' + record.type : ''}
+          </option>;
+        })}
       </select>
       <button className="work-button" disabled={busy || !students[index + 1]} aria-label="다음 학생" onClick={() => onStudent(students[index + 1])}><Arrow/></button>
     </div>
-  </>;
+  );
 }
 
 export interface PendingDocument {

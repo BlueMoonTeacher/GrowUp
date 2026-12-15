@@ -2,7 +2,8 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { BehaviorRecord, Student } from '../types';
 import StudentDetail from './StudentDetail';
-import { StudentNumber } from './StudentNumber';
+import { StudentRoster } from './StudentRoster';
+import { byStudentNumber } from '../utils/studentOrder';
 import BehaviorLog from './BehaviorLog';
 import { AppSettings } from '../App';
 import LunchMenu from './LunchMenu';
@@ -16,7 +17,7 @@ interface DashboardProps {
     activeTab: DashboardTab;
     onAddStudent: () => void;
     students: Student[];
-    selectedStudent: Student | null;
+    selectedStudentId?: string;
     onSelectStudent: (student: Student) => void;
     onEditStudent: (student: Student) => void;
     onDeleteStudent: (studentId: string) => void;
@@ -34,7 +35,7 @@ export const dashboardTabs = [
 export type DashboardTab = typeof dashboardTabs[number][0];
 
 const Dashboard = ({
-    activeTab, students, selectedStudent, onSelectStudent, onAddStudent, onEditStudent,
+    activeTab, students, selectedStudentId, onSelectStudent, onAddStudent, onEditStudent,
     onDeleteStudent, onAddBehaviorRecord, onDeleteBehaviorRecord, onUpdateStudent, onUpdateAttendance, settings
 }: DashboardProps): React.ReactElement => {
     const [sortOrder, setSortOrder] = useState<'number' | 'name'>('number');
@@ -49,33 +50,33 @@ const Dashboard = ({
         media.addEventListener('change', update);
         return () => media.removeEventListener('change', update);
     }, []);
-    const sortedStudents = useMemo(() => [...students].sort((a, b) =>
-        sortOrder === 'number'
-            ? (parseInt(a.number, 10) || Infinity) - (parseInt(b.number, 10) || Infinity)
-            : a.name.hangul.localeCompare(b.name.hangul, 'ko')
-    ), [students, sortOrder]);
+    const numbered = useMemo(() => [...students].sort(byStudentNumber), [students]);
+    const selectedStudent = students.find(s => s.id === selectedStudentId) ?? numbered[0];
+    const sortedStudents = useMemo(() => sortOrder === 'number'
+        ? numbered
+        : [...students].sort((a, b) => a.name.hangul.localeCompare(b.name.hangul, 'ko')),
+    [students, numbered, sortOrder]);
 
     if (activeTab === 'evaluation') return <EvaluationManager students={sortedStudents} settings={settings} />;
     if (activeTab === 'planner') return <div className="workspace-pad"><ClassPlanner grade={settings.grade} /></div>;
     if (activeTab === 'schedule') return <div className="workspace-pad"><ScheduleManager appSettings={settings} /></div>;
 
     const isGrowth = activeTab === 'growth';
-    const withStudent = isGrowth || attendanceView === 'individual';
-    const portraitAttendance = !isGrowth && withStudent && portrait && !!selectedStudent;
+    const individual = !isGrowth && attendanceView === 'individual' && !!selectedStudent;
     const prompt = <div className="student-prompt">
-        <h2>{students.length ? '학생을 선택해 주세요' : '등록된 학생이 없습니다'}</h2>
-        <p>{students.length ? (isGrowth ? '학생을 선택하면 기본 정보와 행동 발달 기록을 볼 수 있습니다.' : '학생을 선택하면 날짜별 출결을 기록할 수 있습니다.') : '학생을 추가하거나 메뉴에서 명단을 가져오세요.'}</p>
-        {!students.length && <button className="work-primary" onClick={onAddStudent}>학생 추가</button>}
+        <h2>등록된 학생이 없습니다</h2>
+        <p>학생을 추가하거나 메뉴에서 명단을 가져오세요.</p>
+        <button className="work-primary" onClick={onAddStudent}>학생 추가</button>
     </div>;
     return (
-        <section className={`student-workspace${portraitAttendance ? ' att-portrait' : ''}`}>
+        <section className={`student-workspace${individual && portrait ? ' att-portrait' : ''}`}>
             <div className="work-bar" ref={setToolbar}>
                 <h1 className="work-title">{isGrowth ? '생활기록' : '출결관리'}</h1>
-                {!isGrowth && !portraitAttendance && <nav className="work-tabs" aria-label="출결관리 보기">
+                {!isGrowth && !individual && <nav className="work-tabs" aria-label="출결관리 보기">
                     <button aria-current={attendanceView === 'individual' ? 'page' : undefined} onClick={() => setAttendanceView('individual')}>개별</button>
                     <button aria-current={attendanceView === 'overview' ? 'page' : undefined} onClick={() => setAttendanceView('overview')}>전체</button>
                 </nav>}
-                {withStudent && !portraitAttendance && <div className="work-actions">
+                {isGrowth && <div className="work-actions">
                     <select className="work-button mobile-students" aria-label="학생 선택" value={selectedStudent?.id ?? ''}
                         data-gender={selectedStudent?.gender?.trim()}
                         onChange={e => {
@@ -87,29 +88,14 @@ const Dashboard = ({
                             {s.number}번 {s.name.hangul}{s.gender ? ' · ' + s.gender : ''}
                         </option>)}
                     </select>
-                    {isGrowth && <>
-                        <span className="today-label">{new Date().toLocaleDateString('ko-KR', { month:'long', day:'numeric',weekday:'long' })}</span>
-                        <button className="work-button lunch-toggle" aria-expanded={lunchOpen} onClick={() => setLunchOpen(v => !v)}>{lunchOpen ? '급식 닫기' : '급식'}</button>
-                        <button className="work-button add-student" onClick={onAddStudent}>학생 추가</button>
-                    </>}
+                    <span className="today-label">{new Date().toLocaleDateString('ko-KR', { month:'long', day:'numeric',weekday:'long' })}</span>
+                    <button className="work-button lunch-toggle" aria-expanded={lunchOpen} onClick={() => setLunchOpen(v => !v)}>{lunchOpen ? '급식 닫기' : '급식'}</button>
+                    <button className="work-button add-student" onClick={onAddStudent}>학생 추가</button>
                 </div>}
             </div>
             <div className="student-area workspace-pad">
-                {withStudent && !portraitAttendance && <aside className="roster">
-                    <div className="roster-head">
-                        <strong>학생 {students.length}명</strong>
-                        <select aria-label="학생 정렬" value={sortOrder} onChange={e => setSortOrder(e.target.value === 'name' ? 'name' : 'number')}>
-                            <option value="number">번호순</option><option value="name">이름순</option>
-                        </select>
-                    </div>
-                    <div className="roster-list">
-                        {sortedStudents.map(s => (
-                            <button key={s.id} aria-pressed={selectedStudent?.id === s.id} onClick={() => onSelectStudent(s)}>
-                                <StudentNumber student={s}/><b>{s.name.hangul}</b><small data-gender={s.gender?.trim()}>{s.gender}</small>
-                            </button>
-                        ))}
-                    </div>
-                </aside>}
+                {isGrowth && selectedStudent && <StudentRoster students={sortedStudents} selected={selectedStudent}
+                    sortOrder={sortOrder} onSort={setSortOrder} onSelect={onSelectStudent}/>}
                 {isGrowth ? <div className="growth-area">
                     {selectedStudent ? <>
                         <button className="work-button detail-toggle" aria-expanded={showDetails} onClick={() => setShowDetails(v => !v)}>
@@ -134,7 +120,7 @@ const Dashboard = ({
                             onSelectStudent={student => { onSelectStudent(student); setAttendanceView('individual'); }} />
                     ) : selectedStudent ? (
                         <AttendanceLog student={selectedStudent} students={sortedStudents} onUpdateStudent={onUpdateAttendance}
-                            settings={settings} toolbar={portraitAttendance ? toolbar : null}
+                            settings={settings} toolbar={toolbar} portrait={portrait} sortOrder={sortOrder} onSort={setSortOrder}
                             onSelectStudent={onSelectStudent} onOverview={() => setAttendanceView('overview')} />
                     ) : prompt}
                 </div>}

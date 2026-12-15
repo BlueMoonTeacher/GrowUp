@@ -47,6 +47,7 @@ function getDensity(): Density {
 
 const App = (): React.ReactElement => {
   const [activeTab, setActiveTab] = useState<DashboardTab>('growth');
+  const [studentByTab, setStudentByTab] = useState<Partial<Record<DashboardTab, string>>>({});
   const [density, setDensity] = useState<Density>(getDensity);
   const [openPanel, setOpenPanel] = useState<'menu' | 'density' | null>(null);
   const toolRef = useRef<HTMLDivElement>(null);
@@ -79,8 +80,6 @@ const App = (): React.ReactElement => {
     view,
     setView,
     students,
-    selectedStudent,
-    onSelectStudent,
     editingStudent,
     setEditingStudent,
     settings,
@@ -104,6 +103,10 @@ const App = (): React.ReactElement => {
     handleLogout,
     schoolYearsFromData
   } = useAppLogic();
+
+  useEffect(() => {
+    setStudentByTab({});
+  }, [user?.uid, settings.schoolYear, settings.grade, settings.class]);
 
   const classEntries = useMemo(() => {
     const registered = (settings.schoolYearEntries || []).filter(entry => entry.schoolYear && entry.grade && entry.class);
@@ -344,8 +347,8 @@ const App = (): React.ReactElement => {
             activeTab={activeTab}
             onAddStudent={handleHeaderShowForm}
             students={students}
-            selectedStudent={selectedStudent}
-            onSelectStudent={onSelectStudent}
+            selectedStudentId={studentByTab[activeTab]}
+            onSelectStudent={student => setStudentByTab(prev => ({ ...prev, [activeTab]: student.id }))}
             onEditStudent={handleShowForm}
             onDeleteStudent={handleDeleteStudent}
             onAddBehaviorRecord={handleAddBehaviorRecord}

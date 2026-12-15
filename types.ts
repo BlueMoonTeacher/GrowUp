@@ -62,6 +62,7 @@ export interface AttendanceRecord {
   date: string; // YYYY-MM-DD
   type: AttendanceType;
   category: AttendanceCategory;
+  authorizedReason?: string;
   note: string; // Specific reason e.g. "감기", "가족여행"
   documents: {
     name: string;

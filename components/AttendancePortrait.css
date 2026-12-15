@@ -1,11 +1,6 @@
 /* 세로 개별 출결에서는 학생 전환과 이동 메뉴를 상단에 유지한다. */
 .att-portrait .roster {display:none}
 .att-portrait .work-bar {flex-wrap:wrap}
-.att-portrait .work-actions {gap:6px}
-.att-portrait .work-actions .mobile-students {display:block;width:185px;min-width:0;text-overflow:ellipsis}
-.att-portrait .work-actions button {padding:0;width:var(--control-height);flex:none}
-.att-portrait .work-actions button:disabled {opacity:.48}
-.att-portrait .work-actions .arrow {height:18px;width:18px;stroke:currentColor;stroke-width:1.8;fill:none;stroke-linecap:round;stroke-linejoin:round}
 .att-portrait .jump {display:flex;align-items:center;gap:4px;margin-left:auto}
 .att-portrait .jump button {font-weight:620;min-height:40px;color:var(--muted);font-size:.92em;padding:0 10px;border-radius:7px;white-space:nowrap}
 .att-portrait .jump button:hover {color:var(--pine);background:#ecf7f1}
@@ -23,8 +18,7 @@
 .att-portrait .att-stack h2 {display:flex;align-items:center;gap:10px;min-width:0;font-size:1.24em;overflow-wrap:anywhere}
 .att-portrait .att-stack h2 small {color:var(--pine);font-weight:600;font-size:.85em;white-space:nowrap}
 .att-portrait .att-stack .att-month h2 {display:block;min-width:7.3em}
-.att-portrait .att-stack :is(.mode,.button-group,.att-split,.att-toolbar .caption) {margin-left:auto}
-.att-portrait .mode button[aria-pressed=true] {background:var(--wash);border-color:var(--active)}
+.att-portrait .att-stack :is(.att-split,.att-toolbar .caption) {margin-left:auto}
 .att-portrait .att-stack .att-days {grid-auto-rows:clamp(3.8em,4.1dvh,80px);background:var(--pale)}
 .att-portrait .att-days>*:nth-child(7n) {border-right:none}
 .att-portrait .att-days button {padding:7px 10px;gap:1px}
@@ -36,7 +30,6 @@
 .att-portrait .att-days .record-label {font-size:.914em;margin-left:4px}
 
 .att-portrait .edit .date {font-weight:600;color:var(--muted);font-size:1.05em;max-width:50%;overflow-wrap:anywhere}
-.att-portrait .button-group {display:flex;align-items:center;gap:9px;flex-wrap:wrap;justify-content:flex-end}
 .att-portrait .button-group .work-primary {min-width:102px}
 .att-portrait .button-group .att-danger {padding-right:10px;margin-left:0}
 .att-portrait .att-stack .att-fields {
@@ -87,7 +80,7 @@
 @media (max-width:940px) {
   .att-root.att-stack {--att-pad:min(var(--gap),14px);--att-space:min(var(--gap),12px)}
   .att-portrait .work-bar {gap:12px}
-  .att-portrait .work-actions .mobile-students {width:155px}
+  .att-portrait .att-root .work-actions .mobile-students {width:165px}
   .att-portrait .jump {gap:0}
   .att-portrait .jump button {font-size:15px;padding:0 6px}
   .att-portrait .att-stack .att-fields {gap:var(--att-pad)}
@@ -102,8 +95,8 @@
   .att-portrait .work-bar {padding-block:5px;gap:6px}
   .att-portrait .jump {order:4;width:100%;justify-content:space-evenly;border-top:1px solid var(--rule);margin-bottom:-5px}
   .att-portrait .jump button {min-height:36px}
-  .att-portrait .work-actions {gap:3px}
-  .att-portrait .work-actions .mobile-students {width:auto;font-size:14px;padding-inline:4px}
+  .att-portrait .att-root .work-actions {gap:3px;flex:1}
+  .att-portrait .att-root .work-actions .mobile-students {width:100%;font-size:14px;padding-inline:4px}
   .att-portrait .work-actions button {width:32px}
   .att-portrait .att-stack .att-toolbar {gap:6px;min-height:54px;padding:9px}
   .att-portrait .att-stack h2 {font-size:1.13em}
@@ -115,7 +108,7 @@
   .att-portrait .att-days .record-label {margin-left:0;gap:3px;font-size:.85em}
   .att-portrait .att-days .num small,.att-portrait .history .att-toolbar .caption {display:none}
   .att-portrait .att-stack .att-fields {grid-template-columns:1fr;gap:16px;padding:12px}
-  .att-portrait .edit .date {max-width:100%;margin-left:auto}
+  .att-portrait .edit .date {font-size:.94em}
   .att-portrait .button-group {margin-top:6px;width:100%}
   .att-portrait .button-group .work-primary {min-width:64px}
   .att-portrait .button-group .att-danger {padding-right:0;margin-right:auto}

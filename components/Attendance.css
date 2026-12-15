@@ -65,10 +65,24 @@
 .att-notes button:hover {color:var(--pine)}
 .att-caption {font-size:var(--att-secondary);line-height:1.6;color:var(--muted);word-break:keep-all;overflow-wrap:anywhere}
 .att-missing-row {display:flex;align-items:center;flex-wrap:wrap;justify-content:space-between;gap:8px;padding:12px;border-bottom:1px solid var(--rule);overflow-wrap:anywhere}
-.att-layout {height:100%;display:grid;grid-template-columns:minmax(0,1.3fr) minmax(345px,1fr);gap:var(--gap)}
+.att-layout {height:100%;display:grid;grid-template-columns:minmax(0,1.25fr) clamp(185px,14.4vw,236px) minmax(375px,1fr);grid-template-rows:minmax(0,1fr);gap:var(--gap)}
+.att-layout>.roster {display:flex;width:100%;min-height:0}
+.roster-day {display:flex;align-items:center;justify-content:space-between;gap:4px;padding:8px 12px;background:var(--pale);border-bottom:1px solid var(--rule);color:var(--pine);font-size:var(--att-secondary)}
+.roster-day span {font-size:var(--att-caption);font-weight:600;color:var(--muted)}
+.att-layout .roster-list button {padding:0 7px;gap:6px}
+.roster-record {display:inline-flex;align-items:center;gap:4px;white-space:nowrap}
+.att-root .att-student-picker {gap:6px;margin-left:0;max-width:100%}
+.att-root .att-student-picker .mobile-students {display:block;min-width:0;width:190px;text-overflow:ellipsis}
+.att-student-picker button {padding:0;width:var(--control-height);flex:none}
+.att-student-picker button:disabled {opacity:.48}
+.att-layout .att-student-picker {display:none}
+.att-root .button-group {display:flex;align-items:center;gap:8px;flex-wrap:wrap;justify-content:flex-end;margin-left:auto}
+.att-root .mode {margin-left:auto}
+.att-root .mode button[aria-pressed=true] {background:var(--wash);border-color:var(--active)}
 .att-calendar,.att-editor {display:flex;flex-direction:column;container-type:inline-size}
-.att-calendar .att-toolbar {justify-content:flex-start}
-.att-calendar .att-toolbar .work-button:last-child {margin-left:auto}
+.att-calendar .att-toolbar {justify-content:flex-start;flex-wrap:wrap}
+.att-editor .att-toolbar {flex-wrap:wrap}
+.att-editor .att-student-name {display:flex;align-items:center;gap:7px}
 .att-week,.att-days {display:grid;grid-template-columns:repeat(7,minmax(0,1fr));user-select:none}
 .att-week {text-align:center;color:var(--ink);font-size:var(--att-secondary);font-weight:650;background:var(--pale);padding:8px 0;flex:none;border-bottom:1px solid var(--rule)}
 .att-days {grid-auto-rows:minmax(4em,1fr);flex:1 0 auto;background:#fafcfb}
@@ -105,6 +119,8 @@
 .att-note input {margin-top:8px;display:block;width:100%;font-weight:500;padding:10px 12px;border-radius:8px;border:1px solid #bacec4;min-height:var(--control-height)}
 .att-note input::placeholder {color:#60766c}
 @container (max-width:535px) {
+  .att-editor .att-toolbar {gap:6px;padding:10px}
+  .att-editor .button-group .work-button {padding-inline:9px;gap:3px}
   .att-day-mark>span+span {display:none}
   .att-calendar .att-toolbar {gap:4px;padding:10px 8px;flex-wrap:wrap}
   .att-calendar .att-month {gap:2px}
@@ -117,6 +133,11 @@
 }
 @container attendance (max-width:1100px) {
   .att-register th[data-weekday] b {font-size:min(1em,1rem);font-weight:650}
+}
+@container attendance (max-width:970px) {
+  .att-layout {grid-template-columns:minmax(0,1.1fr) minmax(345px,1fr)}
+  .att-layout>.roster,.att-layout .att-student-name {display:none}
+  .att-layout .att-student-picker {display:flex}
 }
 @container attendance (max-width:785px) {
   .att-layout {grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr)}

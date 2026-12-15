@@ -4,6 +4,7 @@ import './EvaluationReview.css';
 import SeteukBatchModal from './SeteukBatchModal';
 import { SubjectSelect, SubjectSettingsContext } from './SubjectSelect';
 import { subjectStyle } from '../utils/subjectColors';
+import { byStudentNumber } from '../utils/studentOrder';
 import { useBasicSchedule } from '../hooks/useBasicSchedule';
 import { StudentNumber } from './StudentNumber';
 import React, { useState, useEffect, useMemo, useRef } from 'react';
@@ -849,6 +850,7 @@ const EvaluationEntry = ({ students, assessments, evaluations, onSave, navigateT
     const isMissing = ({id}: Student) => isUnrecorded(score(id));
     const missing = sorted.filter(isMissing);
     const visible = missingOnly ? missing : sorted;
+    const highlightedId = visible.find(s => s.id === activeStudent)?.id ?? visible[0]?.id;
     const midpoint = Math.ceil(visible.length / 2);
     const groups = twoColumns && visible.length > 1 ? [visible.slice(0, midpoint), visible.slice(midpoint)] : [visible];
 
@@ -940,7 +942,7 @@ const EvaluationEntry = ({ students, assessments, evaluations, onSave, navigateT
         const except = current?.level === 'none' && current.exceptionReason !== undefined;
         const title = number + '번 ' + name.hangul;
         return <div role="group" aria-label={title} key={id}
-            className={'ev-line' + (activeStudent === id ? ' ev-active' : '')}
+            className={'ev-line' + (highlightedId === id ? ' ev-active' : '')}
             onFocus={() => setActiveStudent(id)}>
             <StudentNumber student={student}/>
             <strong title={title}><span>{name.hangul}</span>{isMissing(student) && <small>미입력</small>}</strong>
@@ -1081,9 +1083,6 @@ const SemesterSwitch = ({ value, onChange, disabled }: {
         )}
     </div>
 );
-
-const byStudentNumber = (a: Student, b: Student) =>
-    String(a.number).localeCompare(String(b.number), 'ko', { numeric: true });
 
 const inlineRosterQuery = '(max-width: 1150px), (max-height: 530px)';
 

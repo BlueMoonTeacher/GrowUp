@@ -31,7 +31,6 @@ export const useAppLogic = () => {
     const { showAlert, showConfirm } = useModal();
     const [view, setView] = useState<View>('dashboard');
     const [students, setStudents] = useState<Student[]>([]);
-    const [selectedStudent, setSelectedStudent] = useState<Student | null>(null);
     const [editingStudent, setEditingStudent] = useState<Student | null>(null);
     const [isLoading, setIsLoading] = useState(false);
     const [isClassSwitching, setIsClassSwitching] = useState(false);
@@ -70,6 +69,8 @@ export const useAppLogic = () => {
             setStudents(filtered);
         } catch (error) {
             console.error("Error fetching students:", error);
+            setStudents([]);
+            await showAlert("학생 명단을 불러오지 못했습니다. 연결을 확인하고 새로고침해 주세요.");
         }
     };
 
@@ -239,7 +240,6 @@ export const useAppLogic = () => {
         await firestore.collection('users').doc(user.uid).collection('students').doc(id).update({ attendanceRecords });
         const merge = (student: Student) => student.id === id ? { ...student, attendanceRecords } : student;
         setStudents(prev => prev.map(merge));
-        setSelectedStudent(prev => prev && merge(prev));
     };
 
     const handleUpdateStudent = async (updatedStudent: Student) => {
@@ -252,9 +252,6 @@ export const useAppLogic = () => {
             await firestore.collection('users').doc(user.uid).collection('students').doc(id).set(studentData);
 
             setStudents(prev => prev.map(s => s.id === updatedStudent.id ? updatedStudent : s));
-            if (selectedStudent?.id === updatedStudent.id) {
-                setSelectedStudent(updatedStudent);
-            }
             setView('dashboard');
             setEditingStudent(null);
         } catch (error) {
@@ -275,9 +272,6 @@ export const useAppLogic = () => {
                 await firestore.collection('users').doc(user.uid).collection('students').doc(studentId).delete();
 
                 setStudents(prev => prev.filter(s => s.id !== studentId));
-                if (selectedStudent?.id === studentId) {
-                    setSelectedStudent(null);
-                }
                 setEditingStudent(null);
                 setView('dashboard');
                 await showAlert("학생 정보가 삭제되었습니다.");
@@ -303,11 +297,7 @@ export const useAppLogic = () => {
                 const newRecords = [...(studentToUpdate.behaviorRecords || []), fullRecord];
                 await studentRef.update({ behaviorRecords: newRecords });
 
-                const updatedStudents = students.map(s => s.id === studentId ? { ...s, behaviorRecords: newRecords } : s);
-                setStudents(updatedStudents);
-                if (selectedStudent?.id === studentId) {
-                    setSelectedStudent(prev => prev ? { ...prev, behaviorRecords: newRecords } : null);
-                }
+                setStudents(prev => prev.map(s => s.id === studentId ? { ...s, behaviorRecords: newRecords } : s));
             }
         } catch (error) {
             console.error("Error adding behavior record:", error);
@@ -324,11 +314,7 @@ export const useAppLogic = () => {
                 const newRecords = (studentToUpdate.behaviorRecords || []).filter(r => r.id !== recordId);
                 await studentRef.update({ behaviorRecords: newRecords });
 
-                const updatedStudents = students.map(s => s.id === studentId ? { ...s, behaviorRecords: newRecords } : s);
-                setStudents(updatedStudents);
-                if (selectedStudent?.id === studentId) {
-                    setSelectedStudent(prev => prev ? { ...prev, behaviorRecords: newRecords } : null);
-                }
+                setStudents(prev => prev.map(s => s.id === studentId ? { ...s, behaviorRecords: newRecords } : s));
             }
         } catch (error) {
             console.error("Error deleting behavior record:", error);
@@ -488,7 +474,6 @@ export const useAppLogic = () => {
                 || normalizedSettings.class !== settings.class;
             if (activeClassChanged) {
                 await fetchStudents(user.uid, normalizedSettings.schoolYear || '', normalizedSettings.grade, normalizedSettings.class);
-                setSelectedStudent(null);
                 setView('dashboard');
             }
 
@@ -559,7 +544,6 @@ export const useAppLogic = () => {
             await fetchStudents(user.uid, entry.schoolYear, entry.grade, entry.class);
 
             setSettings(nextSettings);
-            setSelectedStudent(null);
             setEditingStudent(null);
             setView('dashboard');
         } catch (error) {
@@ -574,10 +558,6 @@ export const useAppLogic = () => {
         auth.signOut();
     };
 
-    const onSelectStudent = (student: Student) => {
-        setSelectedStudent(student);
-    };
-
     return {
         user,
         authLoading,
@@ -588,8 +568,6 @@ export const useAppLogic = () => {
         view,
         setView,
         students,
-        selectedStudent,
-        onSelectStudent,
         editingStudent,
         setEditingStudent,
         settings,

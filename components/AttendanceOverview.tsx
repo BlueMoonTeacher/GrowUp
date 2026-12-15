@@ -1,5 +1,6 @@
 import './Attendance.css';
 import { StudentNumber } from './StudentNumber';
+import { byStudentNumber } from '../utils/studentOrder';
 import React, { useRef, useEffect, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Student, AttendanceRecord, AttendanceType, AttendanceCategory } from '../types';
@@ -36,6 +37,7 @@ interface AttendanceRecordGroup {
 const getRecordContentKey = (record: AttendanceRecord) => JSON.stringify({
   type: record.type,
   category: record.category,
+  authorizedReason: record.authorizedReason,
   note: record.note?.trim() || '',
 });
 
@@ -154,13 +156,7 @@ const AttendanceOverview = ({ students, settings, onSelectStudent, onUpdateStude
     return () => observer.disconnect();
   }, [daysInMonth]);
 
-  const sortedStudents = useMemo(() => {
-    return [...students].sort((a, b) => {
-      const numA = parseInt(a.number, 10) || Infinity;
-      const numB = parseInt(b.number, 10) || Infinity;
-      return numA - numB;
-    });
-  }, [students]);
+  const sortedStudents = useMemo(() => [...students].sort(byStudentNumber), [students]);
 
   const monthlyRecordsByStudent = useMemo(() => {
     const map = new Map<string, AttendanceRecord[]>();

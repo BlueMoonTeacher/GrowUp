@@ -2,9 +2,10 @@ import './Attendance.css';
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { StudentNumber } from './StudentNumber';
+import { StudentRoster, type StudentSort } from './StudentRoster';
 import { AttendanceMark } from './AttendanceMark';
 import {
-  Arrow, AttendanceFollowUp, PortraitToolbar, RecordLabel, formatSchoolDay,
+  Arrow, AttendanceFollowUp, AttendanceToolbar, AttendanceStudentPicker, RecordLabel, formatSchoolDay,
   pendingDocuments, type PendingDocument,
 } from './AttendancePortrait';
 import type { Student, AttendanceRecord, AttendanceType, AttendanceCategory } from '../types';
@@ -16,6 +17,9 @@ interface AttendanceLogProps {
   student: Student;
   students: Student[];
   toolbar: HTMLDivElement | null;
+  portrait: boolean;
+  sortOrder: StudentSort;
+  onSort: (order: StudentSort) => void;
   onSelectStudent: (student: Student) => void;
   onOverview: () => void;
   onUpdateStudent: (student: Student) => Promise<void>;
@@ -42,8 +46,9 @@ function readFields(record?: AttendanceRecord): FormFields {
   if (!record) return { type: '결석', category: '질병', sub: AUTHORIZED_SUB_TYPES[0], note: '', documents: documentsFor('질병') };
   const { type, category, note, documents = [] } = record;
   const names = documents.map(d => d.name).join(' ');
-  const sub = names.includes('체험학습') ? '교외체험학습' : names.includes(MEDICAL_FORM) ? '법정감염병'
-    : names.includes('대회') ? '대회참가' : names.includes('경조사') ? '경조사' : '기타';
+  // 예전 기록에는 사유가 없으므로 제출 서류명에서 확인 가능한 범위까지만 복원한다.
+  const sub = record.authorizedReason || (names.includes('체험학습') ? '교외체험학습' : names.includes(MEDICAL_FORM) ? '법정감염병'
+    : names.includes('대회') ? '대회참가' : names.includes('경조사') ? '경조사' : '기타');
   return { type, category, note: note || '', documents, sub };
 }
 
@@ -60,14 +65,13 @@ function dateKey(date: Date) {
 }
 
 const AttendanceLog = ({
-  student, students, toolbar, onSelectStudent, onOverview, onUpdateStudent, settings,
+  student, students, toolbar, portrait, sortOrder, onSort, onSelectStudent, onOverview, onUpdateStudent, settings,
 }: AttendanceLogProps): React.ReactElement => {
   const { showAlert, showConfirm, showToast } = useModal();
-  const portrait = !!toolbar;
   const root = useRef<HTMLDivElement>(null);
   const calendarRef = useRef<HTMLDivElement>(null);
   const [currentDate, setCurrentDate] = useState(new Date());
-  const [selectedDates, setSelectedDates] = useState<Set<string>>(() => new Set(portrait ? [dateKey(currentDate)] : []));
+  const [selectedDates, setSelectedDates] = useState<Set<string>>(() => new Set([dateKey(currentDate)]));
   const [multiple, setMultiple] = useState(false);
   const [dragStartDay, setDragStartDay] = useState<number | null>(null);
   const [dragEndDay, setDragEndDay] = useState<number | null>(null);
@@ -114,16 +118,8 @@ const AttendanceLog = ({
     setMultiple(false);
     setDragStartDay(null);
     setDragEndDay(null);
-    setIsMobileCalendarOpen(true);
-    setSelectedDates(portrait ? new Set([primary]) : new Set());
+    setSelectedDates(new Set([primary]));
   }, [student.id]);
-
-  useEffect(() => {
-    if (portrait) {
-      if (!selected.length) setSelectedDates(new Set([primary]));
-      setMultiple(selected.length > 1);
-    }
-  }, [portrait]);
 
   useEffect(() => {
     if (!receipt) return;
@@ -148,32 +144,28 @@ const AttendanceLog = ({
     if (owner.id !== student.id) onSelectStudent(owner);
     if (reveal) requestAnimationFrame(() => jump('edit'));
   };
+  const changeStudent = (owner: Student) => {
+    if (owner.id !== student.id) void openRecord(owner, primary);
+  };
   const switchMonth = async (date: Date) => {
-    if (portrait && !await mayLeave()) return;
+    if (!await mayLeave()) return;
     setCurrentDate(date);
-    if (portrait) openOne(dateKey(date));
-    else clear();
+    openOne(dateKey(date));
   };
-  const clear = () => {
-    setDraft(null);
-    setSelectedDates(new Set());
-    setIsMobileCalendarOpen(true);
-  };
-  const selectDate = (date: string) => {
+  const selectDate = async (date: string) => {
     if (saving) return;
-    if (portrait && !multiple) {
-      if (primary !== date) void openRecord(student, date);
+    if (!multiple) {
+      if (primary !== date) {
+        if (!await mayLeave()) return;
+        openOne(date);
+      }
+      setIsMobileCalendarOpen(false);
       return;
     }
-    setIsMobileCalendarOpen(false);
     const next = new Set(selectedDates);
     if (next.has(date)) next.delete(date);
     else next.add(date);
-    if (!next.size) {
-      if (!portrait) clear();
-      return;
-    }
-    setSelectedDates(next);
+    if (next.size) setSelectedDates(next);
   };
 
   useEffect(() => {
@@ -181,17 +173,17 @@ const AttendanceLog = ({
     const finish = () => {
       const from = Math.min(dragStartDay, dragEndDay);
       const to = Math.max(dragStartDay, dragEndDay);
-      const next = new Set(!portrait || multiple ? selectedDates : []);
+      const next = new Set(multiple ? selectedDates : []);
       for (let d = from; d <= to; d++) next.add(getDateStr(d));
       setSelectedDates(next);
-      setMultiple(portrait && next.size > 1);
+      setMultiple(next.size > 1);
       setIsMobileCalendarOpen(false);
       setDragStartDay(null);
       setDragEndDay(null);
     };
     window.addEventListener('mouseup', finish);
     return () => window.removeEventListener('mouseup', finish);
-  }, [dragStartDay, dragEndDay, prefix, selectedDates, multiple, portrait]);
+  }, [dragStartDay, dragEndDay, prefix, selectedDates, multiple]);
 
   const handleMouseDown = (day: number, e: React.MouseEvent) => {
     if (e.shiftKey && e.button === 0 && !saving) {
@@ -206,26 +198,26 @@ const AttendanceLog = ({
 
   const handleSave = async (nextStudent?: Student) => {
     if (saving || !selected.length) return;
-    if (portrait && selected.length > 1 && selected.some(date => recordsMap[date]) &&
+    if (selected.length > 1 && selected.some(date => recordsMap[date]) &&
       !await showConfirm('선택한 날짜에 기존 기록이 있습니다. ' + selected.length + '일을 같은 내용으로 저장할까요?', '출결 일괄 저장', '저장')) return;
     const others = (student.attendanceRecords || []).filter(r => !selectedDates.has(r.date));
-    const records = selected.map(date => ({
-      ...recordsMap[date],
-      id: recordsMap[date]?.id || Math.random().toString(36).slice(2, 11), date,
-      type: formType, category: formCategory, note: formNote, documents: formDocs,
-    }));
+    const records = selected.map(date => {
+      const record: AttendanceRecord = {
+        ...recordsMap[date],
+        id: recordsMap[date]?.id || Math.random().toString(36).slice(2, 11), date,
+        type: formType, category: formCategory, note: formNote, documents: formDocs,
+      };
+      if (formCategory === '인정') record.authorizedReason = authorizedSubCategory;
+      else delete record.authorizedReason;
+      return record;
+    });
     setSaving(true);
     try {
       await onUpdateStudent({ ...student, attendanceRecords: [...others, ...records] });
-      setDraft(null);
       if (receipt?.studentId === student.id && selectedDates.has(receipt.date)) setReceipt(null);
-      if (portrait) {
-        openOne(primary);
-        showToast(student.name.hangul + ' · ' + (selected.length === 1 ? formatSchoolDay(primary) : selected.length + '일') + ' ' + formType + ' 저장됨');
-        if (nextStudent) onSelectStudent(nextStudent);
-      } else {
-        await showAlert(`${selected.length}건의 출결 기록이 저장되었습니다.`);
-      }
+      openOne(primary);
+      showToast(student.name.hangul + ' · ' + (selected.length === 1 ? formatSchoolDay(primary) : selected.length + '일') + ' ' + formType + ' 저장됨');
+      if (nextStudent) onSelectStudent(nextStudent);
     } catch {
       await showAlert('출결을 저장하지 못했습니다. 다시 시도해 주세요.');
     } finally {
@@ -240,8 +232,7 @@ const AttendanceLog = ({
     setSaving(true);
     try {
       await onUpdateStudent({ ...student, attendanceRecords: (student.attendanceRecords || []).filter(r => !selectedDates.has(r.date)) });
-      if (portrait) openOne(primary);
-      else clear();
+      openOne(primary);
       setReceipt(null);
     } catch {
       await showAlert('출결 기록을 삭제하지 못했습니다. 다시 시도해 주세요.');
@@ -320,16 +311,17 @@ const AttendanceLog = ({
           <h2 aria-live="polite">{year}년 {month + 1}월</h2>
           <button aria-label="다음 달" onClick={() => switchMonth(new Date(year, month + 1, 1))}><Arrow/></button>
         </div>
-        <button className="work-button" onClick={() => switchMonth(new Date())}>{portrait ? '오늘' : '이번 달'}</button>
-        {portrait ? <div className="mode">
-          <button className="work-button" aria-pressed={multiple}
+        <button className="work-button" onClick={() => switchMonth(new Date())}>오늘</button>
+        <div className="mode">
+          <button className="work-button" title="Shift 키를 누르고 드래그해도 여러 날짜를 선택할 수 있습니다." aria-pressed={multiple}
             onClick={() => {
               if (multiple) setSelectedDates(new Set([primary]));
               setMultiple(!multiple);
             }}>
             {multiple ? '여러 날짜 선택 중 · ' + selected.length + '일' : '여러 날짜 선택'}
           </button>
-        </div> : selected.length > 0 && <button className="att-mobile work-button" onClick={() => setIsMobileCalendarOpen(false)}>선택 완료</button>}
+        </div>
+        {!portrait && <button className="att-mobile work-button" onClick={() => setIsMobileCalendarOpen(false)}>선택 완료</button>}
       </div>
       <div className="att-week">{['일','월','화','수','목','금','토'].map(day => <span key={day}>{day}</span>)}</div>
       <div className="att-days" ref={calendarRef}>
@@ -406,26 +398,36 @@ const AttendanceLog = ({
     </div>
   );
 
-  if (toolbar) {
-    const next = students[studentIndex + 1];
+  const tabs = toolbar && createPortal(
+    <AttendanceToolbar portrait={portrait} busy={saving} pendingCount={pending.length} onJump={jump}
+      onOverview={async () => { if (await mayLeave()) onOverview(); }} />, toolbar);
+  const picker = <AttendanceStudentPicker students={students} index={studentIndex} busy={saving} date={primary} onStudent={changeStudent}/>;
+  const next = students[studentIndex + 1];
+  const selectedLabel = selected.length > 1
+    ? (month + 1) + '월 ' + selected.map(d => Number(d.slice(-2))).join('·') + '일'
+    : formatSchoolDay(primary);
+  const remove = selected.some(date => recordsMap[date]) &&
+    <button className="att-danger att-link" onClick={handleDelete}>기록 삭제</button>;
+  const saveActions = (
+    <div className="button-group">
+      {portrait && remove}
+      {next && selected.length === 1 && <button className="work-button" onClick={() => handleSave(next)}>저장 후 다음 학생<Arrow/></button>}
+      <button className="work-button work-primary" title="저장 (Ctrl / ⌘ + S)" onClick={save}>
+        {saving ? '저장 중' : selected.length > 1 ? selected.length + '일 저장' : portrait ? '저장' : '저장하기'}
+      </button>
+    </div>
+  );
+
+  if (portrait) {
     return <>
-      {createPortal(<PortraitToolbar students={students} index={studentIndex} busy={saving} pendingCount={pending.length}
-        onStudent={owner => openRecord(owner, primary)} onJump={jump}
-        onOverview={async () => { if (await mayLeave()) onOverview(); }} />, toolbar)}
+      {tabs}
       <div className="att-root att-stack" ref={root} onKeyDown={hotkey} aria-busy={saving} inert={saving}>
         {calendar}
         <section className="att-sheet edit">
           <div className="att-toolbar">
-            <h2><StudentNumber student={student} withUnit/> {student.name.hangul}</h2>
-            <strong className="date" aria-live="polite">{selected.length > 1 ?
-              (month + 1) + '월 ' + selected.map(d => Number(d.slice(-2))).join('·') + '일' : formatSchoolDay(primary)}</strong>
-            <div className="button-group">
-              {selected.some(date => recordsMap[date]) && <button className="att-danger att-link" onClick={handleDelete}>기록 삭제</button>}
-              {next && selected.length === 1 && <button className="work-button" onClick={() => handleSave(next)}>저장 후 다음 학생<Arrow/></button>}
-              <button className="work-button work-primary" title="저장 (Ctrl / ⌘ + S)" onClick={save}>
-                {saving ? '저장 중' : selected.length > 1 ? selected.length + '일 저장' : '저장'}
-              </button>
-            </div>
+            <strong className="date" aria-live="polite">{selectedLabel}</strong>
+            {picker}
+            {saveActions}
           </div>
           <div className="att-fields"><div className="edit-fields">{options}</div>{documents}</div>
         </section>
@@ -440,43 +442,40 @@ const AttendanceLog = ({
     </>;
   }
 
-  return (
-    <div className="att-root" onKeyDown={hotkey}>
-      <div className="att-layout" data-calendar={isMobileCalendarOpen || !selected.length}>
+  return <>
+    {tabs}
+    <div className="att-root" onKeyDown={hotkey} aria-busy={saving} inert={saving}>
+      <div className="att-layout" data-calendar={isMobileCalendarOpen}>
         {calendar}
+        <StudentRoster students={students} selected={student} onSelect={changeStudent} sortOrder={sortOrder} onSort={onSort} date={primary}/>
         <section className="att-editor att-sheet">
           <div className="att-toolbar">
-            <div><h3><StudentNumber student={student} withUnit/> {student.name.hangul}</h3>
-            <p aria-live="polite">{selected.length > 1 ? `${selected.length}일 선택됨` : selected.length ? `${month + 1}월 ${Number(selected[0].slice(-2))}일 출결 기록` : `${month+1}월 출결 기록`}</p></div>
-            <button className="work-button work-primary" disabled={!selected.length || saving} onClick={save} title="저장하기 (Ctrl / ⌘ + S)">
-              <svg viewBox="0 0 24 24"><path d="M4 3h12l5 5v13H3V3zm3 0v6h9V3M7 21v-7h10v7"/></svg>
-              {saving ? '저장 중' : '저장하기'}
-            </button>
-          </div>
-          {!selected.length ? <div className="att-fields">
-            <p>달력에서 출결을 입력할 날짜를 선택하세요.</p>
-            <p className="att-help">여러 날짜를 누르거나 Shift 키를 누른 채 드래그하면 한 번에 입력할 수 있습니다.</p>
-            <h4>이달의 기록 {monthEntries.length}건</h4>
-            {monthEntries.map(record => <button key={record.date} className="att-entry" onClick={() => selectDate(record.date)}>
-              <span>{month + 1}월 {Number(record.date.slice(-2))}일</span>
-              <AttendanceMark type={record.type} category={record.category}/>
-              <b>{record.type} · {record.category}</b>
-              <svg viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></svg>
-            </button>)}
-          </div> : <div className="att-fields">
-            <div className="att-inline">
-              <button className="att-mobile work-button" onClick={() => setIsMobileCalendarOpen(true)}>달력 열기</button>
-              <button className="att-link" onClick={clear}>선택 해제</button>
-              {selected.some(date => recordsMap[date]) && <button disabled={saving} className="att-link att-danger" onClick={handleDelete}>선택된 기록 삭제</button>}
+            <div aria-live="polite">
+              <p>{selectedLabel}</p>
+              <h3 className="att-student-name"><StudentNumber student={student} withUnit/> {student.name.hangul}</h3>
             </div>
-            {selected.length > 1 && <p className="att-help">{selected.map(d => Number(d.slice(-2)) + '일').join(', ')}</p>}
+            <button className="att-mobile work-button" onClick={() => setIsMobileCalendarOpen(true)}>달력 열기</button>
+            {picker}
+            {saveActions}
+          </div>
+          <div className="att-fields">
             {options}
             {documents}
-          </div>}
+            {remove && <div className="att-inline">{remove}</div>}
+            {monthEntries.length > 0 && <>
+              <h4>이달의 기록 {monthEntries.length}건</h4>
+              {monthEntries.map(record => <button key={record.date} className="att-entry" onClick={() => openRecord(student, record.date)}>
+                <span>{month + 1}월 {Number(record.date.slice(-2))}일</span>
+                <AttendanceMark type={record.type} category={record.category}/>
+                <b>{record.type} · {record.category}</b>
+                <Arrow/>
+              </button>)}
+            </>}
+          </div>
         </section>
       </div>
     </div>
-  );
+  </>;
 };
 
 export default AttendanceLog;

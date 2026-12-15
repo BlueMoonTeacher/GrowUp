@@ -20,6 +20,7 @@ RUN npm ci --omit=dev --no-audit --no-fund
 
 COPY --from=build /app/dist ./dist
 COPY server.mjs ./server.mjs
+COPY constants/geminiModels.js ./constants/geminiModels.js
 COPY services/geminiGateway.mjs ./services/geminiGateway.mjs
 COPY services/dotBrief.mjs ./services/dotBrief.mjs
 

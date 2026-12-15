@@ -21,10 +21,12 @@ View your app in AI Studio: https://ai.studio/apps/b162ce2d-c429-4ae9-9e43-06a9b
 Gemini 기능은 로그인 후 설정 화면에 등록한 교사 개인 API 키를 사용합니다.
 학생자료를 처리할 때에는 결제 수단이 연결된 Google Cloud 프로젝트에서 발급한 유료 서비스 키를 사용하세요.
 
-- 기본 모델: `gemini-3.8-flash` (GA)
+- 모델을 처음 설정할 때는 `gemini-4-hydrogen`을 기본으로 사용합니다. 기존 선택은 유지합니다.
+- 설정을 열면 저장한 키로 [Google 모델 목록](https://aistudio.google.com/api-reference/models)을 조회합니다. 목록에는 앱에서 지원하는 범용 모델 중 `generateContent`를 제공하는 모델을 표시합니다. 조회가 실패하면 기본 목록을 사용합니다.
+- [Google이 자동으로 연결하는 이전 모델](https://aistudio.google.com/docs/deprecations)은 설정에서 화살표로 표시합니다. 연결 확인은 선택한 모델에만 짧은 테스트 요청을 보냅니다.
 - 교사 API 키는 Cloud Run API가 Firebase ID 토큰을 확인한 뒤 Cloud KMS로 암호화합니다.
 - 암호문은 `_privateGeminiCredentials/{uid}`에 저장되며 클라이언트의 Firestore 규칙에서는 접근할 수 없습니다.
-- AI 호출 시에만 서버 메모리에서 키를 복호화하며 프롬프트·응답·키를 서버 로그에 기록하지 않습니다.
+- 모델 목록 조회와 AI 호출 시에만 서버 메모리에서 키를 복호화하며 프롬프트·응답·키를 서버 로그에 기록하지 않습니다.
 
 ## Deployment projects
 

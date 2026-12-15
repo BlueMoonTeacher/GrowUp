@@ -1,7 +1,37 @@
+import { isGeminiModelId, knownGeminiModels, selectableGeminiModels } from '../constants/geminiModels.js';
+
 // Credentials are opaque: Google can change their prefix and encoded length.
 // This checks safe transport only; Gemini remains responsible for authentication.
 export function isValidGeminiKeyInput(value) {
   return typeof value === 'string' && /^[\x21-\x7e]{20,2048}$/.test(value);
+}
+
+async function listContentModels(ai) {
+  const available = new Set();
+  const models = await ai.models.list({ config: { pageSize: 100, httpOptions: { timeout: 10000 } } });
+  for await (const model of models) {
+    if (model.name && model.supportedActions?.includes('generateContent')) {
+      available.add(model.name.replace(/^models\//, ''));
+    }
+  }
+  return available;
+}
+
+export async function listGeminiModels(ai) {
+  return selectableGeminiModels([...await listContentModels(ai)]);
+}
+
+// Keep automatic 404 recovery on the existing Flash tiers. Never upgrade to a reasoning tier implicitly.
+const fallbackModels = ['gemini-3.8-flash', 'gemini-3.6-flash', 'gemini-3.5-flash-lite', 'gemini-4-hydrogen'];
+
+export async function generateGemini(ai, request, strict = false) {
+  const { model } = request;
+  if (!isGeminiModelId(model) || (!knownGeminiModels.has(model) && !(await listGeminiModels(ai)).includes(model))) {
+    throw Object.assign(new Error('Unsupported model'), { status: 404 });
+  }
+  // A connection check must succeed on the requested model itself.
+  if (strict) return ai.models.generateContent(request);
+  return generateWithModelFallback(ai, request, fallbackModels);
 }
 
 export async function generateWithModelFallback(ai, request, supportedModels) {
@@ -10,13 +40,7 @@ export async function generateWithModelFallback(ai, request, supportedModels) {
   } catch (error) {
     // Retry only missing models, never invalid keys, quota errors or bad inputs.
     if (Number(error?.status) !== 404) throw error;
-    const available = new Set();
-    const models = await ai.models.list();
-    for await (const model of models) {
-      if (model.supportedActions?.includes('generateContent')) {
-        available.add(model.name?.replace(/^models\//, ''));
-      }
-    }
+    const available = await listContentModels(ai);
     const fallback = [...supportedModels].find(model => model !== request.model && available.has(model));
     if (!fallback) throw error;
     // thinkingLevel and thinkingBudget are model-family specific and can be rejected by the fallback.

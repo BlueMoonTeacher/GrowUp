@@ -811,6 +811,21 @@ type EntryChange = { level: EvaluationLevel, exceptionReason?: EvaluationExcepti
 
 const isUnrecorded = (record?: EntryChange) => !record?.level || (record.level === 'none' && !record.exceptionReason);
 
+function groupEntryStudents(students: Student[]) {
+    const boys: Student[] = [], girls: Student[] = [], unassigned: Student[] = [];
+    for (const student of students) {
+        const gender = student.gender?.trim();
+        if (gender?.startsWith('남')) boys.push(student);
+        else if (gender?.startsWith('여')) girls.push(student);
+        else unassigned.push(student);
+    }
+    return [
+        { title: '남학생', members: boys },
+        { title: '여학생', members: girls },
+        { title: '성별 미지정', members: unassigned },
+    ];
+}
+
 const EvaluationEntry = ({ students, assessments, evaluations, onSave, navigateToAssessmentId, navigate }: {
     students: Student[],
     assessments: Assessment[],
@@ -851,8 +866,13 @@ const EvaluationEntry = ({ students, assessments, evaluations, onSave, navigateT
     const missing = sorted.filter(isMissing);
     const visible = missingOnly ? missing : sorted;
     const highlightedId = visible.find(s => s.id === activeStudent)?.id ?? visible[0]?.id;
-    const midpoint = Math.ceil(visible.length / 2);
-    const groups = twoColumns && visible.length > 1 ? [visible.slice(0, midpoint), visible.slice(midpoint)] : [visible];
+    const sections = useMemo(() => groupEntryStudents(sorted), [sorted]);
+    // 미입력 학생이 한쪽에만 남아도 기존 열을 유지한다.
+    const paired = twoColumns && sections[0].members.length > 0 && sections[1].members.length > 0;
+    const groups = sections.map(({ title, members }) => ({
+        title, members: missingOnly ? members.filter(isMissing) : members,
+    })).filter(({ members }, index) => members.length || (paired && index < 2));
+    const rowOrder = groups.flatMap(group => group.members);
 
     useEffect(() => {
         const query = window.matchMedia('(min-width:1600px)');
@@ -936,6 +956,15 @@ const EvaluationEntry = ({ students, assessments, evaluations, onSave, navigateT
         </label>
     );
 
+    const focusGrade = (student: Student, column: number, offset: number) => {
+        const cells = roster.current?.querySelectorAll<HTMLButtonElement>('button[data-grade="' + column + '"]');
+        const target = cells?.[rowOrder.indexOf(student) + offset];
+        target?.focus();
+        return !!target;
+    };
+    const advanceAfterInput = (student: Student, column: number) => {
+        if (missingOnly && !focusGrade(student, column, 1)) focusGrade(student, column, -1);
+    };
     const row = (student: Student) => {
         const {id, number, name} = student;
         const current = score(id);
@@ -955,22 +984,21 @@ const EvaluationEntry = ({ students, assessments, evaluations, onSave, navigateT
                         if (!direction[e.key]) return;
                         e.preventDefault();
                         const [dy, dx] = direction[e.key];
-                        const cells = roster.current?.querySelectorAll<HTMLButtonElement>('button[data-grade="' + (i + dx) + '"]');
-                        cells?.[visible.indexOf(student) + dy]?.focus();
+                        focusGrade(student, i + dx, dy);
                     }}
-                    onClick={e => {
-                        const parent = e.currentTarget.parentElement!;
-                        if (missingOnly && level !== 'none') {
-                            const next = parent.nextElementSibling || parent.previousElementSibling;
-                            next?.querySelector<HTMLButtonElement>('button[data-grade="' + i + '"]')?.focus();
-                        }
+                    onClick={() => {
                         update(id, checked ? {level:'none'} : level === 'none' ? {level, exceptionReason:''} : {level});
+                        if (level !== 'none') advanceAfterInput(student, i);
                     }}>
                     <span>{checked && <EvalIcon name="check"/>}</span>
                 </button>;
             })}
             {except && <select required disabled={saving} aria-label={title + ' 미실시 사유'} value={current.exceptionReason || ''}
-                onChange={e => update(id, {level:'none', exceptionReason:e.currentTarget.value as EvaluationExceptionReason})}>
+                onChange={e => {
+                    const reason = e.currentTarget.value as EvaluationExceptionReason;
+                    update(id, {level:'none', exceptionReason:reason});
+                    if (reason) advanceAfterInput(student, grades.length - 1);
+                }}>
                 <option value="">미실시 사유 선택</option>
                 {Object.entries(EVALUATION_EXCEPTION_LABELS).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
             </select>}
@@ -1033,13 +1061,14 @@ const EvaluationEntry = ({ students, assessments, evaluations, onSave, navigateT
                             </select>
                         </label>
                     </div>
-                    <div className="ev-roster" ref={roster}>
-                        {visible.length ? groups.map((group, index) => <div className="ev-sheet" key={index}>
-                            <div className="ev-line ev-keys"><span>번호</span><span>이름</span>
+                    <div className={'ev-roster' + (paired ? ' ev-paired' : '')} ref={roster}>
+                        {visible.length ? groups.map(({ title, members }) => <section className="ev-sheet" key={title} aria-label={title}>
+                            <div className="ev-line ev-keys">
+                                <h3 data-gender={title}>{title} {members.length}명</h3>
                                 {grades.map(([level, label]) => <span key={level}>{label}</span>)}
                             </div>
-                            {group.map(row)}
-                        </div>) : <div className="ev-empty">
+                            {members.map(row)}
+                        </section>) : <div className="ev-empty">
                             {sorted.length ? <>모든 학생의 평가를 입력했습니다.
                                 <button className="work-button" onClick={() => setMissingOnly(false)}>전체 명단 보기</button>
                             </> : '등록된 학생이 없습니다.'}

@@ -5,7 +5,8 @@ import { getAuth } from 'firebase-admin/auth';
 import { FieldValue, getFirestore } from 'firebase-admin/firestore';
 import { KeyManagementServiceClient } from '@google-cloud/kms';
 import { GoogleGenAI } from '@google/genai';
-import { generateWithModelFallback, classifyGeminiError, isValidGeminiKeyInput, getGeminiQuotaDetails } from './services/geminiGateway.mjs';
+import { generateGemini, listGeminiModels, classifyGeminiError, isValidGeminiKeyInput, getGeminiQuotaDetails } from './services/geminiGateway.mjs';
+import { isGeminiModelId } from './constants/geminiModels.js';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -24,17 +25,6 @@ const auth = getAuth();
 const db = getFirestore();
 const kms = new KeyManagementServiceClient();
 const app = express();
-
-const supportedModels = new Set([
-  'gemini-3.8-flash',
-  'gemini-3.7-flash',
-  'gemini-3.6-flash',
-  'gemini-3.5-flash-lite',
-  'gemini-3.5-flash',
-  'gemini-3.1-pro-preview',
-  'gemini-2.5-flash',
-  'gemini-2.5-pro',
-]);
 
 const requestWindows = new Map();
 const rateLimitWindowMs = 60_000;
@@ -179,6 +169,26 @@ app.delete('/api/gemini-key', requireFirebaseUser, requireKmsConfiguration, asyn
   }
 });
 
+async function geminiClientFor(uid) {
+  const snapshot = await db.collection(credentialCollection).doc(uid).get();
+  const ciphertext = snapshot.data()?.ciphertext;
+  if (!ciphertext) return null;
+  // Cloud Run cuts requests at 300s; fail first so the client gets a readable error.
+  return new GoogleGenAI({ apiKey: await decryptApiKey(ciphertext), httpOptions: { timeout: geminiRequestTimeoutMs } });
+}
+
+app.get('/api/gemini/models', requireFirebaseUser, requireKmsConfiguration, enforceAiRateLimit, async (req, res) => {
+  let phase = 'credentials';
+  try {
+    const ai = await geminiClientFor(req.firebaseUser.uid);
+    if (!ai) return sendApiError(res, 412, 'gemini-key-required', '설정에서 개인 Gemini API 키를 먼저 등록해 주세요.');
+    phase = 'list';
+    return res.json({ models: await listGeminiModels(ai) });
+  } catch (error) {
+    return sendApiError(res, ...classifyGeminiError(error, phase));
+  }
+});
+
 app.post(
   '/api/gemini/generate',
   requireFirebaseUser,
@@ -187,36 +197,29 @@ app.post(
   enforceAiRateLimit,
   async (req, res) => {
     const { model, contents, config } = req.body || {};
-    if (!supportedModels.has(model)) {
+    if (!isGeminiModelId(model)) {
       return sendApiError(res, 400, 'unsupported-model', '지원하지 않는 Gemini 모델입니다.');
     }
     if (!contents || typeof contents !== 'object') {
       return sendApiError(res, 400, 'invalid-request', 'AI 요청 내용이 없습니다.');
     }
 
-    let plaintextKey = '';
     let phase = 'credentials';
     try {
-      const snapshot = await db.collection(credentialCollection).doc(req.firebaseUser.uid).get();
-      if (!snapshot.exists || !snapshot.data()?.ciphertext) {
+      const ai = await geminiClientFor(req.firebaseUser.uid);
+      if (!ai) {
         return sendApiError(res, 412, 'gemini-key-required', '설정에서 개인 Gemini API 키를 먼저 등록해 주세요.');
       }
-
-      plaintextKey = await decryptApiKey(snapshot.data().ciphertext);
-      // Cloud Run cuts requests at 300s; fail first so the client gets a readable error.
-      const ai = new GoogleGenAI({ apiKey: plaintextKey, httpOptions: { timeout: geminiRequestTimeoutMs } });
       phase = 'generate';
-      const response = await generateWithModelFallback(ai, { model, contents, config }, supportedModels);
+      const response = await generateGemini(ai, { model, contents, config }, req.body.exactModel === true);
       if (!response.text?.trim()) {
         return sendApiError(res, 422, 'gemini-empty-response', 'AI가 분석 결과를 반환하지 않았습니다. 이미지 내용을 확인하고 다시 시도해 주세요.');
       }
-      return res.json({ text: response.text });
+      return res.json({ text: response.text, modelVersion: response.modelVersion });
     } catch (error) {
       // Never log upstream messages: they may contain credentials or user content.
       console.error(JSON.stringify({ event: 'gemini-failure', phase, model, status: Number(error?.status || error?.code || 0), quota: getGeminiQuotaDetails(error) }));
       return sendApiError(res, ...classifyGeminiError(error, phase));
-    } finally {
-      plaintextKey = '';
     }
   },
 );

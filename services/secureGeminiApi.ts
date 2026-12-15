@@ -7,6 +7,7 @@ export interface GeminiKeyStatus {
 
 interface GeminiGenerateRequest {
   model: string;
+  exactModel?: boolean;
   contents: unknown;
   config?: unknown;
 }
@@ -82,8 +83,12 @@ export function deleteGeminiApiKey(): Promise<void> {
   return requestApi<void>('/api/gemini-key', { method: 'DELETE' });
 }
 
-export function generateGeminiContent(request: GeminiGenerateRequest): Promise<{ text: string }> {
-  return requestApi<{ text: string }>('/api/gemini/generate', {
+export function getGeminiModels(signal: AbortSignal) {
+  return requestApi<{ models: string[] }>('/api/gemini/models', { signal });
+}
+
+export function generateGeminiContent(request: GeminiGenerateRequest) {
+  return requestApi<{ text: string; modelVersion?: string }>('/api/gemini/generate', {
     method: 'POST',
     body: JSON.stringify(request),
   });

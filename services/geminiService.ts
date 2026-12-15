@@ -463,9 +463,9 @@ const PDF_CHUNK_CONCURRENCY = 3;
 const ASSESSMENT_MAX_OUTPUT_TOKENS = 32768;
 
 function getFastThinkingConfig(model: string) {
-    if (model === 'gemini-2.5-flash') return { thinkingBudget: 0 };
-    if (model === 'gemini-2.5-pro') return { thinkingBudget: 128 };
-    return { thinkingLevel: ThinkingLevel.LOW };
+    // Retired 2.5 endpoints now route to 3.x. Avoid legacy budgets on redirected calls.
+    if (/^gemini-[34][.-]/.test(model)) return { thinkingLevel: ThinkingLevel.LOW };
+    return undefined;
 }
 
 async function splitAssessmentDocument(file: File): Promise<AssessmentDocumentChunk[]> {

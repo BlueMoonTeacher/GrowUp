@@ -233,6 +233,15 @@ export const useAppLogic = () => {
         }
     };
 
+    // 출결 저장 실패 시 호출한 화면에서 입력을 유지하고 학생 전환을 중단한다.
+    const handleUpdateAttendance = async ({ id, attendanceRecords }: Student) => {
+        if (!user || !attendanceRecords) throw new Error('출결 저장 정보를 확인해 주세요.');
+        await firestore.collection('users').doc(user.uid).collection('students').doc(id).update({ attendanceRecords });
+        const merge = (student: Student) => student.id === id ? { ...student, attendanceRecords } : student;
+        setStudents(prev => prev.map(merge));
+        setSelectedStudent(prev => prev && merge(prev));
+    };
+
     const handleUpdateStudent = async (updatedStudent: Student) => {
         if (!user) {
             await showAlert("학생 정보를 수정하려면 로그인이 필요합니다.");
@@ -594,6 +603,7 @@ export const useAppLogic = () => {
         handleFileChange,
         handleAddStudent,
         handleUpdateStudent,
+        handleUpdateAttendance,
         handleDeleteStudent,
         handleAddBehaviorRecord,
         handleDeleteBehaviorRecord,

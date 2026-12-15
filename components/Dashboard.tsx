@@ -1,5 +1,5 @@
 
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { BehaviorRecord, Student } from '../types';
 import StudentDetail from './StudentDetail';
 import { StudentNumber } from './StudentNumber';
@@ -23,6 +23,7 @@ interface DashboardProps {
     onAddBehaviorRecord: (studentId: string, record: Omit<BehaviorRecord, 'id'>) => void;
     onDeleteBehaviorRecord: (studentId: string, recordId: string) => void;
     onUpdateStudent: (student: Student) => Promise<void>;
+    onUpdateAttendance: (student: Student) => Promise<void>;
     settings: AppSettings;
 }
 
@@ -34,12 +35,20 @@ export type DashboardTab = typeof dashboardTabs[number][0];
 
 const Dashboard = ({
     activeTab, students, selectedStudent, onSelectStudent, onAddStudent, onEditStudent,
-    onDeleteStudent, onAddBehaviorRecord, onDeleteBehaviorRecord, onUpdateStudent, settings
+    onDeleteStudent, onAddBehaviorRecord, onDeleteBehaviorRecord, onUpdateStudent, onUpdateAttendance, settings
 }: DashboardProps): React.ReactElement => {
     const [sortOrder, setSortOrder] = useState<'number' | 'name'>('number');
     const [attendanceView, setAttendanceView] = useState<'individual' | 'overview'>('individual');
     const [showDetails, setShowDetails] = useState(false);
     const [lunchOpen, setLunchOpen] = useState(false);
+    const [toolbar, setToolbar] = useState<HTMLDivElement | null>(null);
+    const [portrait, setPortrait] = useState(() => window.matchMedia('(orientation: portrait)').matches);
+    useEffect(() => {
+        const media = window.matchMedia('(orientation: portrait)');
+        const update = () => setPortrait(media.matches);
+        media.addEventListener('change', update);
+        return () => media.removeEventListener('change', update);
+    }, []);
     const sortedStudents = useMemo(() => [...students].sort((a, b) =>
         sortOrder === 'number'
             ? (parseInt(a.number, 10) || Infinity) - (parseInt(b.number, 10) || Infinity)
@@ -52,20 +61,21 @@ const Dashboard = ({
 
     const isGrowth = activeTab === 'growth';
     const withStudent = isGrowth || attendanceView === 'individual';
+    const portraitAttendance = !isGrowth && withStudent && portrait && !!selectedStudent;
     const prompt = <div className="student-prompt">
         <h2>{students.length ? '학생을 선택해 주세요' : '등록된 학생이 없습니다'}</h2>
         <p>{students.length ? (isGrowth ? '학생을 선택하면 기본 정보와 행동 발달 기록을 볼 수 있습니다.' : '학생을 선택하면 날짜별 출결을 기록할 수 있습니다.') : '학생을 추가하거나 메뉴에서 명단을 가져오세요.'}</p>
         {!students.length && <button className="work-primary" onClick={onAddStudent}>학생 추가</button>}
     </div>;
     return (
-        <section className="student-workspace">
-            <div className="work-bar">
+        <section className={`student-workspace${portraitAttendance ? ' att-portrait' : ''}`}>
+            <div className="work-bar" ref={setToolbar}>
                 <h1 className="work-title">{isGrowth ? '생활기록' : '출결관리'}</h1>
-                {!isGrowth && <nav className="work-tabs" aria-label="출결관리 보기">
+                {!isGrowth && !portraitAttendance && <nav className="work-tabs" aria-label="출결관리 보기">
                     <button aria-current={attendanceView === 'individual' ? 'page' : undefined} onClick={() => setAttendanceView('individual')}>개별</button>
                     <button aria-current={attendanceView === 'overview' ? 'page' : undefined} onClick={() => setAttendanceView('overview')}>전체</button>
                 </nav>}
-                {withStudent && <div className="work-actions">
+                {withStudent && !portraitAttendance && <div className="work-actions">
                     <select className="work-button mobile-students" aria-label="학생 선택" value={selectedStudent?.id ?? ''}
                         data-gender={selectedStudent?.gender?.trim()}
                         onChange={e => {
@@ -85,7 +95,7 @@ const Dashboard = ({
                 </div>}
             </div>
             <div className="student-area workspace-pad">
-                {withStudent && <aside className="roster">
+                {withStudent && !portraitAttendance && <aside className="roster">
                     <div className="roster-head">
                         <strong>학생 {students.length}명</strong>
                         <select aria-label="학생 정렬" value={sortOrder} onChange={e => setSortOrder(e.target.value === 'name' ? 'name' : 'number')}>
@@ -120,10 +130,12 @@ const Dashboard = ({
                     </aside>
                 </div> : <div className="attendance-area">
                     {attendanceView === 'overview' ? (
-                        <AttendanceOverview students={students} settings={settings} onUpdateStudent={onUpdateStudent}
+                        <AttendanceOverview students={students} settings={settings} onUpdateStudent={onUpdateAttendance}
                             onSelectStudent={student => { onSelectStudent(student); setAttendanceView('individual'); }} />
                     ) : selectedStudent ? (
-                        <AttendanceLog student={selectedStudent} onUpdateStudent={onUpdateStudent} settings={settings} />
+                        <AttendanceLog student={selectedStudent} students={sortedStudents} onUpdateStudent={onUpdateAttendance}
+                            settings={settings} toolbar={portraitAttendance ? toolbar : null}
+                            onSelectStudent={onSelectStudent} onOverview={() => setAttendanceView('overview')} />
                     ) : prompt}
                 </div>}
             </div>

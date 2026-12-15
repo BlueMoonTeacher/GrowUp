@@ -5,7 +5,8 @@ import { createPortal } from 'react-dom';
 import { Student, AttendanceRecord, AttendanceType, AttendanceCategory } from '../types';
 import { AppSettings } from '../App';
 import { auth } from '../firebase';
-import { ATTENDANCE_SYMBOLS, getAttendanceSymbol, ATTENDANCE_TYPES } from '../utils/attendanceUtils';
+import { ATTENDANCE_TYPES } from '../utils/attendanceUtils';
+import { AttendanceMark } from './AttendanceMark';
 import { useModal } from '../context/ModalContext';
 
 interface AttendanceOverviewProps {
@@ -374,7 +375,7 @@ const AttendanceOverview = ({ students, settings, onSelectStudent, onUpdateStude
                         <div className="border-r border-gray-300 px-3 py-2"><StudentNumber student={student}/></div>
                         <button onClick={() => onSelectStudent(student)} className="border-r border-gray-300 px-3 py-2 text-left font-bold hover:underline">{student.name.hangul}</button>
                         <div className="border-r border-gray-300 px-3 py-2 font-semibold">{formatPeriod(group.startDate, group.endDate)}</div>
-                        <div className="border-r border-gray-300 px-3 py-2"><span className="mr-1 att-mark" data-kind={group.category}>{getAttendanceSymbol(group.type, group.category)}</span>{group.type}/{group.category}</div>
+                        <div className="border-r border-gray-300 px-3 py-2"><AttendanceMark type={group.type} category={group.category}/> {group.type}/{group.category}</div>
                         <div className="border-r border-gray-300 px-3 py-2">{group.note || '-'}</div>
                         <div className="px-3 py-2">{group.documents.length ? group.documents.map(doc => `${doc.name}(${doc.submitted ? '완료' : '미제출'})`).join(', ') : '-'}</div>
                       </div>
@@ -411,7 +412,7 @@ const AttendanceOverview = ({ students, settings, onSelectStudent, onUpdateStude
                         {visibleDays.map(day => {
                           const record = recordsByDay.get(day);
                           return <td key={day} data-weekday={new Date(year, month, day).getDay()} data-today={year === printNow.getFullYear() && month === printNow.getMonth() && day === printNow.getDate()}>
-                            {record && <span className="att-mark" data-kind={record.category} aria-label={`${record.type} ${record.category}`} title={`${record.type} (${record.category})`}>{getAttendanceSymbol(record.type, record.category)}</span>}
+                            {record && <AttendanceMark type={record.type} category={record.category}/>}
                           </td>;
                         })}
                         <td>{records.length ? ATTENDANCE_TYPES.map(type => summary[type.type] > 0 &&
@@ -462,7 +463,7 @@ const AttendanceOverview = ({ students, settings, onSelectStudent, onUpdateStude
                     <td className="neis-student-name">{student.name.hangul}</td>
                     {printDays.map(day => {
                       const record = recordsByDay.get(day);
-                      return <td key={day}>{record ? ATTENDANCE_SYMBOLS[record.type][record.category] : ''}</td>;
+                      return <td key={day}>{record && <AttendanceMark type={record.type} category={record.category} print/>}</td>;
                     })}
                   </tr>
                 );

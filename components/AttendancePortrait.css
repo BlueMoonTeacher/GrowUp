@@ -1,0 +1,140 @@
+/* 세로 개별 출결에서는 학생 전환과 이동 메뉴를 상단에 유지한다. */
+.att-portrait .roster {display:none}
+.att-portrait .work-bar {flex-wrap:wrap}
+.att-portrait .work-actions {gap:6px}
+.att-portrait .work-actions .mobile-students {display:block;width:185px;min-width:0;text-overflow:ellipsis}
+.att-portrait .work-actions button {padding:0;width:var(--control-height);flex:none}
+.att-portrait .work-actions button:disabled {opacity:.48}
+.att-portrait .work-actions .arrow {height:18px;width:18px;stroke:currentColor;stroke-width:1.8;fill:none;stroke-linecap:round;stroke-linejoin:round}
+.att-portrait .jump {display:flex;align-items:center;gap:4px;margin-left:auto}
+.att-portrait .jump button {font-weight:620;min-height:40px;color:var(--muted);font-size:.92em;padding:0 10px;border-radius:7px;white-space:nowrap}
+.att-portrait .jump button:hover {color:var(--pine);background:#ecf7f1}
+.att-portrait .jump b {color:#974d0c;margin-left:5px}
+
+/* 달력의 주 높이를 제한하고 이달의 기록과 서류까지 한 번에 스크롤한다. */
+.att-root.att-stack {
+  --att-pad:var(--gap);
+  --att-space:min(16px,var(--gap));
+  display:flex;flex-direction:column;gap:var(--att-space);
+  overflow:auto;scroll-padding-block:var(--att-space);
+}
+.att-root.att-stack>.att-sheet {flex:none}
+.att-portrait .att-stack .att-toolbar {padding:calc(var(--att-pad)*.7) var(--att-pad);justify-content:flex-start;gap:var(--att-space);flex-wrap:wrap}
+.att-portrait .att-stack h2 {display:flex;align-items:center;gap:10px;min-width:0;font-size:1.24em;overflow-wrap:anywhere}
+.att-portrait .att-stack h2 small {color:var(--pine);font-weight:600;font-size:.85em;white-space:nowrap}
+.att-portrait .att-stack .att-month h2 {display:block;min-width:7.3em}
+.att-portrait .att-stack :is(.mode,.button-group,.att-split,.att-toolbar .caption) {margin-left:auto}
+.att-portrait .mode button[aria-pressed=true] {background:var(--wash);border-color:var(--active)}
+.att-portrait .att-stack .att-days {grid-auto-rows:clamp(3.8em,4.1dvh,80px);background:var(--pale)}
+.att-portrait .att-days>*:nth-child(7n) {border-right:none}
+.att-portrait .att-days button {padding:7px 10px;gap:1px}
+.att-portrait .att-days button[aria-pressed=true] {background:#e1f5eb;outline-color:var(--active)}
+.att-portrait .att-days button:has(.record-label):not([aria-pressed=true]):not(:hover) {background:#f8fbfa}
+.att-portrait .num {display:flex;align-items:center;gap:6px}
+.att-portrait .num small {font-size:15px;color:var(--pine);font-weight:700}
+.att-portrait .record-label {font-weight:690;color:var(--ink);display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
+.att-portrait .att-days .record-label {font-size:.914em;margin-left:4px}
+
+.att-portrait .edit .date {font-weight:600;color:var(--muted);font-size:1.05em;max-width:50%;overflow-wrap:anywhere}
+.att-portrait .button-group {display:flex;align-items:center;gap:9px;flex-wrap:wrap;justify-content:flex-end}
+.att-portrait .button-group .work-primary {min-width:102px}
+.att-portrait .button-group .att-danger {padding-right:10px;margin-left:0}
+.att-portrait .att-stack .att-fields {
+  display:grid;grid-template-columns:minmax(0,1.55fr) minmax(0,1fr);
+  gap:calc(var(--att-pad)*1.4);padding:var(--att-pad);overflow:visible;
+}
+.att-portrait .edit-fields {display:grid;gap:var(--att-space);min-width:0}
+.att-portrait .att-fields .docs {margin:0;display:flex;flex-direction:column;gap:8px;min-width:0}
+.att-portrait .att-options button {min-height:calc(var(--control-height) + 2px)}
+.att-portrait .att-fields button[aria-pressed=true] {color:#0a5648;background:#e1f5eb;border-color:#38987d}
+.att-portrait .att-options button:hover {border-color:var(--active)}
+.att-portrait .docs .att-options {grid-template-columns:1fr 1fr}
+.att-portrait .att-doc {font-size:.96em;padding:0 2px;min-height:calc(var(--row-height) + 4px)}
+.att-portrait .att-note select {display:block;width:100%;padding:10px;margin-top:8px;background:white;border:1px solid #bacec4;border-radius:8px}
+.att-portrait .result {display:flex;align-items:center;flex-wrap:wrap;background:#f1f7f4;border-radius:8px;gap:10px;min-height:var(--row-height);margin-top:auto;padding:10px 14px}
+.att-portrait .result>span:first-child {font-size:.92em;color:var(--muted);margin-right:auto}
+
+.att-portrait .att-stack .due {color:#984e0e;font-weight:660}
+.att-portrait .done {color:#106653;font-weight:650}
+.att-portrait .caption {color:var(--muted);font-size:.92em}
+.att-portrait .rows {padding-inline:var(--att-pad)}
+.att-portrait :is(.line,.pending-row) {
+  display:grid;align-items:center;width:100%;min-width:0;text-align:left;gap:12px;
+  word-break:keep-all;overflow-wrap:anywhere;
+}
+.att-portrait .line {min-height:calc(var(--row-height) + 10px);padding-block:5px}
+.att-portrait .line:hover {background:var(--pale)}
+.att-portrait .line strong {font-weight:660}
+.att-portrait .rows>*+* {border-top:1px solid var(--rule)}
+.att-portrait .history-row {grid-template-columns:1.5fr .9fr .86fr 2.5fr 1.18fr 20px}
+.att-portrait .line .arrow {justify-self:end;color:var(--muted)}
+.att-portrait .att-totals {width:calc(100% - 2 * var(--att-pad));margin:10px var(--att-pad) var(--att-space);table-layout:fixed}
+.att-portrait .att-totals th:first-child {width:26%}
+.att-portrait .att-split button {padding-inline:15px}
+.att-portrait .pending-row {grid-template-columns:minmax(0,1fr) auto;min-height:calc(var(--row-height) + 14px)}
+.att-portrait .pending-row .line {grid-template-columns:1.38fr 1.27fr 1.15fr 1.9fr}
+.att-portrait .empty {color:var(--muted);padding:26px;text-align:center}
+.att-portrait .notice {
+  position:fixed;z-index:5;bottom:calc(24px + env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);
+  display:flex;align-items:center;gap:20px;background:#153f36;color:white;border-radius:12px;
+  padding:12px 18px;width:max-content;max-width:calc(100vw - 20px);overflow-wrap:anywhere;
+}
+.att-portrait .notice button {color:#bff4d9;font-weight:700;text-decoration:underline;white-space:nowrap}
+
+@media (min-height:1828px) and (min-width:960px) {
+  .att-portrait .jump {display:none}
+}
+@media (max-width:940px) {
+  .att-root.att-stack {--att-pad:min(var(--gap),14px);--att-space:min(var(--gap),12px)}
+  .att-portrait .work-bar {gap:12px}
+  .att-portrait .work-actions .mobile-students {width:155px}
+  .att-portrait .jump {gap:0}
+  .att-portrait .jump button {font-size:15px;padding:0 6px}
+  .att-portrait .att-stack .att-fields {gap:var(--att-pad)}
+  .att-portrait .att-fields .docs {font-size:var(--att-secondary)}
+  .att-portrait .result {padding:7px;gap:6px}
+  .att-portrait .att-doc {gap:6px}
+  .att-portrait .history-row {grid-template-columns:1.4fr .8fr .7fr 1.6fr 1fr 18px}
+  .att-portrait .pending-row .line {grid-template-columns:1.3fr 1.15fr 1fr 1.5fr}
+  .att-portrait :is(.pending-row,.line) {gap:6px}
+}
+@media (max-width:767px) {
+  .att-portrait .work-bar {padding-block:5px;gap:6px}
+  .att-portrait .jump {order:4;width:100%;justify-content:space-evenly;border-top:1px solid var(--rule);margin-bottom:-5px}
+  .att-portrait .jump button {min-height:36px}
+  .att-portrait .work-actions {gap:3px}
+  .att-portrait .work-actions .mobile-students {width:auto;font-size:14px;padding-inline:4px}
+  .att-portrait .work-actions button {width:32px}
+  .att-portrait .att-stack .att-toolbar {gap:6px;min-height:54px;padding:9px}
+  .att-portrait .att-stack h2 {font-size:1.13em}
+  .att-portrait .att-stack .att-month {gap:3px}
+  .att-portrait .att-stack .att-month h2 {min-width:6.3em}
+  .att-portrait .att-toolbar .work-button {padding-inline:8px}
+  .att-portrait .att-stack .att-days {grid-auto-rows:max(56px,3.25em)}
+  .att-portrait .att-days button {padding:4px 2px;align-items:center}
+  .att-portrait .att-days .record-label {margin-left:0;gap:3px;font-size:.85em}
+  .att-portrait .att-days .num small,.att-portrait .history .att-toolbar .caption {display:none}
+  .att-portrait .att-stack .att-fields {grid-template-columns:1fr;gap:16px;padding:12px}
+  .att-portrait .edit .date {max-width:100%;margin-left:auto}
+  .att-portrait .button-group {margin-top:6px;width:100%}
+  .att-portrait .button-group .work-primary {min-width:64px}
+  .att-portrait .button-group .att-danger {padding-right:0;margin-right:auto}
+  .att-portrait .button-group .arrow,.att-portrait .history-row .arrow {display:none}
+  .att-portrait .att-totals {font-size:.91em}
+  .att-portrait .att-totals th:first-child {width:32%;padding-left:3px}
+  .att-portrait .history-row {grid-template-columns:1.5fr 1fr 1fr;gap:3px;padding-block:9px}
+  .att-portrait .history-row .ellipsis {grid-column:1/3;color:var(--muted)}
+  .att-portrait :is(.line,.pending-row) {font-size:var(--att-caption)}
+  .att-portrait .pending-row .line {grid-template-columns:1fr 1.25fr;min-height:78px;gap:2px}
+  .att-portrait .att-split button,.att-portrait .pending-row .work-button {padding-inline:7px;font-size:14px}
+  .att-portrait .notice {gap:10px;font-size:14px}
+}
+@media (max-width:480px) {
+  .att-portrait .att-days .record-label {font-size:0}
+  .att-portrait .att-days .record-label .att-mark {font-size:1.125rem}
+  .att-portrait .cal .att-toolbar {gap:3px}
+  .att-portrait .cal .att-toolbar .work-button {padding-inline:5px;font-size:14px}
+  .att-portrait .cal .att-month {gap:1px}
+  .att-portrait .cal .att-month button {height:35px;width:32px}
+  .att-portrait .cal .att-month h2 {min-width:5.75em;font-size:17px}
+}

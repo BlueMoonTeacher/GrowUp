@@ -17,7 +17,7 @@ export const ATTENDANCE_SYMBOLS: Record<AttendanceType, Record<AttendanceCategor
   '조퇴': {
     '질병': '@',
     '미인정': '◎',
-    '기타': 'ↄ',
+    '기타': '∽',
     '인정': '▷',
   },
   '결과': {

@@ -94,6 +94,7 @@ const App = (): React.ReactElement => {
     handleFileChange,
     handleAddStudent,
     handleUpdateStudent,
+    handleUpdateAttendance,
     handleDeleteStudent,
     handleAddBehaviorRecord,
     handleDeleteBehaviorRecord,
@@ -350,6 +351,7 @@ const App = (): React.ReactElement => {
             onAddBehaviorRecord={handleAddBehaviorRecord}
             onDeleteBehaviorRecord={handleDeleteBehaviorRecord}
             onUpdateStudent={handleUpdateStudent}
+            onUpdateAttendance={handleUpdateAttendance}
             settings={settings}
           />
         ) : view === 'notice' ? (

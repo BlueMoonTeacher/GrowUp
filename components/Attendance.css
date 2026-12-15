@@ -25,6 +25,9 @@
 .att-mark[data-kind="인정"]{color:#00634e}
 .att-mark[data-kind="기타"]{color:#7042a3}
 .att-mark[data-kind="미인정"]{color:#a73232}
+.att-reversed-tilde{display:inline-block;position:relative;width:1em;height:.72em;vertical-align:baseline}
+.att-reversed-tilde>span{position:absolute;inset:0;overflow:hidden;clip-path:inset(50%)}
+.att-reversed-tilde svg,.att-root .att-reversed-tilde svg{display:block;width:100%;height:100%;fill:none;stroke:currentColor;stroke-linecap:round;stroke-width:1.8}
 .att-scroll,.att-fields,.att-calendar,.att-notes {overflow:auto;overscroll-behavior:contain}
 .att-overview {display:flex;flex-direction:column;gap:var(--gap)}
 .att-head,.att-inline {flex-wrap:wrap}
@@ -102,7 +105,7 @@
 .att-note input {margin-top:8px;display:block;width:100%;font-weight:500;padding:10px 12px;border-radius:8px;border:1px solid #bacec4;min-height:var(--control-height)}
 .att-note input::placeholder {color:#60766c}
 @container (max-width:535px) {
-  .att-day-mark span+span {display:none}
+  .att-day-mark>span+span {display:none}
   .att-calendar .att-toolbar {gap:4px;padding:10px 8px;flex-wrap:wrap}
   .att-calendar .att-month {gap:2px}
 }

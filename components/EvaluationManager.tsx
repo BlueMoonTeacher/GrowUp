@@ -5,6 +5,7 @@ import SeteukBatchModal from './SeteukBatchModal';
 import { OptionSelect, SubjectSelect, SubjectSettingsContext } from './SubjectSelect';
 import { subjectStyle } from '../utils/subjectColors';
 import { byStudentNumber } from '../utils/studentOrder';
+import { applyScores, copyScores, isUnrecorded, planPaste, type EntryChange } from '../utils/evaluationCopy';
 import { useBasicSchedule } from '../hooks/useBasicSchedule';
 import { StudentNumber } from './StudentNumber';
 import React, { useState, useEffect, useMemo, useRef } from 'react';
@@ -792,10 +793,11 @@ const evaluationTabs: Record<Tab, string> = {
 };
 const grades = [['high', '잘함'], ['middle', '보통'], ['low', '노력요함'], ['none', '미실시']] as const;
 
-const EvalIcon = ({ name }: { name: 'save' | 'book' | 'down' | 'close' | 'check' }) => (
+const EvalIcon = ({ name }: { name: 'save' | 'book' | 'down' | 'close' | 'check' | 'copy' }) => (
     <svg className="ev-icon" aria-hidden="true" viewBox="0 0 24 24">
         <path d={{
             save: 'M5 3h11l5 5v11q0 2-2 2H5q-2 0-2-2V5q0-2 2-2Zm2 0v6h9V3M7 21v-8h10v8',
+            copy: 'M10 8h9a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-9a2 2 0 0 1-2-2v-9a2 2 0 0 1 2-2ZM4 16a2 2 0 0 1-1-2V5a2 2 0 0 1 2-2h9a2 2 0 0 1 2 1',
             book: 'M2 4q6-1 10 2 4-3 10-2v15q-5-1-10 2-5-3-10-2ZM12 6v15',
             down: 'm5.5 9 6.5 6.5L18.5 9', close: 'M6 6l12 12M18 6 6 18', check: 'm5 12 4.8 4.8L19 7'
         }[name]} />
@@ -816,9 +818,11 @@ const EvaluationBar = ({active, navigate, children}: {
     </div>
 );
 
-type EntryChange = { level: EvaluationLevel, exceptionReason?: EvaluationExceptionReason | '' };
-
-const isUnrecorded = (record?: EntryChange) => !record?.level || (record.level === 'none' && !record.exceptionReason);
+type CopiedEvaluation = {
+    assessmentId: string;
+    source: string;
+    entries: ReadonlyMap<string, EntryChange>;
+};
 
 function groupEntryStudents(students: Student[]) {
     const boys: Student[] = [], girls: Student[] = [], unassigned: Student[] = [];
@@ -842,13 +846,15 @@ const EvaluationEntry = ({ students, assessments, evaluations, onSave, navigateT
     onSave: (aid: string, updates: {studentId: string, level: EvaluationLevel, exceptionReason?: EvaluationExceptionReason}[]) => Promise<void>,
     navigateToAssessmentId?: string, navigate: (tab: Tab) => void
 }) => {
-    const {showAlert, showConfirm} = useModal();
+    const {showAlert, showConfirm, showToast} = useModal();
     const entry = assessments.find(a => a.id === navigateToAssessmentId);
     const [semester, setSemester] = useState(entry?.semester || getCurrentSemester());
     const [subject, setSubject] = useState(entry?.subject);
     const [domain, setDomain] = useState(entry?.domain || '영역 없음');
     const [assessmentId, setAssessmentId] = useState(entry?.id);
     const [changes, setChanges] = useState<Record<string, EntryChange>>({});
+    const [copied, setCopied] = useState<CopiedEvaluation | null>(null);
+    const [overwrite, setOverwrite] = useState(false);
     const [saving, setSaving] = useState(false);
     const [missingOnly, setMissingOnly] = useState(() => !!entry && students.some(s => isUnrecorded(evaluations[entry.id]?.[s.id])));
     const [criteria, setCriteria] = useState<boolean | null>(null);
@@ -874,6 +880,13 @@ const EvaluationEntry = ({ students, assessments, evaluations, onSave, navigateT
     const isMissing = ({id}: Student) => isUnrecorded(score(id));
     const missing = sorted.filter(isMissing);
     const visible = missingOnly ? missing : sorted;
+    const paste = copied && selected && copied.assessmentId !== selected.id
+        ? planPaste(visible, copied.entries, saved, changes) : null;
+    const replacements = missingOnly ? [] : paste?.replace ?? [];
+    const pendingPaste = paste ? [...paste.insert, ...(overwrite ? replacements : [])] : [];
+    const pasteHint = !paste ? '붙여넣을 영역과 평가 요소를 선택하세요.'
+        : missingOnly ? '미입력 학생에게 붙여넣을 결과가 없습니다.'
+        : dirty ? '결과를 확인한 뒤 저장해 주세요.' : '복사한 평가와 결과가 같습니다.';
     const highlightedId = visible.find(s => s.id === activeStudent)?.id ?? visible[0]?.id;
     const sections = useMemo(() => groupEntryStudents(sorted), [sorted]);
     // 미입력 학생이 한쪽에만 남아도 기존 열을 유지한다.
@@ -882,6 +895,10 @@ const EvaluationEntry = ({ students, assessments, evaluations, onSave, navigateT
         title, members: missingOnly ? members.filter(isMissing) : members,
     })).filter(({ members }, index) => members.length || (paired && index < 2));
     const rowOrder = groups.flatMap(group => group.members);
+
+    useEffect(() => {
+        setOverwrite(false);
+    }, [selected?.id, copied, changes, missingOnly]);
 
     useEffect(() => {
         const query = window.matchMedia('(min-width:1600px)');
@@ -928,6 +945,7 @@ const EvaluationEntry = ({ students, assessments, evaluations, onSave, navigateT
                 ({studentId, level: value.level, exceptionReason: value.exceptionReason || undefined})
             ));
             setChanges({});
+            return true;
         } catch (error) {
             console.error(error);
         } finally {
@@ -936,24 +954,34 @@ const EvaluationEntry = ({ students, assessments, evaluations, onSave, navigateT
     };
     const update = (id: string, value: EntryChange) => {
         setActiveStudent(id);
-        setChanges(prev => {
-            const next = {...prev};
-            if ((saved[id]?.level || 'none') === value.level && saved[id]?.exceptionReason === value.exceptionReason) {
-                delete next[id];
-            } else next[id] = value;
-            return next;
-        });
+        setChanges(prev => applyScores(saved, prev, [[id, value]]));
     };
     const batch = (level: EvaluationLevel) => {
-        const updates: Record<string, EntryChange> = {};
-        for (const {id} of visible) {
-            if ((saved[id]?.level || 'none') !== level || saved[id]?.exceptionReason) updates[id] = {level};
+        setChanges(prev => applyScores(saved, prev, visible.map(({id}) => [id, {level}])));
+    };
+    const copyEvaluation = async () => {
+        if (!selected || saving) return;
+        if (dirty) {
+            const confirmed = await showConfirm(
+                '다른 평가로 이동하기 전에 현재 평가의 변경 ' + dirty + '건을 저장하고 복사할까요?',
+                '평가 복사', '저장 후 복사'
+            );
+            if (!confirmed || !await save()) return;
         }
-        setChanges(prev => {
-            const next = {...prev};
-            for (const {id} of visible) delete next[id];
-            return {...next, ...updates};
+        setCopied({
+            assessmentId: selected.id,
+            source: [semester + '학기', currentSubject, currentDomain,
+                selected.evaluationElement || selected.achievementStandard || '평가 요소 없음'].join(' · '),
+            entries: copyScores(sorted, score),
         });
+    };
+    const pasteEvaluation = () => {
+        if (saving || !pendingPaste.length) return;
+        setChanges(prev => applyScores(saved, prev, pendingPaste));
+        setMissingOnly(false);
+        setActiveStudent(pendingPaste[0][0]);
+        roster.current?.scrollTo(0, 0);
+        showToast(pendingPaste.length + '명의 평가를 붙여넣었습니다. 확인 후 저장해 주세요.');
     };
     const focusGrade = (student: Student, column: number, offset: number) => {
         const cells = roster.current?.querySelectorAll<HTMLButtonElement>('button[data-grade="' + column + '"]');
@@ -1049,14 +1077,39 @@ const EvaluationEntry = ({ students, assessments, evaluations, onSave, navigateT
                             setMissingOnly(e.currentTarget.checked);
                             roster.current?.scrollTo(0, 0);
                         }}/>미입력 {missing.length}명만 보기</label>
-                        <OptionSelect label={missingOnly ? '미입력 일괄 입력' : '일괄 입력'}
-                            className="ev-select" menuClassName="ev-options ev-short-options"
-                            value="" disabled={saving || !visible.length} onChange={value => batch(value as EvaluationLevel)}
-                            options={[
-                                ...grades.slice(0, 3).map(([value, label]) => ({ value, text: `${visible.length}명 ${label}` })),
-                                ...(missingOnly ? [] : [{ value: 'none', text: '전체 초기화' }]),
-                            ]} />
+                        <div className="ev-entry-actions">
+                            <button className="work-button" aria-expanded={!!copied}
+                                disabled={saving || (!copied && sorted.length === missing.length)}
+                                onClick={() => copied ? setCopied(null) : void copyEvaluation()}>
+                                <EvalIcon name={copied ? 'close' : 'copy'}/>{copied ? '복사 종료' : '평가 복사'}
+                            </button>
+                            <OptionSelect label={missingOnly ? '미입력 일괄 입력' : '일괄 입력'}
+                                className="ev-select" menuClassName="ev-options ev-short-options"
+                                value="" disabled={saving || !visible.length} onChange={value => batch(value as EvaluationLevel)}
+                                options={[
+                                    ...grades.slice(0, 3).map(([value, label]) => ({ value, text: `${visible.length}명 ${label}` })),
+                                    ...(missingOnly ? [] : [{ value: 'none', text: '전체 초기화' }]),
+                                ]} />
+                        </div>
                     </div>
+                    {copied && <div className="ev-paste" role="group" aria-label="평가 붙여넣기">
+                        <div className="ev-paste-source" role="status">
+                            <strong>복사한 평가 {copied.entries.size}명</strong>
+                            <span title={copied.source}>{copied.source}</span>
+                        </div>
+                        {!pendingPaste.length && !replacements.length ? <p>{pasteHint}</p> :
+                            <div className="ev-entry-actions">
+                                {replacements.length > 0 && <label>
+                                    <input type="checkbox" checked={overwrite} disabled={saving}
+                                        onChange={e => setOverwrite(e.currentTarget.checked)}/>
+                                    기존 평가 {replacements.length}명 덮어쓰기
+                                </label>}
+                                <button className="work-button work-primary" onClick={pasteEvaluation}
+                                    disabled={saving || !pendingPaste.length}>
+                                    {pendingPaste.length > 0 && pendingPaste.length + '명 '}붙여넣기
+                                </button>
+                            </div>}
+                    </div>}
                     <div className={'ev-roster' + (paired ? ' ev-paired' : '')} ref={roster}>
                         {visible.length ? groups.map(({ title, members }) => <section className="ev-sheet" key={title} aria-label={title}>
                             <div className="ev-line ev-keys">
@@ -1734,7 +1787,8 @@ const EvaluationManager = ({ students, settings }: EvaluationManagerProps): Reac
                 />
             )}
             {activeTab === 'entry' && (
-                <EvaluationEntry 
+                <EvaluationEntry
+                    key={JSON.stringify([settings.schoolYear, settings.grade, settings.class])}
                     students={students} 
                     assessments={assessments} 
                     evaluations={evaluations}

@@ -86,7 +86,7 @@
 .subject-options {
   position: fixed;
   z-index: 250;
-  width: 240px;
+  width: clamp(240px, var(--trigger-width, 240px), 260px);
   padding: 5px;
   overflow-y: auto;
   overscroll-behavior: contain;

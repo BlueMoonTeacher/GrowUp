@@ -2,7 +2,7 @@
 import './Evaluation.css';
 import './EvaluationReview.css';
 import SeteukBatchModal from './SeteukBatchModal';
-import { SubjectSelect, SubjectSettingsContext } from './SubjectSelect';
+import { OptionSelect, SubjectSelect, SubjectSettingsContext } from './SubjectSelect';
 import { subjectStyle } from '../utils/subjectColors';
 import { byStudentNumber } from '../utils/studentOrder';
 import { useBasicSchedule } from '../hooks/useBasicSchedule';
@@ -956,16 +956,6 @@ const EvaluationEntry = ({ students, assessments, evaluations, onSave, navigateT
             return {...next, ...updates};
         });
     };
-    const filter = (title: string, value: string, options: string[], set: (v: string) => void) => (
-        <label className="ev-select">
-            <span>{value}{title === '학기' ? '학기' : ''}</span><EvalIcon name="down"/>
-            <select aria-label={title} disabled={saving} value={value} onChange={e => {
-                const v = e.currentTarget.value;
-                void leave(() => set(v));
-            }}>{options.map(item => <option key={item} value={item}>{item}{title === '학기' ? '학기' : ''}</option>)}</select>
-        </label>
-    );
-
     const focusGrade = (student: Student, column: number, offset: number) => {
         const cells = roster.current?.querySelectorAll<HTMLButtonElement>('button[data-grade="' + column + '"]');
         const target = cells?.[rowOrder.indexOf(student) + offset];
@@ -1027,20 +1017,29 @@ const EvaluationEntry = ({ students, assessments, evaluations, onSave, navigateT
         </EvaluationBar>
         <section className="ev-entry">
             <div className="ev-filters">
-                {filter('학기', semester, ['1','2'], setSemester)}
+                <label className="ev-select">
+                    <span>{semester}학기</span><EvalIcon name="down"/>
+                    <select aria-label="학기" disabled={saving} value={semester} onChange={e => {
+                        const v = e.currentTarget.value;
+                        void leave(() => setSemester(v));
+                    }}>
+                        <option value="1">1학기</option>
+                        <option value="2">2학기</option>
+                    </select>
+                </label>
                 {selected && <>
                     <SubjectSelect label="과목" className="ev-subject" value={currentSubject}
                         options={subjects} disabled={saving} onChange={value => void leave(() => setSubject(value))} />
-                    {filter('영역', currentDomain, domains, setDomain)}
-                    <label className="ev-select ev-topic" title={selected.evaluationElement}>
-                        <span>{selected.evaluationElement || selected.achievementStandard}</span><EvalIcon name="down"/>
-                        <select aria-label="평가 요소" value={selected.id} disabled={saving} onChange={e => {
-                            const v = e.currentTarget.value;
-                            void leave(() => setAssessmentId(v));
-                        }}>
-                            {topics.map(a => <option key={a.id} value={a.id}>{a.evaluationElement} {a.achievementStandard}</option>)}
-                        </select>
-                    </label>
+                    <OptionSelect label="영역" className="ev-select" menuClassName="ev-options"
+                        value={currentDomain} disabled={saving} onChange={value => void leave(() => setDomain(value))}
+                        options={domains.map(value => ({ value, text: value }))} />
+                    <OptionSelect label="평가 요소" className="ev-select ev-topic" menuClassName="ev-options ev-topics"
+                        value={selected.id} disabled={saving} onChange={value => void leave(() => setAssessmentId(value))}
+                        options={topics.map(a => ({
+                            value: a.id,
+                            text: a.evaluationElement || a.achievementStandard || '평가 요소 없음',
+                            detail: a.evaluationElement ? a.achievementStandard : undefined,
+                        }))} />
                     <button className="work-button ev-toggle" ref={criteriaToggle} aria-expanded={open}
                         aria-controls="ev-criteria" onClick={() => setCriteria(!open)}>
                         <EvalIcon name="book"/>평가 기준 {open ? '접기' : '보기'}

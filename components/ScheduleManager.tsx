@@ -6,6 +6,7 @@ import DotLinkSettings from './DotLinkSettings';
 import ChecklistEditor from './ChecklistEditor';
 import { getHolidayPreset } from '@hyunbinseo/holidays-kr';
 import { firestore, auth, storage } from '../firebase';
+import { storageDownloadUrl } from '../utils/storageLocation';
 import { ScheduleEvent, ScheduleSettings, ScheduleCategoryDef, ChecklistItem, ChecklistType, ChecklistCompletion, ScheduleAttachment } from '../types';
 import { useModal } from '../context/ModalContext';
 import type { AppSettings } from '../App';
@@ -2436,11 +2437,11 @@ const ScheduleManager = ({ appSettings }: { appSettings: AppSettings }): React.R
                                                 <div key={attachment.path} className="group relative overflow-hidden rounded-lg border border-base-300 bg-base-50 aspect-video">
                                                     <button
                                                         type="button"
-                                                        onClick={() => setImagePreview({ url: attachment.url, name: attachment.name || '일정 첨부 이미지' })}
+                                                        onClick={() => setImagePreview({ url: storageDownloadUrl(attachment.url), name: attachment.name || '일정 첨부 이미지' })}
                                                         className="h-full w-full cursor-zoom-in"
                                                         title="이미지 크게 보기"
                                                     >
-                                                        <img src={attachment.url} alt={attachment.name || '일정 첨부 이미지'} className="h-full w-full object-cover" />
+                                                        <img src={storageDownloadUrl(attachment.url)} alt={attachment.name || '일정 첨부 이미지'} className="h-full w-full object-cover" />
                                                     </button>
                                                     <button
                                                         type="button"

@@ -22,7 +22,7 @@ interface ApiErrorBody {
   };
 }
 
-const LOCAL_API_ORIGIN = 'https://v1-01-30846565412.us-west1.run.app';
+const LOCAL_API_ORIGIN = 'https://v1-01-30846565412.asia-northeast3.run.app';
 
 function getApiUrl(path: string): string {
   if (typeof window !== 'undefined' && (window.location.hostname === '127.0.0.1' || window.location.hostname === 'localhost')) {

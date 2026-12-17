@@ -43,9 +43,11 @@ View your app in AI Studio: https://ai.studio/apps/b162ce2d-c429-4ae9-9e43-06a9b
 
 ## Deployment projects
 
-- Cloud Run 운영 프로젝트: `gen-lang-client-0151365128` (`https://v1-01-30846565412.us-west1.run.app`)
-- Firebase Auth·Firestore·Storage 프로젝트: `forstudents-e1117`
-- 배포: `./deploy.ps1` 또는 `gcloud builds submit --config cloudbuild.yaml --project gen-lang-client-0151365128 .`
+- [서울 운영 서비스](https://v1-01-30846565412.asia-northeast3.run.app)는 `gen-lang-client-0151365128` 프로젝트의 Cloud Run `v1-01`입니다. 서울 리전 코드는 `asia-northeast3`입니다.
+- GitHub `main` 자동 배포는 기존 Cloud Build 트리거의 인라인 설정을 사용합니다. `_DEPLOY_REGION`은 `asia-northeast3`, `_AR_HOSTNAME`은 `asia-northeast3-docker.pkg.dev`입니다. 수동 배포는 `./deploy.ps1`로 실행합니다.
+- Firebase 프로젝트는 `forstudents-e1117`입니다. 기존 Firestore와 KMS는 그대로 사용하고, 새 업로드와 다운로드는 서울 버킷 `gs://forstudents-e1117-growup-seoul`을 사용합니다. 저장소 규칙 배포 명령은 `npx -y firebase-tools@latest deploy --only storage:seoul --project forstudents-e1117`입니다.
+- 미국 기본 버킷은 `storage:legacy` 대상입니다. 기존 자료는 읽기 전용으로 보존합니다. 일정의 기존 첨부파일 URL은 화면에서만 서울 주소로 변환합니다. 파일을 다시 복사할 때는 경로, 다운로드 토큰 등 메타데이터와 체크섬을 대조하고 서울의 새 파일을 덮어쓰지 마세요.
+- `us-west1`의 동명 서비스는 `node services/legacyRedirect.mjs`로 구 주소의 페이지 요청을 서울로 연결합니다. 기존 탭의 API 요청은 재전송하지 않으므로 새로고침이 필요합니다. 새 주소에서는 같은 Google 계정으로 로그인해야 하며 브라우저에만 저장된 설정은 별개입니다.
 
 ### 개인 API 키 저장에 필요한 Cloud KMS 설정
 

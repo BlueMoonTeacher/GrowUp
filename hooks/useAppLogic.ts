@@ -8,6 +8,7 @@ import { DEFAULT_GEMINI_MODEL, normalizeGeminiModel } from '../constants/geminiM
 import { deleteAiKey, getAiKeyStatus, saveAiKey, type AiProvider } from '../services/secureGeminiApi';
 import { hasModelKey, resolveTaskModel, taskKeys } from '../utils/aiSettings';
 import { aiModelLabel } from '../constants/aiModels';
+import { TEMPLATE_FILE_URL } from '../utils/storageLocation';
 
 export type View = 'dashboard' | 'form' | 'notice';
 
@@ -26,8 +27,6 @@ function getActiveYearFromSettings(s: AppSettings): { schoolYear: string; grade:
 function hasValidActiveEntry(s: AppSettings): boolean {
   return getActiveYearFromSettings(s) !== null;
 }
-
-const TEMPLATE_FILE_URL = 'https://firebasestorage.googleapis.com/v0/b/forstudents-e1117.firebasestorage.app/o/forms%2FSample%20form.hwp?alt=media&token=7b598032-bd15-45a8-8106-03129ff7a90b';
 
 export const useAppLogic = () => {
     const { showAlert, showConfirm } = useModal();

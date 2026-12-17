@@ -1,5 +1,13 @@
 {
   "projects": {
     "default": "forstudents-e1117"
+  },
+  "targets": {
+    "forstudents-e1117": {
+      "storage": {
+        "seoul": ["forstudents-e1117-growup-seoul"],
+        "legacy": ["forstudents-e1117.firebasestorage.app"]
+      }
+    }
   }
 }

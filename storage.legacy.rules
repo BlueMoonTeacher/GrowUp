@@ -1,0 +1,13 @@
+rules_version = '2';
+
+// 이전 주소에서 열어 둔 탭이 미국 버킷에 새 첨부파일을 남기지 않도록 읽기만 허용한다.
+service firebase.storage {
+  match /b/{bucket}/o {
+    match /forms/{filePath=**} {
+      allow read: if true;
+    }
+    match /users/{userId}/{filePath=**} {
+      allow read: if request.auth != null && request.auth.uid == userId;
+    }
+  }
+}

@@ -4,6 +4,7 @@ import 'firebase/compat/auth';
 import 'firebase/compat/firestore';
 import 'firebase/compat/storage';
 import 'firebase/compat/analytics';
+import { STORAGE_BUCKET } from './utils/storageLocation';
 
 // Your web app's Firebase configuration
 // For Firebase JS SDK v7.20.0 and later, measurementId is optional
@@ -11,7 +12,7 @@ const firebaseConfig = {
   apiKey: "AIzaSyB0dOGz0xBEDwAMGzTW587uSDGhNor_6sY",
   authDomain: "forstudents-e1117.firebaseapp.com",
   projectId: "forstudents-e1117",
-  storageBucket: "forstudents-e1117.firebasestorage.app",
+  storageBucket: STORAGE_BUCKET,
   messagingSenderId: "735092212801",
   appId: "1:735092212801:web:abe3104cbeae011dd932c0",
   measurementId: "G-7G2SLZQ9P6"

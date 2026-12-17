@@ -25,6 +25,7 @@ COPY constants/aiModels.js constants/aiPricing.js ./constants/
 COPY services/aiUsage.mjs services/openaiGateway.mjs ./services/
 COPY services/geminiGateway.mjs ./services/geminiGateway.mjs
 COPY services/dotBrief.mjs ./services/dotBrief.mjs
+COPY services/legacyRedirect.mjs ./services/
 
 USER node
 

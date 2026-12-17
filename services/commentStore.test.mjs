@@ -12,9 +12,9 @@ const hook = registerHooks({
         return next(id, context);
     }
 });
-const {saveComments, savePhrases} = await import('./commentStore.ts');
+const {saveComments, savePhrases, saveSubjectPhrases} = await import('./commentStore.ts');
 hook.deregister();
-const {firestore} = await import(stub);
+const {auth, firestore} = await import(stub);
 
 const scope = {uid: 'teacher', semester: '2', schoolYear: '2026', subject: '음악'};
 const entry = id => ({student: {id, name: {hangul: '연습' + id}}, comment: '장단을 표현함.'});
@@ -24,14 +24,23 @@ function transaction(collection, existing) {
         assert.deepEqual([root, uid, name], ['users', scope.uid, collection]);
         return {doc: id => ({id})};
     }})});
-    firestore.runTransaction = async callback => callback({
-        async get({id}) {
-            assert.equal(writes.length, 0);
-            return {data: () => existing[id]};
-        },
-        set(ref, data, options) { writes.push({id: ref.id, data, options}); },
-        delete(ref) { writes.push({id: ref.id}); },
-    });
+    firestore.runTransaction = async callback => {
+        const pending = [];
+        const result = await callback({
+            async get({id}) {
+                assert.equal(pending.length, 0);
+                return {data: () => existing[id]};
+            },
+            set(ref, data, options) { pending.push({id: ref.id, data, options}); },
+            delete(ref) { pending.push({id: ref.id}); },
+        });
+        for (const {id, data} of pending) {
+            if (data) existing[id] = data;
+            else delete existing[id];
+        }
+        writes.push(...pending);
+        return result;
+    };
     return writes;
 }
 
@@ -70,5 +79,73 @@ test('a concurrent library edit prevents both overwrites and deletions in the sa
     });
     const original = {a: ['이전 문장'], b: ['이전 문장']};
     assert.equal(await savePhrases(scope, original, {a: [], b: ['다른 문장']}), false);
+    assert.deepEqual(writes, []);
+});
+
+test('multi-subject save commits separately and isolates stale edits, failed writes and unloaded banks', async () => {
+    const existing = {
+        a: {subject: '음악', sentences: ['이전 문장']},
+        b: {subject: '국어', sentences: ['다른 기기에서 저장함.']},
+    };
+    const writes = transaction('commentPhrases', existing);
+    const run = firestore.runTransaction;
+    let calls = 0;
+    let busy = false;
+    firestore.runTransaction = async callback => {
+        assert.equal(busy, false);
+        busy = true;
+        try {
+            if (++calls === 3) throw new Error('synthetic connection failure');
+            return await run(callback);
+        } finally { busy = false; }
+    };
+    const originals = new Map([
+        ['음악', {a: ['이전 문장']}], ['국어', {b: ['이전 문장']}], ['수학', {}], ['과학', {}], ['도덕', {}],
+    ]);
+    const edits = new Map([
+        ['음악', {a: ['장단을 표현함.']}],
+        ['국어', {b: [], c: ['글의 내용을 파악함.']}],
+        ['수학', {d: ['계산함.']}],
+        ['사회', {e: ['지도에서 위치를 찾음.']}],
+        ['도덕', {}],
+        ['과학', {f: ['실험 결과를 설명함.']}],
+    ]);
+    assert.deepEqual(await saveSubjectPhrases(scope, originals, edits), {
+        saved: ['음악', '과학'], conflicts: ['국어'], failed: ['수학', '사회'],
+    });
+    assert.equal(calls, 4);
+    assert.deepEqual(writes.map(w => [w.id, w.data.subject]), [['a', '음악'], ['f', '과학']]);
+    assert.deepEqual(existing.b.sentences, ['다른 기기에서 저장함.']);
+});
+
+test('a phrase key already assigned to another subject cannot be overwritten or deleted', async () => {
+    const writes = transaction('commentPhrases', {});
+    const originals = new Map([['음악', {}], ['국어', {a: ['문장']}], ['수학', {a: ['문장']}]]);
+    const edits = new Map([['음악', {a: ['문장']}], ['국어', {a: ['다른 문장']}], ['수학', {a: []}]]);
+    assert.deepEqual(await saveSubjectPhrases(scope, originals, edits), {
+        saved: ['음악'], conflicts: ['국어', '수학'], failed: [],
+    });
+    assert.deepEqual(writes.map(w => w.data.subject), ['음악']);
+});
+
+test('changing accounts during a read prevents that subject and subsequent subjects from writing', async t => {
+    t.after(() => { auth.currentUser = {uid: scope.uid}; });
+    const writes = transaction('commentPhrases', {});
+    const run = firestore.runTransaction;
+    let calls = 0;
+    firestore.runTransaction = callback => run(tx => {
+        calls++;
+        return callback({...tx, async get(ref) {
+            const snapshot = await tx.get(ref);
+            auth.currentUser = {uid: 'other'};
+            return snapshot;
+        }});
+    });
+    const originals = new Map([['음악', {}], ['국어', {}]]);
+    const edits = new Map([['음악', {a: ['가락을 표현함.']}], ['국어', {b: ['시를 낭송함.']}]]);
+    assert.deepEqual(await saveSubjectPhrases(scope, originals, edits), {
+        saved: [], conflicts: [], failed: ['음악', '국어'],
+    });
+    assert.equal(calls, 1);
     assert.deepEqual(writes, []);
 });

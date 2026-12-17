@@ -4,8 +4,12 @@ import type { Bank } from '../utils/commentComposer';
 
 export type CommentScope = { uid: string; subject: string; semester: string; schoolYear: string };
 
-function owner(uid: string) {
+function assertOwner(uid: string) {
     if (!uid || auth.currentUser?.uid !== uid) throw new Error('로그인을 확인한 후 다시 시도해 주세요.');
+}
+
+function owner(uid: string) {
+    assertOwner(uid);
     return firestore.collection('users').doc(uid);
 }
 
@@ -25,6 +29,7 @@ export async function savePhrases({uid, subject}: CommentScope, original: Bank, 
     const refs = Object.keys(changes).map(key => collection.doc(key));
     return firestore.runTransaction(async tx => {
         const snapshots = await Promise.all(refs.map(ref => tx.get(ref)));
+        assertOwner(uid);
         for (const [i, ref] of refs.entries()) {
             const data = snapshots[i].data();
             if ((data && data.subject !== subject) ||
@@ -37,6 +42,32 @@ export async function savePhrases({uid, subject}: CommentScope, original: Bank, 
         }
         return true;
     });
+}
+
+// A conflict in one subject must leave other subjects free to save. Only the
+// subjects listed in saved can have their local drafts cleared.
+export async function saveSubjectPhrases(
+    scope: CommentScope, originals: ReadonlyMap<string, Bank>, changes: ReadonlyMap<string, Bank>,
+): Promise<{saved: string[]; conflicts: string[]; failed: string[]}> {
+    const saved: string[] = [];
+    const conflicts: string[] = [];
+    const failed: string[] = [];
+    for (const [subject, edits] of changes) {
+        if (!Object.keys(edits).length) continue;
+        const original = originals.get(subject);
+        if (!original) {
+            failed.push(subject);
+            continue;
+        }
+        try {
+            const committed = await savePhrases({...scope, subject}, original, edits);
+            if (committed) saved.push(subject);
+            else conflicts.push(subject);
+        } catch {
+            failed.push(subject);
+        }
+    }
+    return {saved, conflicts, failed};
 }
 
 export type CommentEntry = { student: Student; comment: string };

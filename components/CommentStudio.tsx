@@ -3,6 +3,7 @@ import type { AppSettings } from '../App';
 import type { Assessment, EvaluationRecord, Student } from '../types';
 import type { Bank, Length } from '../utils/commentComposer';
 import { loadPhrases, type CommentScope } from '../services/commentStore';
+import { groupSubjectDomains } from '../services/phraseBatch';
 import { useModal } from '../context/ModalContext';
 import { OptionSelect } from './SubjectSelect';
 import CommentLibrary from './CommentLibrary';
@@ -29,7 +30,7 @@ export type EditorProps = {
 };
 
 interface StudioProps {
-    initial: StudioMode;
+    mode: StudioMode;
     scope: CommentScope;
     settings: AppSettings;
     assessments: Assessment[];
@@ -37,7 +38,8 @@ interface StudioProps {
     students: Student[];
     protectedCount: number;
     guard: React.MutableRefObject<Status>;
-    onBack: () => void;
+    onBack: (subject: string) => void;
+    onMode: (subject: string, mode: StudioMode) => void;
     onSaved: () => void;
 }
 
@@ -55,28 +57,23 @@ function readPreferences(key: string): Preferences {
 }
 
 export default function CommentStudio({
-    initial, scope, settings, assessments, evaluations, students, protectedCount, guard, onBack, onSaved
+    mode, scope, settings, assessments, evaluations, students, protectedCount, guard, onBack, onMode, onSaved
 }: StudioProps) {
     const {uid, schoolYear, semester, subject} = scope;
     const {showConfirm} = useModal();
-    const [mode, setMode] = useState(initial);
+    const [librarySubject, setLibrarySubject] = useState(subject);
     const [status, setStatus] = useState<Status>({dirty: false, busy: false});
-    const [bank, setBank] = useState<Bank | null>(null);
+    const [banks, setBanks] = useState(new Map<string, Bank>());
+    const bank = banks.get(subject);
     const [error, setError] = useState(false);
     const [retry, setRetry] = useState(0);
     const key = 'growup.commentPrefs.' + JSON.stringify([uid, schoolYear, semester, subject]);
     const [prefs, setPrefs] = useState(() => readPreferences(key));
     const update = (patch: Partial<Preferences>) => setPrefs(prev => ({...prev, ...patch}));
-    const domains = useMemo(() => {
-        const groups = new Map<string, Assessment[]>();
-        for (const item of assessments) {
-            if (!prefs.combined && item.semester !== semester) continue;
-            const domain = item.domain?.trim() || '영역 없음';
-            if (!groups.has(domain)) groups.set(domain, []);
-            groups.get(domain)!.push(item);
-        }
-        return groups;
-    }, [assessments, semester, prefs.combined]);
+    const subjects = useMemo(() => groupSubjectDomains(assessments, semester, prefs.combined),
+        [assessments, semester, prefs.combined]);
+    const current = mode === 'library' ? librarySubject : subject;
+    const domains = subjects.get(current)!;
 
     useEffect(() => {
         try { localStorage.setItem(key, JSON.stringify(prefs)); } catch { /* Private storage may be disabled. */ }
@@ -91,7 +88,7 @@ export default function CommentStudio({
         let active = true;
         setError(false);
         loadPhrases({uid, schoolYear, semester, subject}).then(result => {
-            if (active) setBank(result);
+            if (active) setBanks(new Map([[subject, result]]));
         }).catch(() => { if (active) setError(true); });
         return () => { active = false; };
     }, [uid, schoolYear, semester, subject, retry]);
@@ -105,15 +102,15 @@ export default function CommentStudio({
     const shared = {scope, bank, domains, prefs, update, setStatus};
     return <>
         <div className="review-toolbar studio-toolbar">
-            <button className="work-button" disabled={status.busy} onClick={onBack}>
+            <button className="work-button" disabled={status.busy} onClick={() => onBack(current)}>
                 <svg className="ev-icon" aria-hidden="true" viewBox="0 0 24 24"><path d="m15 6-6 6 6 6" /></svg>
                 평어 목록
             </button>
-            <h2>{semester}학기 {subject}</h2>
+            <h2>{semester}학기 {current}</h2>
             <div className="ev-semester" role="group" aria-label="평어 작업">
                 {(['library', 'compose'] as const).map(view =>
                     <button key={view} aria-pressed={mode === view} disabled={status.busy}
-                        onClick={() => { if (mode !== view) void change(() => setMode(view)); }}>
+                        onClick={() => { if (mode !== view) void change(() => onMode(current, view)); }}>
                         {view === 'library' ? '평어 자료실' : '자동 조합'}
                     </button>)}
             </div>
@@ -121,14 +118,20 @@ export default function CommentStudio({
                 <span>평가 범위</span>
                 <OptionSelect label="평가 범위" disabled={status.busy} value={prefs.combined ? 'all' : semester}
                     options={[{value: semester, text: semester + '학기만'}, {value: 'all', text: '1·2학기 통합'}]}
-                    onChange={v => change(() => update({combined: v === 'all'}))} />
+                    onChange={v => change(() => {
+                        if (v !== 'all' && !assessments.some(a => a.subject === current && a.semester === semester)) {
+                            setLibrarySubject(subject);
+                        }
+                        update({combined: v === 'all'});
+                    })} />
             </div>
         </div>
         {error ? <div className="ev-empty" role="alert">평어 자료실을 불러오지 못했습니다.
             <button className="work-button" onClick={() => setRetry(n => n + 1)}>다시 시도</button>
         </div> : !bank ? <div className="ev-empty" role="status">자료실을 불러오는 중입니다.</div> :
             mode === 'library' ?
-                <CommentLibrary {...shared} key={String(prefs.combined)} settings={settings} onBank={setBank} /> :
+                <CommentLibrary {...shared} key={String(prefs.combined)} settings={settings} banks={banks} setBanks={setBanks}
+                    subjects={subjects} subject={current} onSubject={setLibrarySubject} /> :
                 <CommentPreview {...shared} key={String(prefs.combined)} students={students} evaluations={evaluations}
                     protectedCount={protectedCount} onSaved={onSaved} />}
     </>;

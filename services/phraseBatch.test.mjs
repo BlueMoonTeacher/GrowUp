@@ -2,7 +2,9 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { formatWon } from '../constants/aiPricing.js';
 import { levelCombinations, phraseKey } from '../utils/commentComposer.ts';
-import { appendPhrases, planPhrases, summarizeRequests } from './phraseBatch.ts';
+import {
+    appendPhrases, groupSubjectDomains, planPhrases, planSubjects, selectedRequests, summarizeRequests,
+} from './phraseBatch.ts';
 
 const model = 'gpt-6.1-terra';
 const domain = n => '영역' + n;
@@ -45,6 +47,67 @@ test('excluded elements never generate a request, identical standalone plans are
     const requests = planPhrases(new Map([[domain(4), items]]), model, 'normal', () => false);
     assert.deepEqual(requests.map(job => job.items[0].id), ['4-0', '4-1', '4-2', '4-3']);
     assert.deepEqual(planPhrases(new Map([['없음', [items.at(-1)]]]), model, 'normal', () => false), []);
+});
+
+test('subject grouping preserves the first eligible order of subjects, domains and elements', () => {
+    const item = (id, subject, domain, semester = '1', isExcluded = false) =>
+        ({...group(1)[0], id, subject, domain, semester, isExcluded});
+    const assessments = [
+        item('a', '수학', '수', '2'), item('b', '체육', '운동', '1', true),
+        item('c', '국어', ' 읽기 '), item('d', '음악', '  '),
+        item('e', '국어', '쓰기'), item('f', '국어', '읽기'), item('g', '국어', '듣기', '2'),
+        item('h', '국어', '읽기', '2', true), item('i', '음악', undefined, '2'),
+    ];
+    const first = groupSubjectDomains(assessments, '1', false);
+    assert.deepEqual([...first.keys()], ['국어', '음악']);
+    assert.deepEqual([...first.get('국어').keys()], ['읽기', '쓰기']);
+    assert.deepEqual(first.get('국어').get('읽기').map(a => a.id), ['c', 'f']);
+    assert.deepEqual([...groupSubjectDomains(assessments, '2', false).keys()], ['수학', '국어', '음악']);
+    const both = groupSubjectDomains(assessments, '1', true);
+    assert.deepEqual([...both.keys()], ['수학', '국어', '음악']);
+    assert.deepEqual(both.get('음악').get('영역 없음').map(a => a.id), ['d', 'i']);
+    const all = planSubjects(both, model, 'normal', () => false);
+    assert.deepEqual(all.map(r => [r.subject, r.domain, r.items.map(a => a.id).join(',')]), [
+        ['수학', '수', 'a'], ['국어', '읽기', 'c,f'], ['국어', '쓰기', 'e'],
+        ['국어', '듣기', 'g'], ['음악', '영역 없음', 'd,i'],
+    ]);
+});
+
+test('identical rubrics in different subjects have independent banks and totals round only once', () => {
+    const items = ['국어', '수학', '사회'].map(subject => ({...group(1)[0], subject, semester: '2'}));
+    const subjects = groupSubjectDomains(items, '2', false);
+    const keys = items.map(item => phraseKey([item], ['high']));
+    assert.equal(new Set(keys).size, 3);
+    const requests = planSubjects(subjects, model, 'normal', (subject, key) => {
+        assert.ok(levelCombinations(1).some(levels =>
+            phraseKey([items.find(item => item.subject === subject)], levels) === key));
+        return subject === '수학' || key === keys[0];
+    });
+    assert.deepEqual(requests.map(r => [r.subject, r.complete]), [['국어', false], ['수학', true], ['사회', false]]);
+    const selected = new Set(['사회', '수학', '국어']);
+    const all = selectedRequests(requests, selected, false);
+    assert.deepEqual(all, requests);
+    const total = summarizeRequests(all);
+    assert.equal(total.calls, 3);
+    assert.equal(total.sentenceCount, 18);
+    assert.ok(Math.abs(total.cost - 0.021) < 1e-12);
+    assert.deepEqual(all.map(r => formatWon(r.cost)), ['10원', '10원', '10원']);
+    assert.equal(formatWon(total.cost), '29원');
+    assert.deepEqual(selectedRequests(requests, selected, true), [requests[0], requests[2]]);
+    assert.deepEqual(selectedRequests(requests, new Set(['수학']), true), []);
+    assert.deepEqual(selectedRequests(requests, new Set(['수학']), false), [requests[1]]);
+    assert.deepEqual(selectedRequests(requests, new Set(), false), []);
+});
+
+test('skipping completed domains retains all chunks of a partial domain in the same subject', () => {
+    const items = [...group(1), ...group(3)].map(item => ({...item, semester: '1'}));
+    const subjects = groupSubjectDomains(items, '1', false);
+    const missing = phraseKey(group(3), ['low', 'low', 'low']);
+    const requests = planSubjects(subjects, model, 'normal', (_, key) => key !== missing);
+    const remaining = selectedRequests(requests, new Set(['국어']), true);
+    assert.deepEqual(remaining.map(r => [r.domain, r.batchIndex]), [[domain(3), 0], [domain(3), 1], [domain(3), 2]]);
+    assert.equal(summarizeRequests(remaining).sentenceCount, 54);
+    assert.deepEqual(planSubjects(groupSubjectDomains(items, '2', false), model, 'normal', assert.fail), []);
 });
 
 test('append keeps saved and edited phrases, avoiding duplicates and unmodified drafts', () => {

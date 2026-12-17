@@ -1331,6 +1331,16 @@ const SubjectCommentManager = ({ students, assessments, evaluations, settings, n
     const half = Math.ceil(visible.length / 2);
     const dirty = draft && draft.text !== (comments[draft.id] || '');
 
+    const openSubject = (next: string, mode: StudioMode | null) => {
+        if (next !== subject) {
+            // A subject offered only in the other semester can appear in the combined library.
+            if (!subjects.includes(next)) setSemester(semester === '1' ? '2' : '1');
+            setLoadState('loading');
+            setSubject(next);
+        }
+        setStudio(mode);
+    };
+
     const leave = async (action: () => void) => {
         if (busy || studioGuard.current.busy) return;
         if ((dirty || studioGuard.current.dirty) && !await showConfirm('저장하지 않은 수정 내용을 버리고 이동할까요?')) return;
@@ -1476,10 +1486,12 @@ const SubjectCommentManager = ({ students, assessments, evaluations, settings, n
             if (tab !== 'seteuk') void leave(() => navigate(tab));
         }}/>
         <section className="ev-review">
-            {studio ? <CommentStudio key={JSON.stringify(scope)} initial={studio} scope={scope} settings={settings}
-                assessments={assessments.filter(a => a.subject === subject && !a.isExcluded).sort(sortAssessments)}
+            {studio && (studio === 'library' || ready) ? <CommentStudio key={JSON.stringify(scope)} mode={studio} scope={scope} settings={settings}
+                assessments={assessments.filter(a => !a.isExcluded).sort((a, b) =>
+                    sortSubjects(a.subject, b.subject) || sortAssessments(a, b))}
                 evaluations={evaluations} students={blank} protectedCount={sorted.length - blank.length}
-                guard={studioGuard} onBack={() => leave(() => setStudio(null))}
+                guard={studioGuard} onBack={next => leave(() => openSubject(next, null))}
+                onMode={openSubject}
                 onSaved={() => { setStudio(null); setRetry(n => n + 1); }} /> : <>
             <div className="review-toolbar">
                 <SemesterSwitch value={semester} disabled={busy}

@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { registerHooks } from 'node:module';
 import test from 'node:test';
+import { commentColumn } from '../utils/commentClipboard.ts';
 
 // Replace only the app's Firebase entry point. Fail if any write precedes a transaction read.
 const stub = 'data:text/javascript,export const auth={currentUser:{uid:"teacher"}},firestore={}';
@@ -105,6 +106,24 @@ test('subject comments load only in-scope nonblank records, including legacy ent
     assert.deepEqual(await loadSubjectComments(scope, roster), {a: '  원문 유지.  ', b: '기존 문장.'});
     assert.deepEqual(await loadSubjectComments({...scope, subject: '국어'}, roster), {e: '기존 문장.'});
     await assert.rejects(loadSubjectComments({...scope, uid: 'other'}, roster), /로그인/);
+    assert.deepEqual(writes, []);
+});
+
+test('independently loaded subjects produce separate copy columns with the same roster positions', async () => {
+    const students = ['10', '1', '3'].map(number => ({id: 's' + number, number}));
+    const ids = new Set(students.map(student => student.id));
+    const writes = transaction('subjectComments', {
+        a: {...scope, subject: '국어', studentId: 's1', comment: '글을 읽음.'},
+        b: {...scope, subject: '국어', studentId: 's10', comment: '글을 씀.'},
+        c: {...scope, subject: '음악', studentId: 's3', comment: '악기를 연주함.'},
+        d: {...scope, subject: '음악', studentId: 's1', semester: '1', comment: '다른 학기'},
+        e: {...scope, subject: '수학', studentId: 's10', schoolYear: '2025', comment: '다른 해'},
+    });
+    const columns = await Promise.all(['음악', '국어', '수학'].map(async subject => {
+        const comments = await loadSubjectComments({...scope, subject}, ids);
+        return [Object.keys(comments).length, commentColumn(students, comments)];
+    }));
+    assert.deepEqual(columns, [[1, '\n악기를 연주함.\n'], [2, '글을 읽음.\n\n글을 씀.'], [0, '\n\n']]);
     assert.deepEqual(writes, []);
 });
 

@@ -6,7 +6,7 @@ import { loadSubjectComments, saveComments } from '../services/commentStore';
 import { OptionSelect, SubjectSelect, SubjectSettingsContext } from './SubjectSelect';
 import { subjectStyle } from '../utils/subjectColors';
 import { byStudentNumber } from '../utils/studentOrder';
-import { commentColumn } from '../utils/commentClipboard';
+import CommentCopyDialog from './CommentCopyDialog';
 import { applyScores, copyScores, isUnrecorded, planPaste, type EntryChange } from '../utils/evaluationCopy';
 import { useBasicSchedule } from '../hooks/useBasicSchedule';
 import { StudentNumber } from './StudentNumber';
@@ -1317,6 +1317,8 @@ const SubjectCommentManager = ({ students, assessments, evaluations, settings, n
     const [retry, setRetry] = useState(0);
     const [draft, setDraft] = useState<{ id: string; text: string } | null>(null);
     const [pending, setPending] = useState<'save' | 'delete' | 'copy' | null>(null);
+    const [copySubjects, setCopySubjects] = useState(false);
+    const [manualSubject, setManualSubject] = useState('');
     const copyDialog = useRef<HTMLDialogElement>(null);
     const copyField = useRef<HTMLTextAreaElement>(null);
     const [onlyBlank, setOnlyBlank] = useState(false);
@@ -1432,19 +1434,20 @@ const SubjectCommentManager = ({ students, assessments, evaluations, settings, n
         }
     };
 
-    const copy = async (text: string, all = false) => {
-        if (busy) return;
+    const copy = async (text: string, course?: string) => {
+        if (busy) return false;
         setPending('copy');
         try {
             await navigator.clipboard.writeText(text);
-            const blanks = blank.length ? ' · 빈 줄 ' + blank.length + '개 포함' : '';
-            showToast(all ? semester + '학기 ' + subject + ' ' + students.length + '행 복사 완료' + blanks
-                : '세특을 복사했습니다.', all ? 3500 : 2000);
+            if (!course) showToast('세특을 복사했습니다.');
+            return true;
         } catch {
-            if (!copyField.current || !copyDialog.current) return;
+            if (!copyField.current || !copyDialog.current) return false;
+            setManualSubject(course || subject);
             copyField.current.value = text;
             copyDialog.current.showModal();
             copyField.current.select();
+            return false;
         } finally { setPending(null); }
     };
 
@@ -1527,9 +1530,8 @@ const SubjectCommentManager = ({ students, assessments, evaluations, settings, n
                         <h2>{subject} 성취수준 및 특기사항</h2>
                         {!onlyBlank && <button className="comment-delete" disabled={busy || !!draft || !Object.keys(comments).length}
                             onClick={handleDeleteAllComments}>전체 삭제</button>}
-                        <button className="work-button neis-copy" disabled={busy || !!draft || blank.length === sorted.length}
-                            title="전체 명단 번호순으로 평어만 복사합니다. 미작성 학생은 빈 줄로 남깁니다."
-                            onClick={() => copy(commentColumn(students, comments), true)}>
+                        <button className="work-button neis-copy" disabled={busy || !!draft || !students.length}
+                            aria-haspopup="dialog" onClick={() => setCopySubjects(true)}>
                             <EvalIcon name="copy" />나이스용 복사
                         </button>
                         <button className="work-button" disabled={busy || !!draft}
@@ -1537,7 +1539,6 @@ const SubjectCommentManager = ({ students, assessments, evaluations, settings, n
                         <button className="work-primary" disabled={busy || !!draft || !sorted.length}
                             onClick={() => setStudio('compose')}>자동 조합</button>
                     </header>
-                    <p className="comment-note">명단 전체를 번호순으로 복사합니다. 미작성은 빈 줄로 남깁니다.</p>
                     {!visible.length ? <div className="ev-empty">
                         {students.length ? '모든 학생의 세특을 작성했습니다.' : '등록된 학생이 없습니다.'}
                     </div> : <div className="comment-list" key={semester + subject + onlyBlank}>
@@ -1545,9 +1546,12 @@ const SubjectCommentManager = ({ students, assessments, evaluations, settings, n
                         {visible.length > half && <div>{visible.slice(half).map(renderStudent)}</div>}
                     </div>}
                 </div>}
+            {copySubjects && <CommentCopyDialog key={JSON.stringify([scope.uid, scope.schoolYear, semester])}
+                scope={scope} subjects={subjects} students={students} studentIds={studentIds}
+                busy={busy} onCopy={copy} onClose={() => setCopySubjects(false)} />}
             <dialog className="comment-clipboard" ref={copyDialog} aria-labelledby="comment-clipboard-title"
                 onClose={() => { if (copyField.current) copyField.current.value = ''; }}>
-                <h2 id="comment-clipboard-title">{semester}학기 {subject} 평어 복사</h2>
+                <h2 id="comment-clipboard-title">{semester}학기 {manualSubject} 평어 복사</h2>
                 <p>브라우저에서 자동 복사를 허용하지 않았습니다. 선택된 내용을 직접 복사해 주세요.</p>
                 <textarea ref={copyField} readOnly aria-label="복사할 평어" rows={8} />
                 <div className="comment-actions">

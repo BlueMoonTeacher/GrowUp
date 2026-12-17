@@ -129,7 +129,7 @@ button.review-row:is([aria-pressed=true],[aria-expanded=true]) { background: #e0
 .review-detail footer { border-top: 1px solid var(--rule); padding: var(--gap) var(--inset); }
 .review-detail footer button { width: 100%; }
 .comment-book { flex: 1; }
-.comment-book header { padding: calc(var(--gap) * .75) var(--inset); gap: .45em .7em; flex-wrap: wrap; }
+.comment-book header { padding: calc(var(--gap) * .75) var(--inset); gap: .45em .7em; flex-wrap: wrap; border-bottom: 1px solid var(--rule); }
 .comment-book h2 { margin-right: auto; }
 .comment-delete { color: #9a4334; font-size: .94em; min-height: var(--control-height); white-space: nowrap; margin-right: .55em; }
 .comment-clipboard {

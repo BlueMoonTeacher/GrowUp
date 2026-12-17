@@ -2,6 +2,10 @@
 import { ThinkingLevel, Type } from "@google/genai";
 import { Student, BehaviorRecord, AnalysisResult, Assessment, BehaviorAnalysisMode } from "../types";
 import { normalizeAIModel } from "../constants/aiModels.js";
+import type { AppSettings } from "../App";
+import { hasModelKey, resolveTaskModel } from "../utils/aiSettings";
+import type { Length } from "../utils/commentComposer";
+import { draftPhraseLibrary } from "./phraseLibrary";
 import { resolveObservationType } from "../utils/behaviorUtils";
 import { generateAIContent } from "./secureGeminiApi";
 
@@ -796,86 +800,26 @@ export async function extractScheduleEventsFromImage(
     }
 }
 
-export async function generateSubjectComment(
-    studentName: string,
-    subject: string,
-    evaluations: { element: string; level: string; criteriaDetail: string }[],
-    sentenceCount: number = 2,
-    _apiKey?: string,
-    model?: string
-): Promise<string> {
-    const selectedModel = normalizeAIModel(model);
-
-    if (!evaluations || evaluations.length === 0) {
-        throw new Error("평가 결과가 없어 생성할 수 없습니다.");
+export async function generatePhraseLibrary(items: Assessment[], settings: AppSettings, length: Length) {
+    const model = resolveTaskModel(settings, 'subject');
+    if (!hasModelKey(settings, model)) {
+        throw new Error('AI 설정에서 교과평어용 모델을 선택하고 해당 서비스의 API 키를 등록해 주세요.');
     }
-
-    // Construct the context string from evaluations
-    const evalDetails = evaluations.map(e => {
-        // Handle 'none' level or generic missing
-        const levelText = e.level === 'high' ? '잘함' : e.level === 'middle' ? '보통' : e.level === 'low' ? '노력요함' : '미실시';
-        return `- ${e.element}: 평가결과 '${levelText}' (평가기준: ${e.criteriaDetail})`;
-    }).join('\n');
-
-    // Randomize the sentence structure style to prevent repetitive starts
-    const styles = [
-        "유형 A: 활동 과정과 수행 노력을 먼저 서술하고 결과를 잇는 방식 (예: '~활동에 적극 참여하여 ~를 수행함')",
-        "유형 B: 성취한 결과나 능력을 먼저 강조하는 방식 (예: '정확하게 ~를 구하는 능력이 뛰어나며')",
-        "유형 C: 구체적인 학습 상황이나 장면을 묘사하며 시작하는 방식 (예: '도형을 직접 조작하며 성질을 탐구하고')",
-        "유형 D: 학생의 학습 태도나 참여 방식을 먼저 언급하는 방식 (예: '끈기 있게 문제를 해결하려 노력하며')"
-    ];
-    const randomStyle = styles[Math.floor(Math.random() * styles.length)];
-
-    const prompt = `
-        당신은 초등학교 교사입니다. 학생의 교과별 평가 결과(수행평가)를 바탕으로 2026학년도 학교생활기록부 '교과학습발달상황'의 '성취수준 및 특기사항' 교사용 검토 초안을 작성해주세요.
-
-        [학생 정보]
-        - 학생 식별: 이름을 제거한 가명 학생 1명
-        - 교과: ${subject}
-
-        [평가 데이터]
-        ${redactStudentName(evalDetails, studentName)}
-
-        [작성 원칙 - **필수 준수**]
-        1. **데이터 기반 작성:** 위 [평가 데이터]에 나열된 항목 중, 평가 결과가 '잘함', '보통', '노력요함'인 항목만을 근거로 작성하세요. '미실시'인 항목은 절대 언급하지 마세요.
-        2. **교과명/학생명 언급 금지:** 문장 내에서 교과명(${subject})이나 학생의 이름을 포함하지 마세요. (예: "${subject} 시간에는" -> "수업 활동에서")
-        3. **천편일률적인 시작 금지 (매우 중요):** 
-           - **모든 학생의 문장이 똑같은 단어(예: 평가요소 명칭)로 시작해서는 안 됩니다.**
-           - 이번 생성에서는 다음 스타일을 반드시 따르세요: **${randomStyle}**
-           - '점대칭도형의 성질을...', '직육면체의 부피를...' 처럼 주제어로 문장을 시작하는 것을 피하고, 동사나 부사로 문장을 시작해 보세요.
-        4. **성취 수준별 기술:**
-           - '잘함': 해당 영역의 성취 기준을 우수하게 도달했음을 구체적으로 묘사하세요.
-           - '보통': 평가기준에 근거하여 현재 확인된 성취수준을 구체적으로 기술하세요.
-           - '노력요함': 평가기준에서 확인된 수행 수준을 사실 중심으로 기술하세요. 평가 데이터에 없는 노력, 변화, 조언 이행 또는 성장 가능성을 만들어내지 마세요.
-        5. **문체:** 모든 문장을 '~함.', '~임.', '~보임.', '~있음.', '~할 수 있음.' 등 명사형 종결어미와 마침표로 끝맺으세요.
-        6. **분량:** ${sentenceCount}문장 내외로 자연스럽게 연결된 하나의 문단으로 작성하세요.
-        7. **서식:** 줄바꿈 없이 온점 뒤 한 칸을 띄운 줄글로 작성하고, 마크다운이나 불필요한 특수기호를 사용하지 마세요.
-        8. **기재 제한:** 공인어학시험, 교내외 대회·수상, 장학생, 자격증, 상호명·기관명과 사교육 유발 표현을 포함하지 마세요.
-        9. **불필요한 텍스트 금지:** 생성 과정, 사고 과정, 초안 설명 등을 출력하지 말고 교사가 검토할 초안 본문만 출력하세요.
-    `;
-
     try {
-        const response = await generateAIContent({
-            model: selectedModel,
-            contents: { parts: [{ text: prompt }] },
-            config: {
-                responseMimeType: 'application/json',
-                responseSchema: {
-                    type: Type.OBJECT,
-                    properties: {
-                        comment: {
-                            type: Type.STRING,
-                            description: "생활기록부에 입력할 완성된 줄글(Plain Text). 사고 과정이나 부연 설명 없이 결과물만 포함할 것."
-                        }
-                    }
-                }
-            }
+        return await draftPhraseLibrary(items, length, async (prompt, responseSchema) => {
+            const response = await generateAIContent({
+                model,
+                exactModel: true,
+                contents: { parts: [{ text: prompt }] },
+                config: {
+                    responseMimeType: 'application/json',
+                    responseSchema,
+                    maxOutputTokens: 8192,
+                    thinkingConfig: getFastThinkingConfig(model),
+                },
+            });
+            return response.text;
         });
-
-        const json = JSON.parse(response.text || "{}");
-        const comment = typeof json?.comment === 'string' ? json.comment.trim() : '';
-        if (!comment) throw new Error('세특 초안이 비어 있습니다. 다시 시도해 주세요.');
-        return comment;
     } catch (error) {
         throw generationError(error);
     }

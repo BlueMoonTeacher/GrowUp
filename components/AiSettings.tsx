@@ -109,8 +109,8 @@ export function AiSettings(props: Props) {
             const provider = isOpenAIModel(id) ? 'openai' : 'gemini';
             const unsupported = id === 'unsupported';
             const missing = !hasModelKey(current, id) && !drafts[provider].trim();
-            const estimate = estimateTaskCost(task, id);
-            const unit = task === 'assessment' ? '요청당' : task === 'schedule' || task === 'roster' ? '파일당' : '학생당';
+            const estimate = task === 'subject' ? estimateTaskCost(task, id, 1, 6) : estimateTaskCost(task, id);
+            const unit = task === 'subject' ? '자료실 1요소' : task === 'assessment' ? '요청당' : task === 'schedule' || task === 'roster' ? '파일당' : '학생당';
             return <div key={task} className="ai-task">
               <div>
                 <label htmlFor={'model-' + task}>{aiTasks[task]}</label>
@@ -127,7 +127,7 @@ export function AiSettings(props: Props) {
                 ]} />
             </div>;
           })}
-          <p className="ai-note">1달러 1,400원 기준 예상액입니다. 교과평어는 2문장 기준이며 긴 문서는 여러 번 요청할 수 있습니다.</p>
+          <p className="ai-note">1달러 1,400원 기준 예상액입니다. 교과평어는 자료실에서 수준별 2문장씩 만드는 비용입니다. 학생별 자동 조합에는 AI 비용이 들지 않습니다.</p>
         </section>
       </div>
       <p className="ai-privacy">입력한 자료는 작업별로 선택한 서비스에 전송됩니다. 학교의 자료 처리 기준을 확인하고 식별 정보와 민감정보를 제거해 주세요. 무료 Gemini 키에는 학생 자료를 보내지 마세요.{' '}

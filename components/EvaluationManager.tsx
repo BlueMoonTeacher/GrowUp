@@ -1,7 +1,8 @@
 
 import './Evaluation.css';
 import './EvaluationReview.css';
-import SeteukBatchModal from './SeteukBatchModal';
+import CommentStudio, { type StudioMode } from './CommentStudio';
+import { saveComments } from '../services/commentStore';
 import { OptionSelect, SubjectSelect, SubjectSettingsContext } from './SubjectSelect';
 import { subjectStyle } from '../utils/subjectColors';
 import { byStudentNumber } from '../utils/studentOrder';
@@ -13,8 +14,8 @@ import { firestore, auth } from '../firebase';
 import { Student, Assessment, EvaluationRecord, EvaluationLevel, EvaluationExceptionReason } from '../types';
 import { AppSettings } from '../App';
 import { useModal } from '../context/ModalContext';
-import { extractAssessmentPlanFromFile, generateSubjectComment } from '../services/geminiService';
-import { aiModelLabel, estimateTaskCost, formatWon } from '../constants/aiModels.js';
+import { extractAssessmentPlanFromFile } from '../services/geminiService';
+import { aiModelLabel } from '../constants/aiModels.js';
 import { hasModelKey, resolveTaskModel } from '../utils/aiSettings';
 
 interface EvaluationManagerProps {
@@ -1306,27 +1307,22 @@ const SubjectCommentManager = ({ students, assessments, evaluations, settings, n
     EvaluationData & { settings: AppSettings; navigate: (tab: Tab) => void }
 ) => {
     const { showAlert, showConfirm, showToast } = useModal();
-    const subjectModel = resolveTaskModel(settings, 'subject');
-    const subjectKeyReady = hasModelKey(settings, subjectModel);
-    const subjectKeyHint = `AI 설정에서 ${aiModelLabel(subjectModel)}에 사용할 API 키를 등록해 주세요.`;
+    const [studio, setStudio] = useState<StudioMode | null>(null);
+    const studioGuard = useRef({ dirty: false, busy: false });
     const [semester, setSemester] = useState(getCurrentSemester);
     const [chosenSubject, setSubject] = useState('');
     const [comments, setComments] = useState<Record<string, string>>({});
     const [loadState, setLoadState] = useState<'loading' | 'error' | 'ready'>('loading');
     const [retry, setRetry] = useState(0);
     const [draft, setDraft] = useState<{ id: string; text: string } | null>(null);
-    const [pending, setPending] = useState<'save' | 'generate' | 'delete' | null>(null);
+    const [pending, setPending] = useState<'save' | 'delete' | null>(null);
     const [onlyBlank, setOnlyBlank] = useState(false);
-    const [isBatchGenerating, setIsBatchGenerating] = useState(false);
-    const [isBatchModalOpen, setIsBatchModalOpen] = useState(false);
-    const [progress, setProgress] = useState(0);
-    const [currentProcessingName, setCurrentProcessingName] = useState('');
-
     const subjects = useMemo(() => [...new Set(assessments
         .filter(a => a.semester === semester && !a.isExcluded)
         .map(a => a.subject))].sort(sortSubjects), [assessments, semester]);
     const subject = subjects.includes(chosenSubject) ? chosenSubject : subjects[0] || '';
-    const busy = !!pending || isBatchGenerating;
+    const busy = !!pending;
+    const scope = {uid: auth.currentUser?.uid || '', subject, semester, schoolYear: settings.schoolYear || ''};
     const ready = !!subject && loadState === 'ready';
     const sorted = useMemo(() => [...students].sort(byStudentNumber), [students]);
     const studentIds = useMemo(() => new Set(students.map(s => s.id)), [students]);
@@ -1336,7 +1332,8 @@ const SubjectCommentManager = ({ students, assessments, evaluations, settings, n
     const dirty = draft && draft.text !== (comments[draft.id] || '');
 
     const leave = async (action: () => void) => {
-        if (busy || (dirty && !await showConfirm('작성 중인 세특을 저장하지 않고 이동하시겠습니까?'))) return;
+        if (busy || studioGuard.current.busy) return;
+        if ((dirty || studioGuard.current.dirty) && !await showConfirm('저장하지 않은 수정 내용을 버리고 이동할까요?')) return;
         setDraft(null);
         action();
     };
@@ -1360,7 +1357,9 @@ const SubjectCommentManager = ({ students, assessments, evaluations, settings, n
                 snapshot.docs.forEach(doc => {
                     const data = doc.data() as { studentId: string; comment: string; schoolYear?: string };
                     if (data.schoolYear && data.schoolYear !== settings.schoolYear) return;
-                    if (studentIds.has(data.studentId)) loaded[data.studentId] = data.comment;
+                    if (studentIds.has(data.studentId) && typeof data.comment === 'string' && data.comment.trim()) {
+                        loaded[data.studentId] = data.comment;
+                    }
                 });
                 setComments(loaded);
                 setLoadState('ready');
@@ -1373,101 +1372,26 @@ const SubjectCommentManager = ({ students, assessments, evaluations, settings, n
         return () => { cancelled = true; };
     }, [settings.schoolYear, semester, subject, studentIds, retry]);
 
-    const generateCommentForStudent = async (student: Student, count: number): Promise<string> => {
-        const relevantAssessments = assessments.filter(a =>
-            a.subject === subject &&
-            a.semester === semester &&
-            !a.isExcluded
-        );
-
-        if (relevantAssessments.length === 0) {
-            throw new Error("평가 계획이 없습니다.");
-        }
-
-        const studentEvals = relevantAssessments.map(a => {
-            const record = evaluations[String(a.id)]?.[String(student.id)];
-            let criteriaDetail = '';
-            if (record?.level === 'high') criteriaDetail = a.criteria.high;
-            else if (record?.level === 'middle') criteriaDetail = a.criteria.middle;
-            else if (record?.level === 'low') criteriaDetail = a.criteria.low;
-            return {
-                element: a.evaluationElement,
-                level: record?.level || 'none',
-                criteriaDetail
-            };
-        });
-        return await generateSubjectComment(
-            student.name.hangul, 
-            subject, 
-            studentEvals, 
-            count,
-            undefined,
-            subjectModel
-        );
-    };
-
-    const saveComment = async (student: Student, comment: string) => {
-        const user = auth.currentUser;
-        if (!user || !subject) throw new Error('사용자 또는 과목을 확인할 수 없습니다.');
-        const docId = student.id + '_' + subject + '_' + semester;
-        await firestore.collection('users').doc(user.uid).collection('subjectComments').doc(docId).set({
-            studentId: student.id, studentName: student.name.hangul,
-            subject, semester, schoolYear: settings.schoolYear, comment, updatedAt: Date.now()
-        });
-        setComments(prev => ({ ...prev, [student.id]: comment }));
-    };
-
-    const handleSave = async (student: Student, generate = false) => {
+    const handleSave = async (student: Student) => {
         if (busy || !draft || draft.id !== student.id) return;
-        if (generate && !subjectKeyReady) return showAlert(subjectKeyHint);
-        setPending(generate ? 'generate' : 'save');
+        const expected = comments[student.id] || '';
+        if (expected && !draft.text.trim() && !await showConfirm('작성된 평어를 지울까요?', '평어 삭제', '삭제')) return;
+        setPending('save');
         try {
-            let text = draft.text;
-            if (generate) {
-                text = await generateCommentForStudent(student, 2);
-                setDraft({id: student.id, text});
+            const saved = await saveComments(scope, [{ student, comment: draft.text }], { expected });
+            if (!saved.length) {
+                await showAlert('다른 기기에서 작성했거나 다른 학년도의 평어가 있어 저장하지 않았습니다. 수정 내용을 복사해 두고 다시 열어 주세요.');
+                return;
             }
-            await saveComment(student, text);
-            if (!generate || onlyBlank) setDraft(null);
+            setComments(prev => ({ ...prev, [student.id]: draft.text }));
+            setDraft(null);
             showToast(student.name.hangul + ' 학생의 세특을 저장했습니다.');
-        } catch (error) {
-            await showAlert(generate && error instanceof Error ? error.message
-                : '세특을 저장하지 못했습니다. 작성 내용을 확인하고 다시 시도해 주세요.');
+        } catch {
+            await showAlert('세특을 저장하지 못했습니다. 작성 내용을 확인하고 다시 시도해 주세요.');
         } finally {
             setPending(null);
         }
     };
-
-    const handleBatchGenerate = async (sentenceCount: number, selectedStudentIds: string[]) => {
-        setIsBatchModalOpen(false);
-        if (!subject || busy) return;
-        if (!subjectKeyReady) return showAlert(subjectKeyHint);
-        setIsBatchGenerating(true);
-        setProgress(0);
-        const targets = sorted.filter(s => selectedStudentIds.includes(s.id));
-        const failures: string[] = [];
-        let firstError = '';
-        try {
-            for (const [i, student] of targets.entries()) {
-                setCurrentProcessingName(student.name.hangul);
-                try {
-                    const text = await generateCommentForStudent(student, sentenceCount);
-                    await saveComment(student, text);
-                } catch (error) {
-                    if (!firstError && error instanceof Error) firstError = error.message;
-                    failures.push(student.name.hangul);
-                }
-                setProgress(Math.round(((i + 1) / targets.length) * 100));
-            }
-            await showAlert((targets.length - failures.length) + '명의 세특을 생성해 저장했습니다.' +
-                (failures.length ? '\n저장하지 못한 학생은 ' + failures.join(', ') + '입니다.' : '') +
-                (firstError ? '\n' + firstError : ''));
-        } finally {
-            setIsBatchGenerating(false);
-            setCurrentProcessingName('');
-        }
-    };
-
     const handleDeleteAllComments = async () => {
         const user = auth.currentUser;
         if (!user || !subject) return;
@@ -1529,13 +1453,7 @@ const SubjectCommentManager = ({ students, assessments, evaluations, settings, n
                         }
                         if (e.key === 'Escape') setDraft(null);
                     }} />
-                <p className="comment-ai-cost">
-                    {aiModelLabel(subjectModel)} · 2문장 예상 비용 {formatWon(estimateTaskCost('subject', subjectModel))}
-                </p>
                 <div className="comment-actions">
-                    <button className="work-button" disabled={busy} onClick={() => handleSave(student, true)}>
-                        {pending === 'generate' ? '생성 중…' : 'AI 생성 후 저장'}
-                    </button>
                     <span>{draft.text.length}자</span>
                     <button className="work-button" disabled={busy} onClick={() => setDraft(null)}>취소</button>
                     <button className="work-primary" disabled={busy} title="⌘ 또는 Ctrl + Enter" onClick={() => handleSave(student)}>
@@ -1558,6 +1476,11 @@ const SubjectCommentManager = ({ students, assessments, evaluations, settings, n
             if (tab !== 'seteuk') void leave(() => navigate(tab));
         }}/>
         <section className="ev-review">
+            {studio ? <CommentStudio key={JSON.stringify(scope)} initial={studio} scope={scope} settings={settings}
+                assessments={assessments.filter(a => a.subject === subject && !a.isExcluded).sort(sortAssessments)}
+                evaluations={evaluations} students={blank} protectedCount={sorted.length - blank.length}
+                guard={studioGuard} onBack={() => leave(() => setStudio(null))}
+                onSaved={() => { setStudio(null); setRetry(n => n + 1); }} /> : <>
             <div className="review-toolbar">
                 <SemesterSwitch value={semester} disabled={busy}
                     onChange={v => { if (v !== semester) void leave(() => setSemester(v)); }} />
@@ -1585,23 +1508,20 @@ const SubjectCommentManager = ({ students, assessments, evaluations, settings, n
                         <h2>{subject} 성취수준 및 특기사항</h2>
                         {!onlyBlank && <button className="comment-delete" disabled={busy || !!draft || !Object.keys(comments).length}
                             onClick={handleDeleteAllComments}>전체 삭제</button>}
-                        <button className="work-primary" disabled={busy || !!draft || !visible.length}
-                            onClick={() => setIsBatchModalOpen(true)}>AI 일괄 생성</button>
+                        <button className="work-button" disabled={busy || !!draft}
+                            onClick={() => setStudio('library')}>평어 자료실</button>
+                        <button className="work-primary" disabled={busy || !!draft || !blank.length}
+                            onClick={() => setStudio('compose')}>자동 조합</button>
                     </header>
-                    <p className="comment-note">AI가 생성한 초안은 평가 근거와 2026 기재 지침에 맞게 검토·수정한 뒤 NEIS에 활용하세요.</p>
-                    {isBatchGenerating ? <div className="ev-empty" role="status">
-                        <strong>{currentProcessingName} 학생 세특 생성 중 · {progress}%</strong>
-                        <progress value={progress} max={100} />
-                    </div> : !visible.length ? <div className="ev-empty">
+                    <p className="comment-note">자동 조합은 미작성 학생만 대상으로 합니다. 저장한 평어는 클릭하면 복사할 수 있습니다.</p>
+                    {!visible.length ? <div className="ev-empty">
                         {students.length ? '모든 학생의 세특을 작성했습니다.' : '등록된 학생이 없습니다.'}
                     </div> : <div className="comment-list" key={semester + subject + onlyBlank}>
                         <div>{visible.slice(0, half).map(renderStudent)}</div>
                         {visible.length > half && <div>{visible.slice(half).map(renderStudent)}</div>}
                     </div>}
                 </div>}
-            {isBatchModalOpen && <SeteukBatchModal students={visible} subject={subject} semester={semester} model={subjectModel}
-                keyWarning={subjectKeyReady ? undefined : subjectKeyHint}
-                onConfirm={handleBatchGenerate} onClose={() => setIsBatchModalOpen(false)} />}
+            </>}
         </section>
     </>;
 };

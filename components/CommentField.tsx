@@ -6,10 +6,13 @@ export function CommentField(props: React.TextareaHTMLAttributes<HTMLTextAreaEle
     useLayoutEffect(() => {
         const field = element.current;
         if (!field || CSS.supports('field-sizing', 'content')) return;
-        let width = 0;
+        let layout = '';
         const resize = () => {
-            if (field.clientWidth === width) return;
-            width = field.clientWidth;
+            // Changing display density can change wrapping without changing the outer width.
+            const style = getComputedStyle(field);
+            const next = [field.clientWidth, style.fontSize, style.lineHeight].join('/');
+            if (next === layout) return;
+            layout = next;
             field.style.height = 'auto';
             field.style.height = field.scrollHeight + field.offsetHeight - field.clientHeight + 'px';
         };

@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { draftPhraseLibrary } from './phraseLibrary.ts';
+import { draftPhraseLibrary, phraseChunks } from './phraseLibrary.ts';
+import { levelCombinations } from '../utils/commentComposer.ts';
 import { generateOpenAI } from './openaiGateway.mjs';
 
 const plans = ['소수 비교하기', '소수 더하기', '소수 빼기'].map(evaluationElement => ({
@@ -56,6 +57,51 @@ test('the OpenAI gateway accepts the keyed phrase schema and both variants', asy
     return response.text;
   });
   assert.equal(rows.length, 9);
+});
+
+test('single chunks cover exactly the same combinations, prompts and drafts as a full request', async () => {
+  for (const n of [1, 2, 3]) {
+    const items = plans.slice(0, n);
+    const chunks = phraseChunks(n);
+    assert.deepEqual(chunks.map(chunk => chunk.length), n === 3 ? [9, 9, 9] : [3 ** n]);
+    assert.deepEqual(chunks.flat(), levelCombinations(n));
+    assert.equal(new Set(chunks.flat().map(row => row.join('_'))).size, 3 ** n);
+    const requests = [];
+    const whole = await draftPhraseLibrary(items, 'normal', async (prompt, schema) => {
+      requests.push({prompt, schema});
+      return JSON.stringify(answer(schema.required));
+    });
+    // Changing student results or identifiers must not affect even a single-chunk request.
+    const changed = items.map(item => ({ ...item, studentName: 'private-new', level: 'high',
+      evaluations: [{ studentId: 'private-123', level: 'low', comment: 'private-note' }] }));
+    const separate = [];
+    for (const [index, chunk] of chunks.entries()) {
+      let calls = 0;
+      const rows = await draftPhraseLibrary(changed, 'normal', async (prompt, schema) => {
+        calls++;
+        assert.deepEqual({prompt, schema}, requests[index]);
+        assert.doesNotMatch(JSON.stringify({prompt, schema}), /private|studentName|evaluations/);
+        assert.deepEqual(schema.required, chunk.map(levels => levels.join('_')));
+        return JSON.stringify(answer(schema.required));
+      }, index);
+      assert.equal(calls, 1);
+      assert.deepEqual(rows.map(row => row.levels), chunk);
+      separate.push(...rows);
+    }
+    assert.deepEqual(separate, whole);
+  }
+});
+
+test('invalid chunk indexes and plans cannot trigger a paid request', async () => {
+  for (const count of [0, -1, 1.5, 4, NaN]) assert.deepEqual(phraseChunks(count), []);
+  for (const n of [1, 2, 3]) {
+    for (const index of [-1, 0.5, NaN, Infinity, null, '0', phraseChunks(n).length]) {
+      await assert.rejects(draftPhraseLibrary(plans.slice(0, n), 'short', assert.fail, index), /묶음/);
+    }
+  }
+  await assert.rejects(draftPhraseLibrary(plans, 'unexpected', assert.fail, 0), /길이/);
+  await assert.rejects(draftPhraseLibrary([null], 'normal', assert.fail, 0), /평가 요소/);
+  await assert.rejects(draftPhraseLibrary([{...plans[0], isExcluded: true}], 'normal', assert.fail, 0), /평가 요소/);
 });
 
 test('reject an invalid plan before the first request', async () => {

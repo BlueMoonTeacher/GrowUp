@@ -54,14 +54,26 @@ function readPairs(raw: string, codes: string[]) {
     });
 }
 
+// The bulk planner and the provider request must use exactly the same level groups.
+export function phraseChunks(count: number): Grade[][][] {
+    const combinations = levelCombinations(count);
+    const chunks: Grade[][][] = [];
+    for (let offset = 0; offset < combinations.length; offset += 9) {
+        chunks.push(combinations.slice(offset, offset + 9));
+    }
+    return chunks;
+}
+
 export async function draftPhraseLibrary(
     items: Assessment[],
     length: Length,
     request: (prompt: string, schema: Schema) => Promise<string>,
+    batchIndex?: number,
 ) {
-    if (items.length < 1 || items.length > 3 || items.some(item => item.isExcluded)) {
+    if (!Array.isArray(items) || items.length < 1 || items.length > 3 || items.some(item => !item || item.isExcluded)) {
         throw new Error('평어를 만들 평가 요소를 1~3개 선택해 주세요.');
     }
+    if (!Object.hasOwn(lengthGuide, length)) throw new Error('평어 길이를 선택해 주세요.');
     const plans = items.map(planOnly);
     if (plans.some(plan => plan.subject !== plans[0].subject || plan.domain !== plans[0].domain)) {
         throw new Error('같은 교과와 영역에 속한 평가 요소를 선택해 주세요.');
@@ -72,10 +84,12 @@ export async function draftPhraseLibrary(
 
     // Cover the full Cartesian product, regardless of which results occur in the class.
     // Named keys prevent response order from ever remapping a sentence to a different level.
-    const combinations = levelCombinations(plans.length);
+    const chunks = phraseChunks(plans.length);
+    if (batchIndex !== undefined && (!Number.isInteger(batchIndex) || batchIndex < 0 || batchIndex >= chunks.length)) {
+        throw new Error('요청한 평어 조합 묶음을 찾을 수 없습니다.');
+    }
     const drafts: { levels: Grade[]; sentences: string[] }[] = [];
-    for (let offset = 0; offset < combinations.length; offset += 9) {
-        const batch = combinations.slice(offset, offset + 9);
+    for (const batch of batchIndex === undefined ? chunks : [chunks[batchIndex]]) {
         const codes = batch.map(levels => levels.join('_'));
         const schema: Schema = {
             type: Type.OBJECT,

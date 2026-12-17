@@ -71,9 +71,11 @@ const taskTokens = new Map([
 ]);
 
 /** @returns {number|null} Estimated total in USD without a cache discount. */
-export function estimateTaskCost(task, model, count = 1, sentences = 2) {
+export function estimateTaskCost(task, model, count = 1, sentences = 2, length = 'normal') {
   if (!validCount(count) || (task === 'subject' && (!validCount(sentences) || !sentences))) return null;
-  const estimate = task === 'subject' ? [1500, 100 * sentences] : taskTokens.get(task);
+  // Scale the normal 100-token allowance by the midpoint of each target length range.
+  const perSentence = length === 'short' ? 70 : length === 'long' ? 140 : 100;
+  const estimate = task === 'subject' ? [1500, perSentence * sentences] : taskTokens.get(task);
   if (!estimate) return null;
   const [inputTokens, visibleTokens] = estimate;
   const perRequest = usageCostUsd(model, { inputTokens, outputTokens: visibleTokens + 500 });

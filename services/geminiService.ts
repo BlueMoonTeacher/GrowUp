@@ -800,7 +800,7 @@ export async function extractScheduleEventsFromImage(
     }
 }
 
-export async function generatePhraseLibrary(items: Assessment[], settings: AppSettings, length: Length) {
+export async function generatePhraseLibrary(items: Assessment[], settings: AppSettings, length: Length, batchIndex?: number) {
     const model = resolveTaskModel(settings, 'subject');
     if (!hasModelKey(settings, model)) {
         throw new Error('AI 설정에서 교과평어용 모델을 선택하고 해당 서비스의 API 키를 등록해 주세요.');
@@ -819,7 +819,7 @@ export async function generatePhraseLibrary(items: Assessment[], settings: AppSe
                 },
             });
             return response.text;
-        });
+        }, batchIndex);
     } catch (error) {
         throw generationError(error);
     }

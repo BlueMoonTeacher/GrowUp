@@ -1,11 +1,13 @@
-import React, { useLayoutEffect, useState } from 'react';
+import React, { useLayoutEffect, useMemo, useState } from 'react';
 import type { AppSettings } from '../App';
-import { aiModelLabel, estimateTaskCost, formatWon } from '../constants/aiModels.js';
+import { aiModelLabel, formatWon } from '../constants/aiModels.js';
 import { useModal } from '../context/ModalContext';
 import { savePhrases } from '../services/commentStore';
 import { generatePhraseLibrary } from '../services/geminiService';
 import { hasModelKey, resolveTaskModel } from '../utils/aiSettings';
-import { clause, gradeLabels, lengthChoices, levelCombinations, phraseKey, type Bank, type Grade, type Length } from '../utils/commentComposer';
+import { clause, gradeLabels, lengthChoices, levelCombinations, phraseKey, type Bank, type Length } from '../utils/commentComposer';
+import { appendPhrases, phraseLines, planPhrases, summarizeRequests, type PhraseRequest } from '../services/phraseBatch';
+import PhraseBatchDialog, { PhrasePlanDetails } from './PhraseBatchDialog';
 import type { EditorProps } from './CommentStudio';
 import { OptionSelect } from './SubjectSelect';
 import { CommentField } from './CommentField';
@@ -15,14 +17,13 @@ interface LibraryProps extends EditorProps {
     onBank: (bank: Bank) => void;
 }
 
-const lines = (text: string) => [...new Set(text.split('\n').map(s => s.trim()).filter(Boolean))];
-
 export default function CommentLibrary({scope, domains, prefs, bank, onBank, settings, update, setStatus}: LibraryProps) {
     const {showToast, showConfirm, showAlert} = useModal();
     const [domain, setDomain] = useState(() => [...domains.keys()][0]);
     const [chosen, setChosen] = useState<string[] | null>(null);
     const [drafts, setDrafts] = useState<Record<string, string>>({});
     const [pending, setPending] = useState<'ai' | 'save' | null>(null);
+    const [batch, setBatch] = useState<PhraseRequest[] | null>(null);
     const items = domains.get(domain) || [];
     const included = items.filter(a => !prefs.omitted.includes(a.id));
     const defaults = included.length ? included : items;
@@ -30,11 +31,13 @@ export default function CommentLibrary({scope, domains, prefs, bank, onBank, set
     const rows = levelCombinations(selected.length).map(levels => ({levels, key: phraseKey(selected, levels)}));
     const value = (key: string) => drafts[key] ?? bank[key]?.join('\n') ?? '';
     const dirty = Object.keys(drafts).length > 0;
-    const busy = !!pending;
+    const busy = !!pending || !!batch;
     const model = resolveTaskModel(settings, 'subject');
     const keyReady = hasModelKey(settings, model);
-    const requests = selected.length === 3 ? 3 : 1;
-    const price = formatWon(estimateTaskCost('subject', model, requests, rows.length * 2 / requests));
+    const hasText = (key: string) => !!value(key).trim();
+    const single = summarizeRequests(planPhrases(new Map([[domain, selected]]), model, prefs.length));
+    const price = formatWon(single.cost);
+    const estimate = useMemo(() => summarizeRequests(planPhrases(domains, model, prefs.length)), [domains, model, prefs.length]);
     useLayoutEffect(() => setStatus({dirty, busy}), [dirty, busy, setStatus]);
 
     const edit = (key: string, next: string) => setDrafts(prev => {
@@ -47,7 +50,7 @@ export default function CommentLibrary({scope, domains, prefs, bank, onBank, set
         if (busy || !dirty) return;
         const changes: Bank = {};
         for (const [key, text] of Object.entries(drafts)) {
-            const sentences = lines(text);
+            const sentences = phraseLines(text);
             const invalid = sentences.find(s => !clause(s));
             if (invalid) {
                 await showAlert('“' + invalid.slice(0, 80) + '”\n한 줄에 한 문장씩, ‘설명함.’이나 ‘할 수 있음.’처럼 끝내 주세요.');
@@ -79,12 +82,7 @@ export default function CommentLibrary({scope, domains, prefs, bank, onBank, set
         setPending('ai');
         try {
             const result = await generatePhraseLibrary(selected, settings, prefs.length);
-            const next = {...drafts};
-            for (const {levels, sentences} of result) {
-                const key = phraseKey(selected, levels);
-                next[key] = lines([value(key), ...sentences].join('\n')).join('\n');
-            }
-            setDrafts(next);
+            setDrafts(prev => appendPhrases(prev, bank, selected, result));
             showToast('예문을 추가했습니다. 검토한 뒤 자료실에 저장해 주세요.');
         } catch (e) {
             await showAlert(e instanceof Error ? e.message : '예문을 만들지 못했습니다. AI 설정을 확인해 주세요.');
@@ -120,16 +118,12 @@ export default function CommentLibrary({scope, domains, prefs, bank, onBank, set
             {keyReady ? <>
                 <OptionSelect label="예문 길이" value={prefs.length} options={lengthChoices} disabled={busy}
                     onChange={v => update({length: v as Length})} />
-                <p>{aiModelLabel(model)} · {requests}회 요청 · 예상 {price}</p>
+                <p>{aiModelLabel(model)} · {single.calls}회 요청 · 예상 {price}</p>
                 <p>각 수준 조합에 예문을 2개씩 추가합니다. 아래 평가 계획에 개인정보가 없는지 확인하세요.</p>
                 <details className="studio-evidence">
                     <summary>AI에 보낼 평가 계획 확인</summary>
                     <p>{scope.subject} · {domain}</p>
-                    {selected.map((a, i) => <div key={a.id}>
-                        <b>{i + 1}. {a.evaluationElement}</b>
-                        <p>{a.achievementStandard}</p>
-                        {(Object.keys(gradeLabels) as Grade[]).map(g => <p key={g}>{gradeLabels[g]} · {a.criteria?.[g] || '기준 없음'}</p>)}
-                    </div>)}
+                    <PhrasePlanDetails items={selected} />
                 </details>
                 <button className="work-button" disabled={busy} onClick={generate}>
                     {pending === 'ai' ? '예문 만드는 중…' : 'AI 예문 ' + rows.length * 2 + '개 추가'}
@@ -137,8 +131,12 @@ export default function CommentLibrary({scope, domains, prefs, bank, onBank, set
             </> : <p>직접 작성한 문장으로 바로 조합할 수 있습니다. AI 예문을 추가하려면 AI 설정에서 교과평어용 키를 등록하세요.</p>}
         </aside>
         <section className="studio-sheet">
-            <div className="studio-bar">
+            <div className="studio-bar library-bar">
                 <h3>{domain} <small>수준 조합 {rows.filter(row => value(row.key).trim()).length} / {rows.length}</small></h3>
+                <button className="work-button phrase-all" aria-label="전체 영역 생성" aria-description={'예상 비용 ' + formatWon(estimate.cost)}
+                    disabled={busy || !estimate.calls} onClick={() => setBatch(planPhrases(domains, model, prefs.length, hasText))}>
+                    전체 영역 생성 <span>예상 {formatWon(estimate.cost)}</span>
+                </button>
                 <button className="work-primary" disabled={busy || !dirty} onClick={save}>
                     {pending === 'save' ? '저장 중…' : '자료실 저장' + (dirty ? ' ' + Object.keys(drafts).length + '건' : '')}
                 </button>
@@ -160,5 +158,15 @@ export default function CommentLibrary({scope, domains, prefs, bank, onBank, set
                 })}
             </div>
         </section>
+        {batch && <PhraseBatchDialog subject={scope.subject} semester={prefs.combined ? '1·2학기 통합' : scope.semester + '학기'}
+            settings={settings} length={prefs.length} requests={batch}
+            onResult={(items, result) => setDrafts(prev => appendPhrases(prev, bank, items, result))}
+            onClose={first => {
+                if (first) {
+                    setDomain(first.domain);
+                    setChosen(first.items.map(a => a.id));
+                }
+                setBatch(null);
+            }} />}
     </div>;
 }

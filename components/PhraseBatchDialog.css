@@ -1,0 +1,117 @@
+.phrase-all span {
+    font-size: var(--secondary-size);
+    font-weight: 550;
+    color: var(--muted);
+    padding-left: .6em;
+    border-left: 1px solid var(--rule);
+}
+.phrase-batch {
+    --pad: clamp(15px, 2vw, 24px);
+    margin: auto;
+    padding: 0;
+    width: min(39em, 100vw - 22px);
+    max-width: none;
+    max-height: calc(100dvh - 28px);
+    color: var(--ink);
+    background: white;
+    border: 0;
+    border-radius: 14px;
+    overflow: auto;
+    overscroll-behavior: contain;
+    font: inherit;
+    font-variant-numeric: tabular-nums;
+}
+.phrase-batch[open] { display: flex; flex-direction: column; }
+.phrase-batch::backdrop { background: rgb(12 43 35 / 38%); }
+.phrase-batch header { padding: var(--pad) var(--pad) .9em; }
+.phrase-batch h2 { font-size: 1.37em; font-weight: 750; letter-spacing: -.03em; }
+.phrase-batch p, .phrase-price span {
+    color: var(--muted);
+    font-size: var(--secondary-size);
+    line-height: 1.55;
+    margin-top: .25em;
+}
+.phrase-price, .phrase-actions, .phrase-progress > div {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: .35em .7em;
+}
+.phrase-price {
+    padding: .85em var(--pad);
+    background: #e1f5eb;
+    color: var(--pine);
+}
+.phrase-price strong, .phrase-price span { display: block; }
+.phrase-price b { font-weight: 750; font-size: 1.45em; white-space: nowrap; }
+.phrase-body {
+    overflow-y: auto;
+    padding: .7em var(--pad) 1em;
+    min-height: 7em;
+    scroll-padding-block: .75em;
+}
+.phrase-body .review-check { width: fit-content; font-size: .95em; }
+.phrase-columns {
+    display: grid;
+    align-items: center;
+    grid-template-columns: minmax(0,1fr) 16% 14% 25%;
+    min-height: var(--control-height);
+    text-align: right;
+    border-bottom: 1px solid var(--rule);
+}
+.phrase-columns > span:first-child { text-align: left; }
+.phrase-body > .phrase-columns { font-size: var(--secondary-size); color: var(--muted); font-weight: 650; }
+.phrase-domain summary { list-style: none; cursor: pointer; padding-block: .65em; }
+.phrase-domain summary::-webkit-details-marker { display: none; }
+.phrase-domain summary:hover { background: #f0f6f3; }
+.phrase-domain summary:focus-visible { outline: 2px solid var(--active); outline-offset: -2px; }
+.phrase-domain b { color: var(--pine); font-weight: 680; }
+.phrase-domain summary b::before {
+    content: '';
+    display: inline-block;
+    width: .42em;
+    height: .42em;
+    border: solid currentColor;
+    border-width: 0 2px 2px 0;
+    margin: 0 .65em .12em .15em;
+    transform: rotate(-45deg);
+}
+.phrase-domain[open] summary b::before { transform: rotate(45deg); }
+.phrase-domain small { display: inline-block; margin-left: .6em; }
+.phrase-domain .studio-evidence {
+    padding: .75em;
+    background: #f0f6f3;
+    border-bottom: 1px solid var(--rule);
+}
+.phrase-domain .studio-evidence > div + div { margin-top: .8em; }
+.phrase-domain:last-of-type { margin-bottom: .9em; }
+.phrase-batch footer { padding: .8em var(--pad); border-top: 1px solid var(--rule); }
+.phrase-actions { justify-content: flex-end; }
+.phrase-progress { margin-bottom: .55em; }
+.phrase-progress progress {
+    appearance: none;
+    width: 100%;
+    height: .5em;
+    border: 0;
+    border-radius: 8px;
+    overflow: hidden;
+    background: var(--rule);
+}
+.phrase-progress progress::-webkit-progress-bar { background: var(--rule); }
+.phrase-progress progress::-webkit-progress-value { background: var(--active); }
+.phrase-progress progress::-moz-progress-bar { background: var(--active); }
+.phrase-batch p[role=alert] { color: #8c4d0a; margin-bottom: .55em; }
+@media (max-width: 620px) {
+    .library-bar h3 { flex-basis: 100%; }
+    .library-bar h3 small { display: inline; margin-left: .5em; }
+    .library-bar .work-primary { margin-left: auto; }
+    .phrase-all { flex-wrap: wrap; white-space: normal; gap: .15em .4em; }
+    .phrase-domain small { display: block; margin-left: 1.25em; }
+    .phrase-domain summary { font-size: .95em; }
+    .phrase-columns > span:last-child { overflow-wrap: anywhere; }
+}
+@media (max-height: 530px) {
+    .phrase-batch[open] { display: block; }
+    .phrase-body { overflow: visible; }
+}

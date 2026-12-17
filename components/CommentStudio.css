@@ -124,17 +124,29 @@
     white-space: nowrap;
 }
 .studio-layout .studio-link:disabled { color: var(--muted); font-weight: 500; cursor: default; }
-.preview-head { margin-bottom: .38em; }
+/* The same student can occupy a single pane or half of a two-column preview. */
+.studio-scroll > .preview-row {
+    container: student-preview / inline-size;
+    padding-block: .68em;
+}
+.preview-head { margin-bottom: .3em; }
 .preview-head .review-check { font-weight: 700; font-size: 1.06em; }
 .preview-head .studio-link { margin-left: auto; }
 .preview-line {
     display: grid;
-    grid-template-columns: clamp(7.4em, 18%, 13em) minmax(0, 1fr) 4.8em;
-    gap: .12em .8em;
+    grid-template-columns: clamp(7.4em, 18%, 11em) minmax(0, 1fr) auto;
+    gap: .12em .55em;
     align-items: start;
 }
-.preview-line + .preview-line { margin-top: .56em; }
-.preview-line textarea { min-height: 2.8em; }
+.preview-line + .preview-line { margin-top: .45em; }
+.preview-line textarea {
+    min-width: 0;
+    min-height: var(--control-height);
+    padding: .35em .65em;
+    line-height: 1.5;
+    word-break: keep-all;
+    overflow-wrap: anywhere;
+}
 .preview-line:where(:not(:has(> .studio-link))) textarea { grid-column: 2 / -1; }
 .preview-line .studio-evidence { grid-column: 2 / -1; }
 .preview-line .studio-evidence summary { color: var(--muted); font-weight: 500; }
@@ -152,16 +164,19 @@
     }
     .preview-row:nth-child(2n) { border-left: 1px solid var(--rule); }
 }
-@media (max-width: 1180px), (min-width: 1800px) and (max-width: 2250px) {
+@container student-preview (max-width: 27em) {
     .preview-line { grid-template-columns: minmax(0, 1fr) auto; gap: .28em .55em; }
     .preview-line .subject-select.ev-select { width: fit-content; max-width: 100%; }
     .preview-line textarea { grid-column: 1 / -1; grid-row: 2; }
     .preview-line .studio-evidence { grid-column: 1 / -1; }
-    .preview-line + .preview-line { margin-top: .75em; }
+    .preview-line + .preview-line { margin-top: .65em; }
+}
+@media (max-width: 1180px), (min-width: 1800px) and (max-width: 2250px) {
     .studio-bar { gap: .4em .55em; }
 }
 @media (max-width: 860px), (max-height: 540px) {
     .ev-review:has(.studio-layout) { overflow-y: auto; }
+    .ev-review:has(.preview-row) { scroll-padding-top: calc(2 * var(--control-height) + 2em); }
     .studio-layout { display: flex; flex: none; flex-direction: column; }
     .studio-scroll, .studio-side, .studio-sheet { overflow: visible; }
     .studio-side { display: grid; grid-template-columns: minmax(0,1fr); }

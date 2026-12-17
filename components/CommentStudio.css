@@ -87,6 +87,7 @@
 .studio-bar h3 { margin-right: auto; }
 .studio-notice { padding-block: .25em; gap: .2em 1.15em; }
 .studio-notice label { font-weight: 650; color: var(--ink); }
+.studio-notice .preview-evidence-toggle { margin-left: auto; font-weight: 550; color: var(--muted); }
 .studio-scroll { flex: 1; min-height: 0; }
 .studio-scroll > .ev-empty { border: none; height: 100%; }
 .studio-scroll > :is(.library-row, .preview-row) {
@@ -134,7 +135,10 @@
 }
 .preview-line + .preview-line { margin-top: .56em; }
 .preview-line textarea { min-height: 2.8em; }
+.preview-line:where(:not(:has(> .studio-link))) textarea { grid-column: 2 / -1; }
 .preview-line .studio-evidence { grid-column: 2 / -1; }
+.preview-line .studio-evidence summary { color: var(--muted); font-weight: 500; }
+.preview-line .studio-evidence[open] summary { color: var(--pine); }
 .preview-line .subject-select.ev-select { padding-inline: .65em; font-size: .95em; gap: .4em; height: auto; }
 .preview-line .subject-select.ev-select > span { white-space: normal; }
 .preview-line .subject-select:disabled { background: #f4f8f6; color: var(--ink); }
@@ -173,6 +177,9 @@
     .studio-source > .subject-select { min-width: 0; }
     .studio-toolbar h2 { flex: 1 1 52%; }
     .studio-notice { padding-bottom: .6em; }
+}
+@media (max-width: 640px) {
+    .studio-notice > span { order: 1; width: 100%; }
 }
 @media (max-width: 380px) {
     .studio-toolbar .ev-semester button { padding-inline: .32em; }

@@ -35,6 +35,7 @@ export default function CommentPreview({
     const {showConfirm, showAlert, showToast} = useModal();
     const [pending, setPending] = useState<'load' | 'save' | null>(null);
     const [picker, setPicker] = useState(false);
+    const [showEvidence, setShowEvidence] = useState(false);
     const [chosen, setNames] = useState([scope.subject]);
     const [protectedIds, setProtectedIds] = useState(() => new Map([[scope.subject, written]]));
     const [storedSessions, setSessions] = useState(new Map<string, PreviewState>());
@@ -212,9 +213,8 @@ export default function CommentPreview({
             <h3>문장 길이</h3>
             <OptionSelect label="문장 길이" options={lengthChoices} value={prefs.length} disabled={busy}
                 onChange={length => change({length: length as Length})} />
-            <p>원하는 길이에 가까운 문장을 먼저 사용합니다.</p>
             <h3>공통 영역 <small>{common.length} / {prefs.count}</small></h3>
-            <p>공통으로 쓸 영역을 선택하세요. 나머지는 학생마다 성취도가 높은 영역부터 채웁니다.</p>
+            <p>선택한 영역을 먼저 넣고, 나머지는 학생별 강점으로 채웁니다.</p>
             <div className="studio-domains">
                 {[...domains].map(([name, items]) => {
                     const included = items.filter(a => !prefs.omitted.includes(a.id));
@@ -240,8 +240,11 @@ export default function CommentPreview({
                     </div>;
                 })}
             </div>
-            <p>기본으로 영역 안의 모든 평가를 종합합니다. 평가 요소를 펼쳐 반영할 항목을 고를 수 있습니다.</p>
-            <p>미입력·미실시는 제외합니다. 자료실에 문장이 없으면 평가 기준을 활용하고, 근거가 부족한 영역은 건너뜁니다.</p>
+            <details className="studio-evidence">
+                <summary>조합 기준</summary>
+                <p>영역 안의 모든 평가를 종합합니다. 평가 요소를 펼치면 반영할 항목을 고를 수 있습니다.</p>
+                <p>미입력·미실시는 제외합니다. 자료실에서 선택한 길이에 가까운 문장을 우선 사용하고, 문장이 없으면 평가 기준을 활용합니다. 근거가 부족한 영역은 건너뜁니다.</p>
+            </details>
         </aside>
         <section className="studio-sheet">
             <div className="studio-bar preview-bar">
@@ -271,8 +274,12 @@ export default function CommentPreview({
                         const value = e.target.checked;
                         patch({checked: Object.fromEntries(ready.map(r => [r.student.id, value]))});
                     }} />전체 선택</label>
-                <span>기작성 {students.length - rows.length}명 제외 · 학생별 조합은 이 기기에서 처리합니다.
-                    {combined && ' 통합한 결과는 ' + scope.semester + '학기에 저장합니다.'}</span>
+                <span>기작성 {students.length - rows.length}명 제외 · 이 기기에서 조합
+                    {combined && ' · ' + scope.semester + '학기에 저장'}</span>
+                <label className="review-check preview-evidence-toggle">
+                    <input type="checkbox" checked={showEvidence}
+                        onChange={e => setShowEvidence(e.target.checked)} />평가 근거 보기
+                </label>
             </div>
             <div className="studio-scroll" key={subject + combined}>
                 {!rows.length && <div className="ev-empty">모든 학생의 평어를 작성했습니다.</div>}
@@ -309,17 +316,18 @@ export default function CommentPreview({
                                     onChange={value => edit(i, asLine(choices.find(c => c.domain === value)!))} />
                                 <CommentField rows={1} aria-label={label} value={line.text} readOnly={busy}
                                     onChange={e => edit(i, {...line, text: e.target.value})} />
-                                <button className="studio-link" disabled={busy || next === line.text}
-                                    aria-label={label + ' 다른 표현'} onClick={() => edit(i, {...line, text: next})}>
-                                    {variants.length > 1 ? '다른 표현' : next === line.text ? '표현 1개' : '원문 복원'}
-                                </button>
-                                <details className="studio-evidence">
+                                {next !== line.text && <button className="studio-link" disabled={busy}
+                                    aria-label={label + (variants.length > 1 ? ' 다른 표현' : ' 원문 복원')}
+                                    onClick={() => edit(i, {...line, text: next})}>
+                                    {variants.length > 1 ? '다른 표현' : '원문 복원'}
+                                </button>}
+                                {showEvidence && <details className="studio-evidence">
                                     <summary>{fallback ? '평가 기준 활용' : '자료실 활용'} · {evidence.map(e => gradeLabels[e.level]).join(' · ')}</summary>
                                     {evidence.map(({item, level}) => <p key={item.id}>
                                         <b>{item.semester}학기 {item.evaluationElement} · {gradeLabels[level]}</b>
                                         {item.criteria?.[level] && <><br />{item.criteria[level]}</>}
                                     </p>)}
-                                </details>
+                                </details>}
                             </div>;
                         })}
                     </article>;

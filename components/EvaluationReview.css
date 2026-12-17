@@ -129,9 +129,35 @@ button.review-row:is([aria-pressed=true],[aria-expanded=true]) { background: #e0
 .review-detail footer { border-top: 1px solid var(--rule); padding: var(--gap) var(--inset); }
 .review-detail footer button { width: 100%; }
 .comment-book { flex: 1; }
-.comment-book header { padding: calc(var(--gap) * .75) var(--inset); gap: var(--gap); }
+.comment-book header { padding: calc(var(--gap) * .75) var(--inset); gap: .45em .7em; flex-wrap: wrap; }
 .comment-book h2 { margin-right: auto; }
-.comment-delete { color: #9a4334; font-size: .94em; min-height: var(--control-height); white-space: nowrap; }
+.comment-delete { color: #9a4334; font-size: .94em; min-height: var(--control-height); white-space: nowrap; margin-right: .55em; }
+.comment-clipboard {
+  margin: auto;
+  width: min(35em, 100vw - 24px);
+  max-height: calc(100dvh - 24px);
+  padding: clamp(16px, 2vw, 24px);
+  border: none;
+  border-radius: 14px;
+  color: var(--ink);
+  background: white;
+  font: inherit;
+}
+.comment-clipboard::backdrop { background: rgb(12 43 35 / 38%); }
+.comment-clipboard h2 { font-size: 1.2em; font-weight: 720; }
+.comment-clipboard p { margin-top: .45em; color: var(--muted); }
+.comment-clipboard textarea {
+  display: block;
+  width: 100%;
+  margin-block: 1em;
+  padding: .75em;
+  color: var(--ink);
+  line-height: 1.6;
+  font-size: max(1rem, var(--ui-size));
+  border: 1px solid #8cb8a4;
+  border-radius: 8px;
+  resize: vertical;
+}
 .comment-delete:enabled:hover, .comment-copy:hover { text-decoration: underline; }
 .comment-book :is(.comment-delete,.work-button):disabled { color: #798a83; }
 .comment-note {
@@ -205,6 +231,8 @@ button.review-row:is([aria-pressed=true],[aria-expanded=true]) { background: #e0
   .review-check { margin-left: auto; }
   .review-toolbar { gap: 6px 10px; }
   .review-subject + .review-summary { font-size: .94em; }
+  .comment-book header { gap: .4em; }
+  .comment-book header :is(.work-button, .work-primary) { padding-inline: .65em; }
   .comment-row { grid-template-columns: 5.3em minmax(0, 1fr) auto; }
 }
 @media (max-width: 720px) {
@@ -219,8 +247,10 @@ button.review-row:is([aria-pressed=true],[aria-expanded=true]) { background: #e0
   .review-head span:nth-child(3), .review-head span:nth-child(4), .review-time, .review-progress { display: none; }
   .review-topic { font-size: 1em; }
   .review-number { gap: .3em; }
-  .comment-book header { flex-wrap: wrap; gap: .3em .75em; }
-  .comment-book h2 { font-size: 1.09em; flex: 1 1 12em; }
+  .comment-book header { display: grid; grid-template-columns: auto 1fr 1fr; }
+  .comment-book h2 { font-size: 1.09em; grid-area: 1 / 1 / 2 / 3; }
+  .comment-delete { grid-area: 1 / 3; margin-right: 0; justify-self: end; }
+  .comment-book header :is(.work-button, .work-primary) { grid-row: 2; }
   .comment-note { line-height: 1.48; }
   .comment-row { grid-template-columns: minmax(0,1fr) auto; gap: .38em; padding-block: .7em; }
   .comment-text, .comment-editor { grid-column: 1/-1; grid-row: 2; }
@@ -229,8 +259,8 @@ button.review-row:is([aria-pressed=true],[aria-expanded=true]) { background: #e0
   .comment-editor .comment-actions { font-size: 14px; gap: .4em; }
 }
 @media (max-width: 470px) {
-  .comment-book h2 { flex-basis: 100%; }
-  .comment-delete { margin-right: auto; }
+  .comment-book header :is(.work-button, .work-primary) { font-size: .9em; padding-inline: .45em; }
+  .comment-book .neis-copy svg { display: none; }
   .review-toolbar { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
   .ev-semester button { flex: 1; padding-inline: .2em; }
   .review-summary { flex-wrap: wrap; }

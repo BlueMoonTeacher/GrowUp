@@ -2,7 +2,7 @@
 import './Evaluation.css';
 import './EvaluationReview.css';
 import CommentStudio, { type StudioMode } from './CommentStudio';
-import { saveComments } from '../services/commentStore';
+import { loadSubjectComments, saveComments } from '../services/commentStore';
 import { OptionSelect, SubjectSelect, SubjectSettingsContext } from './SubjectSelect';
 import { subjectStyle } from '../utils/subjectColors';
 import { byStudentNumber } from '../utils/studentOrder';
@@ -1317,9 +1317,15 @@ const SubjectCommentManager = ({ students, assessments, evaluations, settings, n
     const [draft, setDraft] = useState<{ id: string; text: string } | null>(null);
     const [pending, setPending] = useState<'save' | 'delete' | null>(null);
     const [onlyBlank, setOnlyBlank] = useState(false);
-    const subjects = useMemo(() => [...new Set(assessments
+    const semesterSubjects = useMemo(() => [...new Set(assessments
         .filter(a => a.semester === semester && !a.isExcluded)
         .map(a => a.subject))].sort(sortSubjects), [assessments, semester]);
+    // A combined comment belongs to its destination semester even if the only
+    // assessment for the subject was given in the other semester.
+    const combinedSubjects = useMemo(() => [...new Set(assessments
+        .filter(a => !a.isExcluded && !semesterSubjects.includes(a.subject))
+        .map(a => a.subject))].sort(sortSubjects), [assessments, semesterSubjects]);
+    const subjects = [...semesterSubjects, ...combinedSubjects];
     const subject = subjects.includes(chosenSubject) ? chosenSubject : subjects[0] || '';
     const busy = !!pending;
     const scope = {uid: auth.currentUser?.uid || '', subject, semester, schoolYear: settings.schoolYear || ''};
@@ -1334,7 +1340,7 @@ const SubjectCommentManager = ({ students, assessments, evaluations, settings, n
     const openSubject = (next: string, mode: StudioMode | null) => {
         if (next !== subject) {
             // A subject offered only in the other semester can appear in the combined library.
-            if (!subjects.includes(next)) setSemester(semester === '1' ? '2' : '1');
+            if (studio === 'library' && !semesterSubjects.includes(next)) setSemester(semester === '1' ? '2' : '1');
             setLoadState('loading');
             setSubject(next);
         }
@@ -1358,19 +1364,8 @@ const SubjectCommentManager = ({ students, assessments, evaluations, settings, n
             const user = auth.currentUser;
             if (!user) return setLoadState('error');
             try {
-                const snapshot = await firestore.collection('users').doc(user.uid).collection('subjectComments')
-                    .where('semester', '==', semester)
-                    .where('subject', '==', subject)
-                    .get();
+                const loaded = await loadSubjectComments({uid: user.uid, semester, subject, schoolYear: settings.schoolYear || ''}, studentIds);
                 if (cancelled) return;
-                const loaded: Record<string, string> = {};
-                snapshot.docs.forEach(doc => {
-                    const data = doc.data() as { studentId: string; comment: string; schoolYear?: string };
-                    if (data.schoolYear && data.schoolYear !== settings.schoolYear) return;
-                    if (studentIds.has(data.studentId) && typeof data.comment === 'string' && data.comment.trim()) {
-                        loaded[data.studentId] = data.comment;
-                    }
-                });
                 setComments(loaded);
                 setLoadState('ready');
             } catch (error) {
@@ -1489,14 +1484,16 @@ const SubjectCommentManager = ({ students, assessments, evaluations, settings, n
             {studio && (studio === 'library' || ready) ? <CommentStudio key={JSON.stringify(scope)} mode={studio} scope={scope} settings={settings}
                 assessments={assessments.filter(a => !a.isExcluded).sort((a, b) =>
                     sortSubjects(a.subject, b.subject) || sortAssessments(a, b))}
-                evaluations={evaluations} students={blank} protectedCount={sorted.length - blank.length}
-                guard={studioGuard} onBack={next => leave(() => openSubject(next, null))}
+                evaluations={evaluations} students={sorted} written={new Set(sorted.filter(s => comments[s.id]?.trim()).map(s => s.id))}
+                guard={studioGuard} onBack={next => leave(() => { openSubject(next, null); setRetry(n => n + 1); })}
                 onMode={openSubject}
-                onSaved={() => { setStudio(null); setRetry(n => n + 1); }} /> : <>
+                onSaved={next => { openSubject(next, null); setOnlyBlank(false); setRetry(n => n + 1); }} /> : <>
             <div className="review-toolbar">
                 <SemesterSwitch value={semester} disabled={busy}
                     onChange={v => { if (v !== semester) void leave(() => setSemester(v)); }} />
-                <SubjectSelect className="review-subject" label="과목" options={subjects}
+                <OptionSelect className="review-subject" label="과목" subjectColors
+                    options={subjects.map(value => ({value, text: value,
+                        group: combinedSubjects.includes(value) ? '1·2학기 통합 평가' : undefined}))}
                     disabled={busy} value={subject} onChange={v => void leave(() => setSubject(v))} />
                 {ready && <>
                     <div className="review-summary" aria-live="polite">
@@ -1522,7 +1519,7 @@ const SubjectCommentManager = ({ students, assessments, evaluations, settings, n
                             onClick={handleDeleteAllComments}>전체 삭제</button>}
                         <button className="work-button" disabled={busy || !!draft}
                             onClick={() => setStudio('library')}>평어 자료실</button>
-                        <button className="work-primary" disabled={busy || !!draft || !blank.length}
+                        <button className="work-primary" disabled={busy || !!draft || !sorted.length}
                             onClick={() => setStudio('compose')}>자동 조합</button>
                     </header>
                     <p className="comment-note">자동 조합은 미작성 학생만 대상으로 합니다. 저장한 평어는 클릭하면 복사할 수 있습니다.</p>

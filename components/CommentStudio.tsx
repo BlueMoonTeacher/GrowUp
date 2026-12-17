@@ -1,7 +1,8 @@
 import React, { useEffect, useLayoutEffect, useMemo, useState } from 'react';
 import type { AppSettings } from '../App';
 import type { Assessment, EvaluationRecord, Student } from '../types';
-import type { Bank, Length } from '../utils/commentComposer';
+import type { Bank } from '../utils/commentComposer';
+import type { Preferences } from '../utils/commentPreview';
 import { loadPhrases, type CommentScope } from '../services/commentStore';
 import { groupSubjectDomains } from '../services/phraseBatch';
 import { useModal } from '../context/ModalContext';
@@ -12,13 +13,6 @@ import './CommentStudio.css';
 
 export type StudioMode = 'library' | 'compose';
 export type Status = { dirty: boolean; busy: boolean };
-export type Preferences = {
-    combined: boolean;
-    count: number;
-    length: Length;
-    common: string[];
-    omitted: string[];
-};
 
 export type EditorProps = {
     scope: CommentScope;
@@ -36,11 +30,11 @@ interface StudioProps {
     assessments: Assessment[];
     evaluations: Record<string, Record<string, EvaluationRecord>>;
     students: Student[];
-    protectedCount: number;
+    written: Set<string>;
     guard: React.MutableRefObject<Status>;
     onBack: (subject: string) => void;
     onMode: (subject: string, mode: StudioMode) => void;
-    onSaved: () => void;
+    onSaved: (subject: string) => void;
 }
 
 function readPreferences(key: string): Preferences {
@@ -57,27 +51,40 @@ function readPreferences(key: string): Preferences {
 }
 
 export default function CommentStudio({
-    mode, scope, settings, assessments, evaluations, students, protectedCount, guard, onBack, onMode, onSaved
+    mode, scope, settings, assessments, evaluations, students, written, guard, onBack, onMode, onSaved
 }: StudioProps) {
     const {uid, schoolYear, semester, subject} = scope;
     const {showConfirm} = useModal();
     const [librarySubject, setLibrarySubject] = useState(subject);
+    const [previewSubject, setPreviewSubject] = useState(subject);
     const [status, setStatus] = useState<Status>({dirty: false, busy: false});
     const [banks, setBanks] = useState(new Map<string, Bank>());
     const bank = banks.get(subject);
     const [error, setError] = useState(false);
     const [retry, setRetry] = useState(0);
-    const key = 'growup.commentPrefs.' + JSON.stringify([uid, schoolYear, semester, subject]);
-    const [prefs, setPrefs] = useState(() => readPreferences(key));
-    const update = (patch: Partial<Preferences>) => setPrefs(prev => ({...prev, ...patch}));
+    const keyFor = (name: string) => 'growup.commentPrefs.' + JSON.stringify([uid, schoolYear, semester, name]);
+    const hasSemesterPlan = assessments.some(a => a.subject === subject && a.semester === semester);
+    const [preferences, setPreferences] = useState(() => new Map(
+        [...new Set(assessments.map(a => a.subject))].map(name => {
+            const saved = readPreferences(keyFor(name));
+            if (name === subject && !hasSemesterPlan) saved.combined = true;
+            return [name, saved];
+        })
+    ));
+    const prefs = preferences.get(subject)!;
+    const commit = (changed: Map<string, Preferences>) => {
+        const next = new Map(preferences);
+        for (const [name, config] of changed) {
+            next.set(name, config);
+            try { localStorage.setItem(keyFor(name), JSON.stringify(config)); } catch { /* Some browsers disable local storage. */ }
+        }
+        setPreferences(next);
+    };
+    const update = (patch: Partial<Preferences>) => commit(new Map([[subject, {...prefs, ...patch}]]));
     const subjects = useMemo(() => groupSubjectDomains(assessments, semester, prefs.combined),
         [assessments, semester, prefs.combined]);
-    const current = mode === 'library' ? librarySubject : subject;
+    const current = mode === 'library' ? librarySubject : previewSubject;
     const domains = subjects.get(current)!;
-
-    useEffect(() => {
-        try { localStorage.setItem(key, JSON.stringify(prefs)); } catch { /* Private storage may be disabled. */ }
-    }, [key, prefs]);
 
     useLayoutEffect(() => {
         guard.current = status;
@@ -110,17 +117,21 @@ export default function CommentStudio({
             <div className="ev-semester" role="group" aria-label="평어 작업">
                 {(['library', 'compose'] as const).map(view =>
                     <button key={view} aria-pressed={mode === view} disabled={status.busy}
-                        onClick={() => { if (mode !== view) void change(() => onMode(current, view)); }}>
+                        onClick={() => { if (mode !== view) void change(() => {
+                            setPreviewSubject(subject);
+                            onMode(current, view);
+                        }); }}>
                         {view === 'library' ? '평어 자료실' : '자동 조합'}
                     </button>)}
             </div>
             <div className="studio-source">
                 <span>평가 범위</span>
-                <OptionSelect label="평가 범위" disabled={status.busy} value={prefs.combined ? 'all' : semester}
+                <OptionSelect label="평가 범위" disabled={status.busy || !hasSemesterPlan} value={prefs.combined ? 'all' : semester}
                     options={[{value: semester, text: semester + '학기만'}, {value: 'all', text: '1·2학기 통합'}]}
                     onChange={v => change(() => {
                         if (v !== 'all' && !assessments.some(a => a.subject === current && a.semester === semester)) {
                             setLibrarySubject(subject);
+                            setPreviewSubject(subject);
                         }
                         update({combined: v === 'all'});
                     })} />
@@ -132,7 +143,9 @@ export default function CommentStudio({
             mode === 'library' ?
                 <CommentLibrary {...shared} key={String(prefs.combined)} settings={settings} banks={banks} setBanks={setBanks}
                     subjects={subjects} subject={current} onSubject={setLibrarySubject} /> :
-                <CommentPreview {...shared} key={String(prefs.combined)} students={students} evaluations={evaluations}
-                    protectedCount={protectedCount} onSaved={onSaved} />}
+                <CommentPreview scope={scope} subjects={subjects} banks={banks} setBanks={setBanks}
+                    preferences={preferences} commit={commit} subject={current} onSubject={setPreviewSubject}
+                    students={students} evaluations={evaluations} written={written} setStatus={setStatus}
+                    onSaved={onSaved} />}
     </>;
 }

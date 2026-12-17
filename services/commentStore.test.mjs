@@ -12,7 +12,8 @@ const hook = registerHooks({
         return next(id, context);
     }
 });
-const {saveComments, savePhrases, saveSubjectPhrases} = await import('./commentStore.ts');
+const {loadSubjectComments, saveComments, saveComposedSubjects, savePhrases, saveSubjectPhrases} =
+    await import('./commentStore.ts');
 hook.deregister();
 const {auth, firestore} = await import(stub);
 
@@ -22,7 +23,20 @@ function transaction(collection, existing) {
     const writes = [];
     firestore.collection = root => ({doc: uid => ({collection: name => {
         assert.deepEqual([root, uid, name], ['users', scope.uid, collection]);
-        return {doc: id => ({id})};
+        const filters = [];
+        return {
+            doc: id => ({id}),
+            where(field, op, value) {
+                assert.equal(op, '==');
+                filters.push(row => row[field] === value);
+                return this;
+            },
+            async get() {
+                return {docs: Object.values(existing)
+                    .filter(row => filters.every(match => match(row)))
+                    .map(row => ({data: () => row}))};
+            },
+        };
     }})});
     firestore.runTransaction = async callback => {
         const pending = [];
@@ -70,6 +84,80 @@ test('manual edits require the same original text the teacher opened', async () 
     assert.deepEqual(await saveComments(scope, [entry('a')], {expected: '이전 평어'}), []);
     assert.deepEqual(await saveComments(scope, [entry('a')], {expected: '수정된 평어'}), ['a']);
     assert.equal(writes.length, 1);
+});
+
+test('subject comments load only in-scope nonblank records, including legacy entries without a year', async () => {
+    const record = (studentId, fields = {}) => ({
+        studentId, subject: scope.subject, semester: scope.semester, schoolYear: scope.schoolYear,
+        comment: '기존 문장.', ...fields,
+    });
+    const writes = transaction('subjectComments', {
+        current: record('a', {comment: '  원문 유지.  '}),
+        legacy: record('b', {schoolYear: undefined}),
+        oldYear: record('c', {schoolYear: '2025'}),
+        otherSemester: record('d', {semester: '1'}),
+        otherSubject: record('e', {subject: '국어'}),
+        blank: record('f', {comment: '   '}),
+        invalid: record('g', {comment: 42}),
+        outsideRoster: record('h'),
+    });
+    const roster = new Set(['a', 'b', 'c', 'd', 'e', 'f', 'g']);
+    assert.deepEqual(await loadSubjectComments(scope, roster), {a: '  원문 유지.  ', b: '기존 문장.'});
+    assert.deepEqual(await loadSubjectComments({...scope, subject: '국어'}, roster), {e: '기존 문장.'});
+    await assert.rejects(loadSubjectComments({...scope, uid: 'other'}, roster), /로그인/);
+    assert.deepEqual(writes, []);
+});
+
+test('multi-subject composition rechecks concurrent edits and separates protected rows from failures', async () => {
+    const existing = {
+        'b_음악_2': {studentId: 'x', comment: ''},
+        'c_음악_2': {subject: '국어', comment: ''},
+        'a_과학_2': {schoolYear: '2025', comment: ''},
+        'b_과학_2': {semester: '1', comment: ''},
+    };
+    const writes = transaction('subjectComments', existing);
+    const roster = new Set(['a','b','c','d']);
+    assert.deepEqual(await loadSubjectComments(scope, roster), {});
+    existing['a_음악_2'] = {studentId: 'a', subject: '음악', semester: '2', comment: '다른 기기의 평어.'};
+    const run = firestore.runTransaction;
+    let calls = 0;
+    firestore.runTransaction = callback => {
+        if (++calls === 2) throw new Error('synthetic write failure');
+        return run(callback);
+    };
+    const entries = new Map([
+        ['음악', ['a','b','c','d'].map(entry)],
+        ['수학', [entry('a')]],
+        ['미술', [{...entry('a'), comment: '   '}]],
+        ['국어', [{...entry('a'), comment: '작품을 감상함.'}, {...entry('b'), comment: ''}]],
+        ['과학', [entry('a'), entry('b')]],
+        ['사회', []],
+    ]);
+    assert.deepEqual(await saveComposedSubjects(scope, entries), {
+        saved: new Map([['음악', ['d']], ['국어', ['a']]]),
+        skipped: new Map([['음악', ['a', 'b', 'c']], ['과학', ['a', 'b']]]),
+        failed: ['수학'],
+    });
+    assert.equal(calls, 4);
+    assert.deepEqual(writes.map(w => w.id), ['d_음악_2', 'a_국어_2']);
+    assert.deepEqual(await loadSubjectComments(scope, roster), {a: '다른 기기의 평어.', d: entry('d').comment});
+    assert.deepEqual(await loadSubjectComments({...scope, subject: '국어'}, roster), {a: '작품을 감상함.'});
+});
+
+test('account switch during composition prevents all pending comment writes', async t => {
+    t.after(() => { auth.currentUser = {uid: scope.uid}; });
+    const writes = transaction('subjectComments', {});
+    const run = firestore.runTransaction;
+    firestore.runTransaction = callback => run(tx => callback({...tx, async get(ref) {
+        const snapshot = await tx.get(ref);
+        auth.currentUser = null;
+        return snapshot;
+    }}));
+    const targets = new Map([['음악', [entry('a')]], ['국어', [entry('b')]]]);
+    assert.deepEqual(await saveComposedSubjects(scope, targets), {
+        saved: new Map(), skipped: new Map(), failed: ['음악', '국어'],
+    });
+    assert.deepEqual(writes, []);
 });
 
 test('a concurrent library edit prevents both overwrites and deletions in the same save', async () => {

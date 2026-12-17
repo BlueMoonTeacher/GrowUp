@@ -1,0 +1,84 @@
+.phrase-batch.compose-picker { width: min(46em, 100vw - 22px); }
+.compose-picker .phrase-price { padding-block: .45em; }
+.compose-picker .phrase-body > p { margin-bottom: .55em; }
+.compose-course-row {
+    display: grid;
+    align-items: center;
+    grid-template-columns: 22% 12% 14% minmax(0,1fr) 15%;
+    text-align: center;
+    min-height: var(--row-height);
+    gap: .22em;
+    padding: .28em .55em;
+    border-bottom: 1px solid var(--rule);
+}
+.compose-course-row > :first-child { text-align: left; }
+.compose-course[data-checked=true] { background: #f0f6f3; }
+.compose-course-row .review-check { width: 100%; font-size: inherit; }
+.compose-course-row b {
+    background: var(--subject-fill);
+    color: var(--subject-ink);
+    border-radius: 8px;
+    padding: .25em .56em;
+    font-weight: 680;
+}
+.compose-course-row button { display: flex; align-items: center; justify-content: center; gap: .25em; }
+.compose-course-row .ev-icon { width: 1em; height: 1em; }
+.compose-course-row [aria-expanded=true] .ev-icon { transform: rotate(180deg); }
+.compose-settings {
+    display: grid;
+    grid-template-columns: 7.8em minmax(0, 1fr);
+    align-items: baseline;
+    gap: .7em;
+    border-bottom: 1px solid var(--rule);
+    padding: .9em 1em;
+}
+.compose-settings .ev-semester { width: fit-content; max-width: 100%; }
+.compose-settings small { color: var(--active); margin-left: .3em; }
+.compose-settings p { grid-column: 1 / -1; }
+.compose-pins { display: flex; align-items: center; flex-wrap: wrap; gap: 0 1.25em; }
+.compose-pins label:has(input:disabled) { color: var(--muted); cursor: default; }
+.compose-picker footer .review-check { font-size: var(--secondary-size); color: #8c4d0a; margin-bottom: .45em; }
+.compose-switch {
+    padding: .55em var(--inset);
+    display: flex;
+    flex-wrap: wrap;
+    gap: .5em 1em;
+    align-items: center;
+    border-top: 1px solid var(--rule);
+}
+.compose-switch .subject-select { min-width: 8em; max-width: 50%; }
+.compose-switch b, .compose-switch strong { color: var(--active); }
+.compose-switch strong { margin-left: auto; }
+@media (max-width: 1140px) {
+    .preview-bar h3 { flex-basis: 100%; }
+    .preview-bar .work-primary { margin-left: auto; }
+}
+@media (max-width: 620px) {
+    .preview-bar { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); }
+    .preview-bar .work-primary { grid-area: 1 / 2; }
+    .preview-bar h3 small { display: inline; margin-left: .5em; }
+    .compose-switch { font-size: .9em; gap: .38em .65em; }
+    .compose-switch .subject-select { min-width: 6em; font-size: 1em; }
+    .compose-course-row {
+        font-size: .92em;
+        padding-inline: .12em;
+        grid-template-columns: minmax(0,1fr) 15% 16% 19%;
+    }
+    .compose-course-row.phrase-head span:nth-child(4) { display: none; }
+    .compose-course-row > span:nth-child(4) {
+        grid-column: 1 / -1;
+        grid-row: 2;
+        text-align: left;
+        margin-left: 1.7em;
+        color: var(--muted);
+        padding-bottom: .24em;
+    }
+    .compose-course-row > span:nth-child(4)::before { content: '공통 영역 · '; }
+    .compose-course-row > button { grid-column: 4; grid-row: 1; }
+    .compose-course-row b { padding-inline: .4em; }
+    .compose-picker .phrase-price { font-size: .94em; }
+    .compose-settings { grid-template-columns: minmax(0, 1fr); gap: .45em; padding: .75em; }
+    .compose-settings .ev-semester { width: 100%; }
+    .compose-settings .ev-semester button { flex: 1; padding: 0; }
+    .compose-pins { gap: .15em .85em; }
+}

@@ -72,6 +72,25 @@ export async function saveSubjectPhrases(
 
 export type CommentEntry = { student: Student; comment: string };
 
+export async function loadSubjectComments(
+    {uid, semester, subject, schoolYear}: CommentScope, studentIds: ReadonlySet<string>,
+): Promise<Record<string, string>> {
+    const snapshot = await owner(uid).collection('subjectComments')
+        .where('semester', '==', semester)
+        .where('subject', '==', subject)
+        .get();
+    assertOwner(uid);
+    const loaded: Record<string, string> = {};
+    for (const doc of snapshot.docs) {
+        const data = doc.data();
+        if (data.schoolYear && data.schoolYear !== schoolYear) continue;
+        if (studentIds.has(data.studentId) && typeof data.comment === 'string' && data.comment.trim()) {
+            loaded[data.studentId] = data.comment;
+        }
+    }
+    return loaded;
+}
+
 // Keep the original document ids. Read all targets before writing so a concurrent
 // edit triggers a retry, even when the preview was opened on another device.
 export async function saveComments(scope: CommentScope, entries: CommentEntry[], manual?: { expected: string }) {
@@ -80,6 +99,7 @@ export async function saveComments(scope: CommentScope, entries: CommentEntry[],
     const refs = entries.map(({student}) => comments.doc(student.id + '_' + subject + '_' + semester));
     return firestore.runTransaction(async tx => {
         const snapshots = await Promise.all(refs.map(ref => tx.get(ref)));
+        assertOwner(uid);
         const saved: string[] = [];
         entries.forEach(({student, comment}, i) => {
             const current = snapshots[i].data();
@@ -102,4 +122,28 @@ export async function saveComments(scope: CommentScope, entries: CommentEntry[],
         });
         return saved;
     });
+}
+
+// A blocked student is already protected by the transaction. A failed subject
+// has no confirmed writes and should keep all its drafts available for retry.
+export async function saveComposedSubjects(
+    scope: CommentScope, entries: ReadonlyMap<string, CommentEntry[]>,
+): Promise<{saved: Map<string, string[]>; skipped: Map<string, string[]>; failed: string[]}> {
+    const saved = new Map<string, string[]>();
+    const skipped = new Map<string, string[]>();
+    const failed: string[] = [];
+    for (const [subject, rows] of entries) {
+        const targets = rows.filter(row => row.comment.trim());
+        if (!targets.length) continue;
+        try {
+            const committed = await saveComments({...scope, subject}, targets);
+            const ids = new Set(committed);
+            const blocked = targets.map(row => row.student.id).filter(id => !ids.has(id));
+            if (committed.length) saved.set(subject, committed);
+            if (blocked.length) skipped.set(subject, blocked);
+        } catch {
+            failed.push(subject);
+        }
+    }
+    return {saved, skipped, failed};
 }

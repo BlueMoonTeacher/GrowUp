@@ -108,6 +108,7 @@ export interface BasicSchedule {
 export interface ScheduleCategoryDef {
     id: string;
     label: string;
+    badge?: string; // Display only. Keep stored category names and event titles unchanged.
     colorClass: string; // Tailwind class string (e.g., 'bg-blue-100 text-blue-800 border-blue-200')
     color?: string; // User-selected HEX color. colorClass remains for legacy settings.
 }

@@ -7,6 +7,7 @@ import ChecklistEditor from './ChecklistEditor';
 import { getHolidayPreset } from '@hyunbinseo/holidays-kr';
 import { firestore, auth, storage } from '../firebase';
 import { storageDownloadUrl } from '../utils/storageLocation';
+import { findScheduleCategory, scheduleBadge, scheduleDisplayText } from '../utils/scheduleBadge';
 import { ScheduleEvent, ScheduleSettings, ScheduleCategoryDef, ChecklistItem, ChecklistType, ChecklistCompletion, ScheduleAttachment } from '../types';
 import { useModal } from '../context/ModalContext';
 import type { AppSettings } from '../App';
@@ -75,6 +76,19 @@ const getScheduleCategoryStyle = (category?: ScheduleCategoryDef): React.CSSProp
 };
 
 const getTodayString = () => new Date().toLocaleDateString('en-CA');
+
+function ScheduleTextInput({ category, value, className, ...props }: React.InputHTMLAttributes<HTMLInputElement> & {
+    category?: ScheduleCategoryDef;
+    value: string;
+}) {
+    const badge = scheduleBadge(category, value);
+    return (
+        <div className="relative min-w-0 flex-1">
+            {badge && <span aria-hidden="true" className="pointer-events-none absolute inset-y-0 left-2.5 flex items-center">{badge}</span>}
+            <input {...props} type="text" value={value} className={`w-full ${className}`} style={badge ? { paddingLeft: '2.25rem' } : undefined} />
+        </div>
+    );
+}
 
 // --- Checklist Component ---
 const ITEMS_PREVIEW_COUNT: Record<ChecklistType, number> = {
@@ -564,11 +578,11 @@ const SettingsModal = ({ currentSettings, onSave, onClose }: { currentSettings: 
                         <div className="space-y-3">
                             {settings.categories.map((cat, index) => (
                                 <div key={cat.id} className="flex items-center gap-2">
-                                    <input
-                                        type="text"
+                                    <ScheduleTextInput
+                                        category={cat}
                                         value={cat.label}
                                         onChange={(e) => handleLabelChange(index, e.target.value)}
-                                        className="flex-1 p-2 border border-base-300 rounded text-sm bg-white text-gray-900 focus:ring-primary focus:border-primary"
+                                        className="p-2 border border-base-300 rounded text-sm bg-white text-gray-900 focus:ring-primary focus:border-primary"
                                         placeholder="분류명"
                                     />
                                     <label
@@ -769,12 +783,12 @@ const RecurringEventModal = ({ categories, onSave, onClose }: RecurringEventModa
                     <div className="grid grid-cols-2 gap-4">
                         <div className="col-span-2">
                             <label className="block text-xs font-bold text-base-content-secondary mb-1.5">할 일 (내용)</label>
-                            <input
-                                type="text"
+                            <ScheduleTextInput
+                                category={findScheduleCategory(categories, category)}
                                 value={title}
                                 onChange={(e) => setTitle(e.target.value)}
                                 placeholder="반복되는 일정 내용"
-                                className="w-full p-2.5 bg-white border border-base-300 rounded-lg focus:ring-2 focus:ring-primary focus:border-primary text-sm font-bold"
+                                className="p-2.5 bg-white border border-base-300 rounded-lg focus:ring-2 focus:ring-primary focus:border-primary text-sm font-bold"
                             />
                         </div>
                         <div className={hasEndTime ? '' : 'col-span-1'}>
@@ -816,6 +830,7 @@ const RecurringEventModal = ({ categories, onSave, onClose }: RecurringEventModa
                                     <button
                                         key={cat.id}
                                         onClick={() => setCategory(cat.label)}
+                                        aria-pressed={category === cat.label}
                                         style={category === cat.label ? getScheduleCategoryStyle(cat) : undefined}
                                         className={`px-3 py-1.5 rounded-md text-xs font-bold border transition-all
                                             ${category === cat.label
@@ -824,7 +839,7 @@ const RecurringEventModal = ({ categories, onSave, onClose }: RecurringEventModa
                                             }
                                         `}
                                     >
-                                        {cat.label}
+                                        {scheduleDisplayText(cat, cat.label)}
                                     </button>
                                 ))}
                             </div>
@@ -1250,7 +1265,7 @@ const ScheduleManager = ({ appSettings }: { appSettings: AppSettings }): React.R
             setFormData({
                 date: event.date,
                 title: event.title,
-                category: event.category,
+                category: getCategory(event.category)?.label ?? event.category,
                 isCompleted: event.isCompleted,
                 location: event.location,
                 time: event.time,
@@ -1280,7 +1295,7 @@ const ScheduleManager = ({ appSettings }: { appSettings: AppSettings }): React.R
             memo: draft.memo || '',
             isCompleted: false,
         }));
-        setCaptureMessage(`"${draft.title}" 이렇게 등록할까요? 필요하면 아래에서 수정해 주세요.`);
+        setCaptureMessage(`"${getEventTitle(draft)}" 이렇게 등록할까요? 필요하면 아래에서 수정해 주세요.`);
     };
 
     const scheduleModel = resolveTaskModel(appSettings, 'schedule');
@@ -1563,15 +1578,11 @@ const ScheduleManager = ({ appSettings }: { appSettings: AppSettings }): React.R
         };
     }, [calendarDays]);
 
-    const getCategoryColor = (catLabel: string) => {
-        const cat = settings.categories.find(c => c.label === catLabel);
-        return cat?.colorClass || 'bg-gray-100 text-gray-800 border-gray-200';
-    };
-
-    const getCategoryStyle = (catLabel: string) => {
-        const category = settings.categories.find(cat => cat.label === catLabel);
-        return getScheduleCategoryStyle(category);
-    };
+    const getCategory = (value: string) => findScheduleCategory(settings.categories, value);
+    const getCategoryColor = (value: string) => getCategory(value)?.colorClass || 'bg-gray-100 text-gray-800 border-gray-200';
+    const getCategoryStyle = (value: string) => getScheduleCategoryStyle(getCategory(value));
+    const getEventTitle = (event: Pick<ScheduleEvent, 'category' | 'title'>) =>
+        scheduleDisplayText(getCategory(event.category), event.title);
 
     /** 모바일 전용: 오늘 날짜 일정 목록(캘린더 셀 밖에서 읽기 쉽게) */
     const todayScheduleEvents = useMemo(() => {
@@ -1985,9 +1996,9 @@ const ScheduleManager = ({ appSettings }: { appSettings: AppSettings }): React.R
                                             onClick={() => openEventModal(getTodayString(), event)}
                                             style={getCategoryStyle(event.category)}
                                             className={`max-w-full rounded-lg border px-2.5 py-1.5 text-left text-xs shadow-sm transition-opacity hover:opacity-90 ${getCategoryColor(event.category)} ${event.isCompleted ? 'opacity-60 line-through' : ''}`}
-                                            title={event.title}
+                                            title={getEventTitle(event)}
                                         >
-                                            <span className="block truncate font-extrabold">{event.title}</span>
+                                            <span className="block truncate font-extrabold">{getEventTitle(event)}</span>
                                             {(settings.viewOptions.showLocation && event.location) || event.memo || event.time ? (
                                                 <span className="mt-0.5 flex min-w-0 items-center justify-between gap-2 text-[10px] font-semibold opacity-75">
                                                     <span className="min-w-0 truncate">
@@ -2066,7 +2077,7 @@ const ScheduleManager = ({ appSettings }: { appSettings: AppSettings }): React.R
                                     {dayEvents.map(event => (
                                         <div
                                             key={event.id}
-                                            role="button" tabIndex={0} title={event.title}
+                                            role="button" tabIndex={0} title={getEventTitle(event)}
                                             onKeyDown={e => {
                                                 if (e.key === "Enter" || e.key === " ") {
                                                     e.preventDefault();
@@ -2088,8 +2099,8 @@ const ScheduleManager = ({ appSettings }: { appSettings: AppSettings }): React.R
                                                             {getEventTimeLabel(event)}
                                                         </span>
                                                     )}
-                                                    <span className={`schedule-event-title font-semibold ${event.isCompleted ? 'line-through' : ''}`}>
-                                                        {event.title}
+                                                    <span data-badge={getCategory(event.category)?.badge || undefined} className={`schedule-event-title font-semibold ${event.isCompleted ? 'line-through' : ''}`}>
+                                                        {getEventTitle(event)}
                                                     </span>
                                                 </div>
                                                 {settings.viewOptions.showLocation && event.location && (
@@ -2139,7 +2150,7 @@ const ScheduleManager = ({ appSettings }: { appSettings: AppSettings }): React.R
                                             {settings.viewOptions.showTime && event.time && (
                                                 <span className="shrink-0 font-mono text-xs font-extrabold opacity-90">{getEventTimeLabel(event)}</span>
                                             )}
-                                            <span className="min-w-0 flex-1 break-words font-semibold">{event.title}</span>
+                                            <span className="min-w-0 flex-1 break-words font-semibold">{getEventTitle(event)}</span>
                                         </div>
                                         {settings.viewOptions.showLocation && event.location && (
                                             <p className="mt-1 text-xs opacity-80">{event.location}</p>
@@ -2266,7 +2277,7 @@ const ScheduleManager = ({ appSettings }: { appSettings: AppSettings }): React.R
                                                         className="rounded-lg border border-primary/20 bg-white px-2.5 py-1.5 text-left text-xs font-bold text-primary shadow-sm hover:bg-primary/10"
                                                         title={draft.needsReview ? '확인이 필요한 후보' : '일정 후보 적용'}
                                                     >
-                                                        {draft.date} {draft.time && `${draft.time}${draft.endTime ? `–${draft.endTime}` : ''} `}{draft.title}
+                                                        {draft.date} {draft.time && `${draft.time}${draft.endTime ? `–${draft.endTime}` : ''} `}{getEventTitle(draft)}
                                                     </button>
                                                 ))}
                                             </div>
@@ -2367,6 +2378,7 @@ const ScheduleManager = ({ appSettings }: { appSettings: AppSettings }): React.R
                                             <button
                                                 key={cat.id}
                                                 onClick={() => setFormData({ ...formData, category: cat.label })}
+                                                aria-pressed={formData.category === cat.label}
                                                 style={formData.category === cat.label ? getScheduleCategoryStyle(cat) : undefined}
                                                 className={`px-3 py-1.5 rounded-md text-xs font-bold border transition-all
                                                     ${formData.category === cat.label
@@ -2375,7 +2387,7 @@ const ScheduleManager = ({ appSettings }: { appSettings: AppSettings }): React.R
                                                     }
                                                 `}
                                             >
-                                                {cat.label}
+                                                {scheduleDisplayText(cat, cat.label)}
                                             </button>
                                         ))}
                                     </div>
@@ -2397,12 +2409,12 @@ const ScheduleManager = ({ appSettings }: { appSettings: AppSettings }): React.R
                                                 </svg>
                                             )}
                                         </button>
-                                        <input
-                                            type="text"
+                                        <ScheduleTextInput
+                                            category={getCategory(formData.category)}
                                             value={formData.title}
                                             onChange={(e) => setFormData({ ...formData, title: e.target.value })}
                                             placeholder="일정 내용을 입력하세요"
-                                            className="flex-1 p-2.5 bg-white border border-base-300 rounded-lg focus:ring-2 focus:ring-primary focus:border-primary text-sm font-bold text-base-content shadow-sm placeholder-base-300/70"
+                                            className="p-2.5 bg-white border border-base-300 rounded-lg focus:ring-2 focus:ring-primary focus:border-primary text-sm font-bold text-base-content shadow-sm placeholder-base-300/70"
                                         />
                                     </div>
                                 </div>

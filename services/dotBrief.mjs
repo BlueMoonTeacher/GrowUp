@@ -5,27 +5,38 @@ const koreaDate = new Intl.DateTimeFormat('sv-SE', {
   timeZone: 'Asia/Seoul', year: 'numeric', month: '2-digit', day: '2-digit',
 });
 const checklistLabels = { daily: '일일 체크리스트', weekly: '주간 실천계획', monthly: '월간 실천계획' };
+const scheduleFields = ['date', 'endDate', 'title', 'time', 'endTime', 'isCompleted'];
 const digest = token => createHash('sha256').update(token).digest('hex');
 const line = value => typeof value === 'string' ? value.replace(/\s+/g, ' ').trim() : '';
+
+function scheduleLine(event) {
+  const endDate = line(event.endDate);
+  const period = endDate > event.date
+    ? [line(event.time), '~', endDate, line(event.endTime)].filter(Boolean).join(' ')
+    : [line(event.time), line(event.endTime)].filter(Boolean).join('–');
+  return [event.date, period, line(event.title), event.isCompleted ? '(완료)' : ''].filter(Boolean).join(' ');
+}
 
 export async function readDotBrief(owner, now = new Date()) {
   const today = koreaDate.format(now);
   const end = koreaDate.format(new Date(now.getTime() + 6 * 86_400_000));
-  const [events, items, completions] = await Promise.all([
-    owner.collection('schedules').where('date', '>=', today).where('date', '<=', end)
-      .select('date', 'title', 'time', 'endTime', 'isCompleted').get(),
+  const schedules = owner.collection('schedules');
+  // Use separate single-field indexes so older documents without an endDate stay visible.
+  const [events, spans, items, completions] = await Promise.all([
+    schedules.where('date', '>=', today).where('date', '<=', end).select(...scheduleFields).get(),
+    schedules.where('endDate', '>=', today).select(...scheduleFields).get(),
     owner.collection('checklists').orderBy('createdAt').select('type', 'content', 'sortOrder').get(),
     owner.collection('checklistCompletions').select('checklistItemId').get(),
   ]);
   const done = new Set(completions.docs.map(doc => doc.get('checklistItemId')));
   const pending = items.docs.filter(doc => !done.has(doc.id)).map(doc => doc.data());
 
-  const rows = events.docs.map(doc => doc.data()).filter(event => line(event.title));
+  const rows = [
+    ...events.docs.map(doc => doc.data()),
+    ...spans.docs.map(doc => doc.data()).filter(event => event.date < today),
+  ].filter(event => line(event.title));
   rows.sort((a, b) => a.date.localeCompare(b.date) || line(a.time).localeCompare(line(b.time)));
-  const sections = [[`일정 · ${today} ~ ${end} (한국시간)`, ...rows.map(event => {
-    const time = [line(event.time), line(event.endTime)].filter(Boolean).join('–');
-    return [event.date, time, line(event.title), event.isCompleted ? '(완료)' : ''].filter(Boolean).join(' ');
-  })]];
+  const sections = [[`일정 · ${today} ~ ${end} (한국시간)`, ...rows.map(scheduleLine)]];
   for (const [type, label] of Object.entries(checklistLabels)) {
     const group = pending.filter(item => item.type === type && line(item.content));
     if (type === 'daily') {

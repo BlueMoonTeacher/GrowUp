@@ -1,16 +1,18 @@
 
 import { ThinkingLevel, Type } from "@google/genai";
-import { Student, BehaviorRecord, AnalysisResult, Assessment, BehaviorAnalysisMode } from "../types";
+import type { Student, BehaviorRecord, AnalysisResult, Assessment, BehaviorAnalysisMode } from "../types";
 import { normalizeAIModel } from "../constants/aiModels.js";
 import type { AppSettings } from "../App";
 import { hasModelKey, resolveTaskModel } from "../utils/aiSettings";
 import type { Length } from "../utils/commentComposer";
 import { draftPhraseLibrary } from "./phraseLibrary";
 import { resolveObservationType } from "../utils/behaviorUtils";
+import { isScheduleDate, scheduleRangeError } from "../utils/scheduleRange.ts";
 import { generateAIContent } from "./secureGeminiApi";
 
 export interface ExtractedScheduleDraft {
     date: string;
+    endDate: string;
     time: string;
     endTime: string;
     title: string;
@@ -239,9 +241,10 @@ const scheduleDraftSchema = {
     items: {
         type: Type.OBJECT,
         properties: {
-            date: { type: Type.STRING, description: "일정 날짜. YYYY-MM-DD 형식. 날짜가 불확실하면 기준 날짜를 넣고 needsReview를 true로 표시" },
+            date: { type: Type.STRING, description: "일정 시작일. YYYY-MM-DD 형식. 날짜가 불확실하면 기준 날짜를 넣고 needsReview를 true로 표시" },
+            endDate: { type: Type.STRING, description: "여러 날 이어지는 일정의 마지막 날. YYYY-MM-DD 형식. 하루 일정이면 빈 문자열" },
             time: { type: Type.STRING, description: "일정 시작시간. HH:mm 형식. 명확한 시간이 없으면 빈 문자열" },
-            endTime: { type: Type.STRING, description: "일정 종료시간. HH:mm 형식. 시간 범위가 없으면 빈 문자열" },
+            endTime: { type: Type.STRING, description: "일정 마지막 날의 종료시간. HH:mm 형식. 명확한 종료시간이 없으면 빈 문자열" },
             title: { type: Type.STRING, description: "캘린더에 표시할 짧은 일정 제목" },
             category: { type: Type.STRING, description: "제공된 분류 중 가장 가까운 분류명" },
             location: { type: Type.STRING, description: "장소. 없으면 빈 문자열" },
@@ -727,7 +730,7 @@ export async function extractScheduleEventsFromImage(
 
         [기준 날짜]
         - 오늘 또는 사용자가 보고 있는 기준 날짜: ${referenceDate}
-        - 연도가 이미지에 없고 월/일만 있다면 기준 날짜와 같은 연도로 해석하세요.
+        - 연도가 이미지에 없고 월/일만 있다면 기준 날짜와 같은 연도로 해석하세요. 12월에서 1월로 이어지는 일정은 종료일에 다음 연도를 사용하세요.
 
         [사용 가능한 분류]
         ${availableCategories.join(', ')}
@@ -735,15 +738,18 @@ export async function extractScheduleEventsFromImage(
         [추출 규칙]
         1. AI가 바로 저장하는 용도가 아니라 사용자가 검토할 초안입니다. 불확실한 정보는 needsReview=true로 표시하세요.
         2. 날짜가 명확하지 않으면 date에는 기준 날짜(${referenceDate})를 넣고 needsReview=true로 표시하세요.
+           - 하나의 행사가 여러 날 이어지면 후보 한 건에 시작일(date)과 마지막 날(endDate)을 함께 넣으세요. 1박 2일은 시작일의 다음 날에 끝납니다.
+           - 하루 일정이나 마감일만 있는 경우 endDate는 빈 문자열("")로 두세요.
         3. 시간이 명확하지 않으면 time은 빈 문자열("")로 두세요. 추측으로 시간을 만들지 마세요.
            - "18:00~22:00", "18:00-22:00"처럼 시간 범위가 있으면 time에는 시작시간 "18:00", endTime에는 종료시간 "22:00"을 넣으세요.
            - 시작시간만 있으면 time에만 넣고 endTime은 빈 문자열("")로 두세요.
+           - 여러 날 이어지면 첫날의 시작시간과 마지막 날의 종료시간을 구분하세요. 첫날 18:00에 출발해 다음 날 10:00에 돌아오면 time은 "18:00", endTime은 "10:00"입니다.
         4. title은 캘린더 칸에 보일 짧은 제목으로 작성하세요.
         5. memo에는 "캡처 내용에서 추출됨" 같은 출처 문구를 쓰지 말고, 캡처 내용 중 보관하면 좋은 핵심 안내만 정리하세요.
-        6. 반복 일정이나 고정 일정 추론은 하지 마세요. 반복처럼 보여도 명확히 보이는 날짜별 후보만 반환하세요.
+        6. 날짜별로 따로 열리는 수업이나 회의는 연속 일정으로 합치지 마세요. 반복 일정을 추론하지 말고 명시된 날짜별로 후보를 나누세요.
         7. 일정으로 볼 수 있는 날짜/마감/행사/제출/회의/연수/준비 항목이 없으면 빈 배열을 반환하세요.
         8. category는 반드시 사용 가능한 분류 중 하나로 선택하세요. 애매하면 "${defaultCategory}"를 사용하세요.
-        9. date는 YYYY-MM-DD, time과 endTime은 HH:mm 형식을 지키세요.
+        9. date와 endDate는 YYYY-MM-DD, time과 endTime은 HH:mm 형식을 지키세요.
     `;
 
     try {
@@ -764,9 +770,12 @@ export async function extractScheduleEventsFromImage(
                 const category = row.category && availableCategories.includes(row.category)
                     ? row.category
                     : defaultCategory;
-                const date = typeof row.date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(row.date)
-                    ? row.date
-                    : referenceDate;
+                const rawDate = typeof row.date === 'string' ? row.date.trim() : '';
+                const rawEndDate = typeof row.endDate === 'string' ? row.endDate.trim() : '';
+                const validStart = isScheduleDate(rawDate);
+                const date = validStart ? rawDate : referenceDate;
+                const endDate = validStart && isScheduleDate(rawEndDate) && rawEndDate > date ? rawEndDate : '';
+                const invalidDateRange = !validStart || Boolean(rawEndDate && rawEndDate !== date && !endDate);
                 const rawTime = typeof row.time === 'string' ? row.time.trim() : '';
                 const rawEndTime = typeof row.endTime === 'string' ? row.endTime.trim() : '';
                 const rangeMatch = rawTime.match(/^(\d{2}:\d{2})\s*(?:~|〜|–|—|-)\s*(\d{2}:\d{2})$/);
@@ -778,12 +787,13 @@ export async function extractScheduleEventsFromImage(
                     ? (isValidTime(rangeMatch[1]) ? rangeMatch[1] : '')
                     : (isValidTime(rawTime) ? rawTime : '');
                 const endTimeCandidate = rangeMatch ? rangeMatch[2] : rawEndTime;
-                const endTime = isValidTime(endTimeCandidate) && time && endTimeCandidate > time
+                const endTime = isValidTime(endTimeCandidate) && !scheduleRangeError({ date, endDate, time, endTime: endTimeCandidate })
                     ? endTimeCandidate
                     : '';
-                const invalidTimeRange = Boolean(endTimeCandidate && !endTime);
+                const invalidTimeRange = Boolean((rawTime && !time) || (endTimeCandidate && !endTime));
                 return {
                     date,
+                    endDate,
                     time,
                     endTime,
                     title: (row.title || '').trim(),
@@ -791,7 +801,7 @@ export async function extractScheduleEventsFromImage(
                     location: (row.location || '').trim(),
                     memo: (row.memo || '').trim(),
                     confidence: row.confidence || 'medium',
-                    needsReview: Boolean(row.needsReview || invalidTimeRange || date === referenceDate && row.date !== referenceDate),
+                    needsReview: Boolean(row.needsReview || invalidDateRange || invalidTimeRange),
                 };
             })
             .filter((row: ExtractedScheduleDraft) => row.title.length > 0);

@@ -8,6 +8,11 @@ import { getHolidayPreset } from '@hyunbinseo/holidays-kr';
 import { firestore, auth, storage } from '../firebase';
 import { storageDownloadUrl } from '../utils/storageLocation';
 import { findScheduleCategory, scheduleBadge, scheduleDisplayText } from '../utils/scheduleBadge';
+import { getCategoryHex, getScheduleCategoryStyle, nextScheduleColor } from '../utils/scheduleColors';
+import {
+    eventsOnDate, isScheduleDate, moveScheduleDates, scheduleDayLabel, scheduleNights,
+    schedulePeriodLabel, scheduleRangeError, shiftScheduleDate,
+} from '../utils/scheduleRange';
 import { ScheduleEvent, ScheduleSettings, ScheduleCategoryDef, ChecklistItem, ChecklistType, ChecklistCompletion, ScheduleAttachment } from '../types';
 import { useModal } from '../context/ModalContext';
 import type { AppSettings } from '../App';
@@ -41,40 +46,6 @@ const DEFAULT_SETTINGS: ScheduleSettings = {
     }
 };
 
-// Available color palettes for custom categories
-const COLOR_PALETTE = [
-    { name: 'Blue', class: 'bg-blue-100 text-blue-800 border-blue-200', hex: '#3B82F6' },
-    { name: 'Green', class: 'bg-green-100 text-green-800 border-green-200', hex: '#22C55E' },
-    { name: 'Red', class: 'bg-red-100 text-red-800 border-red-200', hex: '#EF4444' },
-    { name: 'Orange', class: 'bg-orange-100 text-orange-800 border-orange-200', hex: '#F97316' },
-    { name: 'Yellow', class: 'bg-yellow-100 text-yellow-800 border-yellow-200', hex: '#EAB308' },
-    { name: 'Purple', class: 'bg-purple-100 text-purple-800 border-purple-200', hex: '#A855F7' },
-    { name: 'Pink', class: 'bg-pink-100 text-pink-800 border-pink-200', hex: '#EC4899' },
-    { name: 'Indigo', class: 'bg-indigo-100 text-indigo-800 border-indigo-200', hex: '#6366F1' },
-    { name: 'Teal', class: 'bg-teal-100 text-teal-800 border-teal-200', hex: '#14B8A6' },
-    { name: 'Cyan', class: 'bg-cyan-100 text-cyan-800 border-cyan-200', hex: '#06B6D4' },
-    { name: 'Lime', class: 'bg-lime-100 text-lime-800 border-lime-200', hex: '#84CC16' },
-    { name: 'Slate', class: 'bg-slate-100 text-slate-800 border-slate-200', hex: '#64748B' },
-];
-
-const getCategoryHex = (category?: ScheduleCategoryDef) => {
-    if (category?.color && /^#[0-9a-f]{6}$/i.test(category.color)) return category.color;
-    return COLOR_PALETTE.find(color => color.class === category?.colorClass)?.hex || '#64748B';
-};
-
-const getScheduleCategoryStyle = (category?: ScheduleCategoryDef): React.CSSProperties => {
-    const hex = getCategoryHex(category);
-    const red = parseInt(hex.slice(1, 3), 16);
-    const green = parseInt(hex.slice(3, 5), 16);
-    const blue = parseInt(hex.slice(5, 7), 16);
-
-    return {
-        backgroundColor: `rgba(${red}, ${green}, ${blue}, 0.16)`,
-        borderColor: `rgba(${red}, ${green}, ${blue}, 0.48)`,
-        color: `rgb(${Math.round(red * 0.42)}, ${Math.round(green * 0.42)}, ${Math.round(blue * 0.42)})`,
-    };
-};
-
 const getTodayString = () => new Date().toLocaleDateString('en-CA');
 
 function ScheduleTextInput({ category, value, className, ...props }: React.InputHTMLAttributes<HTMLInputElement> & {
@@ -85,7 +56,7 @@ function ScheduleTextInput({ category, value, className, ...props }: React.Input
     return (
         <div className="relative min-w-0 flex-1">
             {badge && <span aria-hidden="true" className="pointer-events-none absolute inset-y-0 left-2.5 flex items-center">{badge}</span>}
-            <input {...props} type="text" value={value} className={`w-full ${className}`} style={badge ? { paddingLeft: '2.25rem' } : undefined} />
+            <input {...props} type="text" value={value} className={`w-full ${className}`} style={{ ...props.style, paddingLeft: badge ? '2.25rem' : undefined }} />
         </div>
     );
 }
@@ -95,11 +66,6 @@ const ITEMS_PREVIEW_COUNT: Record<ChecklistType, number> = {
     daily: 8,
     weekly: 7,
     monthly: 7,
-};
-
-const getEventTimeLabel = (event: Pick<ScheduleEvent, 'time' | 'endTime'>) => {
-    if (!event.time) return '';
-    return event.endTime ? `${event.time}–${event.endTime}` : event.time;
 };
 
 interface PendingScheduleImage {
@@ -540,11 +506,12 @@ const SettingsModal = ({ currentSettings, onSave, onClose }: { currentSettings: 
 
     const handleAddCategory = () => {
         const newId = Math.random().toString(36).substr(2, 9);
+        const color = nextScheduleColor(settings.categories);
         const newCat: ScheduleCategoryDef = {
             id: newId,
             label: '새 분류',
-            colorClass: COLOR_PALETTE[0].class,
-            color: COLOR_PALETTE[0].hex,
+            colorClass: color.class,
+            color: color.hex,
         };
         setSettings({ ...settings, categories: [...settings.categories, newCat] });
     };
@@ -574,12 +541,13 @@ const SettingsModal = ({ currentSettings, onSave, onClose }: { currentSettings: 
                 <div className="p-6 overflow-y-auto custom-scrollbar">
                     <DotLinkSettings />
                     <div className="mb-6">
-                        <label className="block text-sm font-bold text-gray-700 mb-3">분류(Category) 관리</label>
+                        <label className="block text-sm font-bold text-gray-700 mb-3">일정 분류와 색상</label>
                         <div className="space-y-3">
                             {settings.categories.map((cat, index) => (
                                 <div key={cat.id} className="flex items-center gap-2">
                                     <ScheduleTextInput
                                         category={cat}
+                                        style={getScheduleCategoryStyle(cat)}
                                         value={cat.label}
                                         onChange={(e) => handleLabelChange(index, e.target.value)}
                                         className="p-2 border border-base-300 rounded text-sm bg-white text-gray-900 focus:ring-primary focus:border-primary"
@@ -831,13 +799,8 @@ const RecurringEventModal = ({ categories, onSave, onClose }: RecurringEventModa
                                         key={cat.id}
                                         onClick={() => setCategory(cat.label)}
                                         aria-pressed={category === cat.label}
-                                        style={category === cat.label ? getScheduleCategoryStyle(cat) : undefined}
-                                        className={`px-3 py-1.5 rounded-md text-xs font-bold border transition-all
-                                            ${category === cat.label
-                                                ? `${cat.colorClass} ring-2 ring-offset-1 ring-current shadow-sm`
-                                                : 'bg-white border-base-300 text-base-content-secondary hover:bg-base-50'
-                                            }
-                                        `}
+                                        style={getScheduleCategoryStyle(cat)}
+                                        className="schedule-category-choice"
                                     >
                                         {scheduleDisplayText(cat, cat.label)}
                                     </button>
@@ -984,6 +947,7 @@ const ScheduleManager = ({ appSettings }: { appSettings: AppSettings }): React.R
     // Form Data
     const [formData, setFormData] = useState<Omit<ScheduleEvent, 'id'>>({
         date: getTodayString(),
+        endDate: '',
         title: '',
         category: '업무',
         isCompleted: false,
@@ -1134,8 +1098,9 @@ const ScheduleManager = ({ appSettings }: { appSettings: AppSettings }): React.R
             await showAlert("일정 내용을 입력해주세요.");
             return;
         }
-        if (formData.endTime && (!formData.time || formData.endTime <= formData.time)) {
-            await showAlert("종료시간은 시작시간보다 뒤여야 합니다.");
+        const error = scheduleRangeError(formData);
+        if (error) {
+            await showAlert(error);
             return;
         }
 
@@ -1148,6 +1113,7 @@ const ScheduleManager = ({ appSettings }: { appSettings: AppSettings }): React.R
                 : [];
             const eventData = {
                 ...formData,
+                endDate: formData.endDate === formData.date ? '' : formData.endDate || '',
                 endTime: formData.endTime || '',
                 attachments: [...(formData.attachments || []), ...uploadedAttachments],
             };
@@ -1199,7 +1165,10 @@ const ScheduleManager = ({ appSettings }: { appSettings: AppSettings }): React.R
         const user = auth.currentUser;
         if (!user) return;
 
-        const confirmed = await showConfirm("이 일정을 삭제하시겠습니까?");
+        const saved = events.find(event => event.id === editingId);
+        const confirmed = await showConfirm(saved && scheduleNights(saved)
+            ? `${schedulePeriodLabel(saved, false)} 전체 기간의 일정을 삭제하시겠습니까?`
+            : '이 일정을 삭제하시겠습니까?');
         if (!confirmed) return;
 
         try {
@@ -1264,6 +1233,7 @@ const ScheduleManager = ({ appSettings }: { appSettings: AppSettings }): React.R
             setEditingId(event.id);
             setFormData({
                 date: event.date,
+                endDate: event.endDate || '',
                 title: event.title,
                 category: getCategory(event.category)?.label ?? event.category,
                 isCompleted: event.isCompleted,
@@ -1287,6 +1257,7 @@ const ScheduleManager = ({ appSettings }: { appSettings: AppSettings }): React.R
         setFormData(prev => ({
             ...prev,
             date: draft.date || prev.date,
+            endDate: draft.endDate || '',
             time: draft.time || '',
             endTime: draft.endTime || '',
             title: draft.title || prev.title,
@@ -1376,6 +1347,7 @@ const ScheduleManager = ({ appSettings }: { appSettings: AppSettings }): React.R
     const resetForm = () => {
         setFormData({
             date: getTodayString(),
+            endDate: '',
             title: '',
             category: settings.categories[0]?.label || '업무',
             isCompleted: false,
@@ -1408,8 +1380,13 @@ const ScheduleManager = ({ appSettings }: { appSettings: AppSettings }): React.R
             await showAlert('일정 내용을 입력해주세요.');
             return;
         }
-        if (formData.endTime && (!formData.time || formData.endTime <= formData.time)) {
-            await showAlert('종료시간은 시작시간보다 뒤여야 합니다.');
+        const error = scheduleRangeError(formData);
+        if (error) {
+            await showAlert(error);
+            return;
+        }
+        if (copyDates.includes(formData.date)) {
+            await showAlert('복사할 날짜에서 원래 일정의 시작일을 빼 주세요.');
             return;
         }
 
@@ -1424,7 +1401,7 @@ const ScheduleManager = ({ appSettings }: { appSettings: AppSettings }): React.R
             const copiedEvents: ScheduleEvent[] = [];
             copyDates.forEach(date => {
                 const docRef = collectionRef.doc();
-                const copied = { ...eventData, date, isCompleted: false };
+                const copied = { ...eventData, ...moveScheduleDates(eventData, date), isCompleted: false };
                 batch.set(docRef, copied);
                 copiedEvents.push({ ...copied, id: docRef.id });
             });
@@ -1579,21 +1556,23 @@ const ScheduleManager = ({ appSettings }: { appSettings: AppSettings }): React.R
     }, [calendarDays]);
 
     const getCategory = (value: string) => findScheduleCategory(settings.categories, value);
-    const getCategoryColor = (value: string) => getCategory(value)?.colorClass || 'bg-gray-100 text-gray-800 border-gray-200';
     const getCategoryStyle = (value: string) => getScheduleCategoryStyle(getCategory(value));
     const getEventTitle = (event: Pick<ScheduleEvent, 'category' | 'title'>) =>
         scheduleDisplayText(getCategory(event.category), event.title);
 
-    /** 모바일 전용: 오늘 날짜 일정 목록(캘린더 셀 밖에서 읽기 쉽게) */
-    const todayScheduleEvents = useMemo(() => {
-        const todayStr = getTodayString();
-        const list = events.filter(e => e.date === todayStr);
-        list.sort((a, b) => {
-            if (a.isCompleted !== b.isCompleted) return a.isCompleted ? 1 : -1;
-            return (a.time || '').localeCompare(b.time || '');
-        });
-        return list;
-    }, [events]);
+    const [todayStr, setTodayStr] = useState(getTodayString);
+    useEffect(() => {
+        const now = new Date();
+        const midnight = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1);
+        const timer = window.setTimeout(() => setTodayStr(getTodayString()), midnight.getTime() - now.getTime());
+        return () => window.clearTimeout(timer);
+    }, [todayStr]);
+    const todayScheduleEvents = useMemo(() => eventsOnDate(events, todayStr), [events, todayStr]);
+    const eventLabel = (event: ScheduleEvent, day: string) =>
+        scheduleDayLabel(event, day, settings.viewOptions.showTime);
+    const eventDescription = (event: ScheduleEvent) =>
+        `${getEventTitle(event)} · ${getCategory(event.category)?.label ?? event.category} · ${schedulePeriodLabel(event, settings.viewOptions.showTime)}`;
+    const nights = scheduleNights(formData);
 
     // --- Checklist Handlers ---
     const handleAddChecklist = async (type: ChecklistType, content: string) => {
@@ -1726,9 +1705,7 @@ const ScheduleManager = ({ appSettings }: { appSettings: AppSettings }): React.R
     // Event Modal Keyboard Handler
     const handleEventModalKeyDown = (e: React.KeyboardEvent) => {
         if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
-            // Check if focus is in textarea to prevent premature submission
-            const activeElement = document.activeElement;
-            if (activeElement && activeElement.tagName === 'TEXTAREA') return;
+            if (e.target instanceof HTMLTextAreaElement || (e.target as HTMLElement).closest('button')) return;
             handleSaveEvent();
         }
     };
@@ -1995,18 +1972,16 @@ const ScheduleManager = ({ appSettings }: { appSettings: AppSettings }): React.R
                                             type="button"
                                             onClick={() => openEventModal(getTodayString(), event)}
                                             style={getCategoryStyle(event.category)}
-                                            className={`max-w-full rounded-lg border px-2.5 py-1.5 text-left text-xs shadow-sm transition-opacity hover:opacity-90 ${getCategoryColor(event.category)} ${event.isCompleted ? 'opacity-60 line-through' : ''}`}
-                                            title={getEventTitle(event)}
+                                            className={`max-w-full rounded-lg border px-2.5 py-1.5 text-left text-xs hover:brightness-95 ${event.isCompleted ? 'grayscale line-through' : ''}`}
+                                            title={eventDescription(event)}
                                         >
                                             <span className="block truncate font-extrabold">{getEventTitle(event)}</span>
-                                            {(settings.viewOptions.showLocation && event.location) || event.memo || event.time ? (
-                                                <span className="mt-0.5 flex min-w-0 items-center justify-between gap-2 text-[10px] font-semibold opacity-75">
+                                            {(settings.viewOptions.showLocation && event.location) || event.memo || eventLabel(event, todayStr) ? (
+                                                <span className="mt-0.5 flex min-w-0 items-center justify-between gap-2 text-xs font-semibold">
                                                     <span className="min-w-0 truncate">
                                                         {settings.viewOptions.showLocation && event.location ? event.location : event.memo}
                                                     </span>
-                                                    {event.time && (
-                                                        <span className="shrink-0 font-mono font-black tabular-nums">{getEventTimeLabel(event)}</span>
-                                                    )}
+                                                    <span className="shrink-0 font-mono font-black tabular-nums">{eventLabel(event, todayStr)}</span>
                                                 </span>
                                             ) : null}
                                         </button>
@@ -2033,18 +2008,13 @@ const ScheduleManager = ({ appSettings }: { appSettings: AppSettings }): React.R
                     <div ref={calendarGridRef} className="schedule-calendar-grid grid grid-cols-7 gap-px">
                         {calendarDays.map((cell, i) => {
                             const dateStr = cell.dateStr;
-                            const isToday = dateStr === getTodayString();
-                            const dayEvents = events.filter(e => e.date === dateStr);
+                            const isToday = dateStr === todayStr;
+                            const dayEvents = eventsOnDate(events, dateStr);
                             const dayOfWeek = cell.dateObj.getDay();
                             const isSunday = dayOfWeek === 0;
                             const isSaturday = dayOfWeek === 6;
                             const holidayNames = holidayNamesByDate[dateStr] || [];
                             const isHoliday = holidayNames.length > 0;
-
-                            dayEvents.sort((a, b) => {
-                                if (a.isCompleted !== b.isCompleted) return a.isCompleted ? 1 : -1;
-                                return (a.time || '').localeCompare(b.time || '');
-                            });
 
                             return (
                                 <div
@@ -2074,46 +2044,47 @@ const ScheduleManager = ({ appSettings }: { appSettings: AppSettings }): React.R
                                         )}
                                     </div>
 
-                                    {dayEvents.map(event => (
-                                        <div
-                                            key={event.id}
-                                            role="button" tabIndex={0} title={getEventTitle(event)}
-                                            onKeyDown={e => {
-                                                if (e.key === "Enter" || e.key === " ") {
-                                                    e.preventDefault();
-                                                    openEventModal(dateStr, event);
-                                                }
-                                            }}
-                                            onClick={(e) => { e.stopPropagation(); openEventModal(dateStr, event); }}
-                                            style={getCategoryStyle(event.category)}
-                                            className={`schedule-event rounded border flex flex-col
-                                                ${getCategoryColor(event.category)}
-                                                ${event.isCompleted ? 'opacity-50 grayscale decoration-slate-400' : ''}
-                                                ${!cell.isCurrentMonth ? 'opacity-40' : ''}
-                                            `}
-                                        >
-                                            <div className="flex flex-col gap-0.5">
-                                                <div className="schedule-event-info">
-                                                    {settings.viewOptions.showTime && event.time && (
-                                                        <span className="schedule-event-time">
-                                                            {getEventTimeLabel(event)}
+                                    {dayEvents.map(event => {
+                                        const [label, phase] = eventLabel(event, dateStr).split(' ');
+                                        const spansDays = event.endDate && event.endDate > event.date;
+                                        return (
+                                            <div
+                                                key={event.id}
+                                                role="button" tabIndex={0} title={eventDescription(event)}
+                                                data-range={spansDays ? dateStr === event.date ? 'start' : dateStr === event.endDate ? 'end' : 'middle' : undefined}
+                                                onKeyDown={e => {
+                                                    if (e.key === "Enter" || e.key === " ") {
+                                                        e.preventDefault();
+                                                        openEventModal(dateStr, event);
+                                                    }
+                                                }}
+                                                onClick={(e) => { e.stopPropagation(); openEventModal(dateStr, event); }}
+                                                style={getCategoryStyle(event.category)}
+                                                className={`schedule-event rounded border flex flex-col ${event.isCompleted ? 'grayscale' : ''}`}
+                                            >
+                                                <div className="flex flex-col gap-0.5">
+                                                    <div className="schedule-event-info">
+                                                        {label && (
+                                                            <span className="schedule-event-time">
+                                                                {label}{phase && <span className="hidden sm:inline"> {phase}</span>}
+                                                            </span>
+                                                        )}
+                                                        <span data-badge={getCategory(event.category)?.badge || undefined} className={`schedule-event-title font-semibold ${event.isCompleted ? 'line-through' : ''}`}>
+                                                            {getEventTitle(event)}
                                                         </span>
-                                                    )}
-                                                    <span data-badge={getCategory(event.category)?.badge || undefined} className={`schedule-event-title font-semibold ${event.isCompleted ? 'line-through' : ''}`}>
-                                                        {getEventTitle(event)}
-                                                    </span>
-                                                </div>
-                                                {settings.viewOptions.showLocation && event.location && (
-                                                    <div className="schedule-event-place flex items-center gap-1 truncate">
-                                                        <svg xmlns="http://www.w3.org/2000/svg" className="h-2.5 w-2.5" viewBox="0 0 20 20" fill="currentColor">
-                                                            <path fillRule="evenodd" d="M5.05 4.05a7 7 0 119.9 9.9L10 18.9l-4.95-4.95a7 7 0 010-9.9zM10 11a2 2 0 100-4 2 2 0 000 4z" clipRule="evenodd" />
-                                                        </svg>
-                                                        {event.location}
                                                     </div>
-                                                )}
+                                                    {settings.viewOptions.showLocation && event.location && (
+                                                        <div className="schedule-event-place flex items-center gap-1 truncate">
+                                                            <svg xmlns="http://www.w3.org/2000/svg" className="h-2.5 w-2.5" viewBox="0 0 20 20" fill="currentColor">
+                                                                <path fillRule="evenodd" d="M5.05 4.05a7 7 0 119.9 9.9L10 18.9l-4.95-4.95a7 7 0 010-9.9zM10 11a2 2 0 100-4 2 2 0 000 4z" clipRule="evenodd" />
+                                                            </svg>
+                                                            {event.location}
+                                                        </div>
+                                                    )}
+                                                </div>
                                             </div>
-                                        </div>
-                                    ))}
+                                        );
+                                    })}
                                 </div>
                             );
                         })}
@@ -2144,16 +2115,17 @@ const ScheduleManager = ({ appSettings }: { appSettings: AppSettings }): React.R
                                         type="button"
                                         onClick={() => openEventModal(getTodayString(), event)}
                                         style={getCategoryStyle(event.category)}
-                                        className={`w-full rounded-lg border px-3 py-2 text-left text-sm shadow-sm transition-opacity hover:opacity-95 ${getCategoryColor(event.category)} ${event.isCompleted ? 'opacity-60 line-through' : ''}`}
+                                        title={eventDescription(event)}
+                                        className={`w-full rounded-lg border px-3 py-2 text-left text-sm hover:brightness-95 ${event.isCompleted ? 'grayscale line-through' : ''}`}
                                     >
                                         <div className="flex items-start gap-2">
-                                            {settings.viewOptions.showTime && event.time && (
-                                                <span className="shrink-0 font-mono text-xs font-extrabold opacity-90">{getEventTimeLabel(event)}</span>
+                                            {eventLabel(event, todayStr) && (
+                                                <span className="shrink-0 text-xs font-extrabold">{eventLabel(event, todayStr)}</span>
                                             )}
                                             <span className="min-w-0 flex-1 break-words font-semibold">{getEventTitle(event)}</span>
                                         </div>
                                         {settings.viewOptions.showLocation && event.location && (
-                                            <p className="mt-1 text-xs opacity-80">{event.location}</p>
+                                            <p className="mt-1 text-xs">{event.location}</p>
                                         )}
                                     </button>
                                 </li>
@@ -2271,48 +2243,76 @@ const ScheduleManager = ({ appSettings }: { appSettings: AppSettings }): React.R
                                             <div className="mt-2 flex flex-wrap gap-2">
                                                 {scheduleDrafts.map((draft, index) => (
                                                     <button
-                                                        key={`${draft.date}-${draft.time}-${draft.endTime}-${draft.title}-${index}`}
+                                                        key={`${draft.date}-${draft.endDate}-${draft.time}-${draft.endTime}-${draft.title}-${index}`}
                                                         type="button"
                                                         onClick={() => applyScheduleDraft(draft)}
                                                         className="rounded-lg border border-primary/20 bg-white px-2.5 py-1.5 text-left text-xs font-bold text-primary shadow-sm hover:bg-primary/10"
                                                         title={draft.needsReview ? '확인이 필요한 후보' : '일정 후보 적용'}
                                                     >
-                                                        {draft.date} {draft.time && `${draft.time}${draft.endTime ? `–${draft.endTime}` : ''} `}{getEventTitle(draft)}
+                                                        {schedulePeriodLabel(draft)} {getEventTitle(draft)}
                                                     </button>
                                                 ))}
                                             </div>
                                         )}
                                     </div>
                                 )}
-                                <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-                                    <div>
-                                        <label className="block text-xs font-bold text-base-content-secondary mb-1.5">날짜</label>
-                                        <input
-                                            type="date"
-                                            value={formData.date}
-                                            onChange={(e) => setFormData({ ...formData, date: e.target.value })}
-                                            className="w-full p-2.5 bg-white border border-base-300 rounded-lg focus:ring-2 focus:ring-primary focus:border-primary text-sm text-base-content shadow-sm"
-                                        />
+                                <fieldset className="min-w-0">
+                                    <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+                                        <span className="text-sm font-bold text-base-content">
+                                            일정 기간
+                                            {nights > 2 && <span className="ml-2 text-primary">{nights}박 {nights + 1}일</span>}
+                                        </span>
+                                        <div className="schedule-length" role="group" aria-label="일정 기간 선택">
+                                            {['하루', '1박 2일', '2박 3일'].map((label, days) => (
+                                                <button
+                                                    key={label}
+                                                    type="button"
+                                                    aria-pressed={days === nights && (!formData.endDate || formData.endDate >= formData.date)}
+                                                    disabled={days > 0 && !isScheduleDate(formData.date)}
+                                                    onClick={() => setFormData({ ...formData, endDate: days ? shiftScheduleDate(formData.date, days) : '' })}
+                                                >
+                                                    {label}
+                                                </button>
+                                            ))}
+                                        </div>
                                     </div>
-                                    <div>
-                                        <label className="block text-xs font-bold text-base-content-secondary mb-1.5">시작시간</label>
-                                        <input
-                                            type="time"
-                                            value={formData.time}
-                                            onChange={(e) => setFormData({ ...formData, time: e.target.value })}
-                                            className="w-full p-2.5 bg-white border border-base-300 rounded-lg focus:ring-2 focus:ring-primary focus:border-primary text-sm text-base-content shadow-sm"
-                                        />
+                                    <div className="schedule-period-fields">
+                                        <label>
+                                            시작일
+                                            <input
+                                                type="date"
+                                                value={formData.date}
+                                                onChange={e => {
+                                                    const date = e.target.value;
+                                                    setFormData({ ...formData, ...(date && nights ? moveScheduleDates(formData, date) : { date }) });
+                                                }}
+                                            />
+                                        </label>
+                                        <label>
+                                            종료일 <span>(선택)</span>
+                                            <input
+                                                type="date"
+                                                aria-label="종료일"
+                                                min={formData.date}
+                                                value={formData.endDate || ''}
+                                                onChange={e => setFormData({ ...formData, endDate: e.target.value })}
+                                            />
+                                        </label>
+                                        <label>
+                                            시작 시간
+                                            <input type="time" value={formData.time} onChange={e => setFormData({ ...formData, time: e.target.value })} />
+                                        </label>
+                                        <label>
+                                            종료 시간 <span>(선택)</span>
+                                            <input type="time" aria-label="종료 시간" value={formData.endTime || ''} onChange={e => setFormData({ ...formData, endTime: e.target.value })} />
+                                        </label>
                                     </div>
-                                    <div>
-                                        <label className="block text-xs font-bold text-base-content-secondary mb-1.5">종료시간 <span className="font-medium text-base-content-secondary/70">(선택)</span></label>
-                                        <input
-                                            type="time"
-                                            value={formData.endTime || ''}
-                                            onChange={(e) => setFormData({ ...formData, endTime: e.target.value })}
-                                            className="w-full p-2.5 bg-white border border-base-300 rounded-lg focus:ring-2 focus:ring-primary focus:border-primary text-sm text-base-content shadow-sm"
-                                        />
-                                    </div>
-                                </div>
+                                    {nights > 0 && (
+                                        <p className="mt-2 text-xs font-medium text-primary" role="status">
+                                            {nights + 1}일간의 일정을 한 번에 수정하거나 삭제할 수 있습니다.
+                                        </p>
+                                    )}
+                                </fieldset>
 
                                 {editingId && (
                                     <div className={`overflow-hidden rounded-xl border transition-colors ${isCopySectionOpen ? 'border-primary/20 bg-primary/5' : 'border-base-200 bg-base-50'}`}>
@@ -2333,11 +2333,14 @@ const ScheduleManager = ({ appSettings }: { appSettings: AppSettings }): React.R
                                         </button>
                                         {isCopySectionOpen && (
                                             <div className="border-t border-primary/10 px-3 pb-3 pt-3">
-                                                <p className="mb-3 text-xs text-base-content-secondary">날짜를 하나씩 추가한 뒤, 복사하기를 눌러 한 번에 등록하세요.</p>
-                                                <label className="mb-1.5 block text-xs font-bold text-base-content-secondary">복사할 날짜 추가</label>
+                                                <p className="mb-3 text-xs text-base-content-secondary">{nights
+                                                    ? `시작일을 추가하면 날짜마다 ${nights}박 ${nights + 1}일 일정이 복사됩니다.`
+                                                    : '날짜를 하나씩 추가한 뒤, 복사하기를 눌러 한 번에 등록하세요.'}</p>
+                                                <label htmlFor="schedule-copy-date" className="mb-1.5 block text-xs font-bold text-base-content-secondary">복사할 시작일</label>
                                                 <div className="flex gap-2">
                                                     <input
                                                         type="date"
+                                                        id="schedule-copy-date"
                                                         value={copyDateInput}
                                                         min="2000-01-01"
                                                         onChange={(e) => setCopyDateInput(e.target.value)}
@@ -2352,7 +2355,7 @@ const ScheduleManager = ({ appSettings }: { appSettings: AppSettings }): React.R
                                                     <div className="mt-2 flex flex-wrap gap-1.5">
                                                         {copyDates.map(date => (
                                                             <button key={date} type="button" onClick={() => setCopyDates(prev => prev.filter(d => d !== date))} className="rounded-full border border-primary/20 bg-white px-2.5 py-1 text-xs font-bold text-primary hover:bg-red-50 hover:text-red-600" title="복사 날짜에서 제거">
-                                                                {date} ×
+                                                                {schedulePeriodLabel({ ...formData, ...moveScheduleDates(formData, date) }, false)} ×
                                                             </button>
                                                         ))}
                                                     </div>
@@ -2379,13 +2382,8 @@ const ScheduleManager = ({ appSettings }: { appSettings: AppSettings }): React.R
                                                 key={cat.id}
                                                 onClick={() => setFormData({ ...formData, category: cat.label })}
                                                 aria-pressed={formData.category === cat.label}
-                                                style={formData.category === cat.label ? getScheduleCategoryStyle(cat) : undefined}
-                                                className={`px-3 py-1.5 rounded-md text-xs font-bold border transition-all
-                                                    ${formData.category === cat.label
-                                                        ? `${cat.colorClass} ring-2 ring-offset-1 ring-current shadow-sm`
-                                                        : 'bg-white border-base-300 text-base-content-secondary hover:bg-base-50'
-                                                    }
-                                                `}
+                                                style={getScheduleCategoryStyle(cat)}
+                                                className="schedule-category-choice"
                                             >
                                                 {scheduleDisplayText(cat, cat.label)}
                                             </button>

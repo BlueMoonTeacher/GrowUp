@@ -126,6 +126,7 @@ export interface ScheduleSettings {
 export interface ScheduleEvent {
   id: string;
   date: string; // YYYY-MM-DD
+  endDate?: string; // 마지막 날 포함. 비어 있거나 없으면 하루 일정
   title: string; // 할 일 (Content)
   category: string; // Now a string to support custom categories (matches ScheduleCategoryDef.label or id)
   isCompleted: boolean; // 체크 여부

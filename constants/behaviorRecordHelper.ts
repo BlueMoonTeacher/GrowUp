@@ -1,9 +1,13 @@
-import { BehaviorObservationType } from '../types';
+import type { BehaviorObservationType } from '../types';
+import { communityExamples } from './behaviorCommunityExamples.ts';
+import { dailyExamples } from './behaviorDailyExamples.ts';
+import { digitalExamples } from './behaviorDigitalExamples.ts';
+import { learningExamples } from './behaviorLearningExamples.ts';
+import { readingExamples } from './behaviorReadingExamples.ts';
 
-export interface BehaviorRecordExample {
-  id: string;
-  category: string;
-  scene: string;
+export interface BehaviorExampleDraft {
+  category: (typeof BEHAVIOR_HELPER_CATEGORIES)[number];
+  scene: (typeof BEHAVIOR_HELPER_SCENES)[number];
   title: string;
   observationType: BehaviorObservationType;
   traits: string[];
@@ -12,15 +16,13 @@ export interface BehaviorRecordExample {
   followUp: string;
 }
 
-interface BehaviorRecordSeed {
-  category: string;
-  scene: string;
-  title: string;
-  observationType: BehaviorObservationType;
-  traits: string[];
+export interface BehaviorRecordExample extends BehaviorExampleDraft {
+  id: string;
+  otherContexts?: string[];
+}
+
+interface BehaviorRecordSeed extends Omit<BehaviorExampleDraft, 'context'> {
   contexts: string[];
-  content: string;
-  followUp: string;
 }
 
 export const BEHAVIOR_HELPER_CATEGORIES = [
@@ -32,6 +34,11 @@ export const BEHAVIOR_HELPER_CATEGORIES = [
   '정서와 자기조절',
   '성장 변화',
   '지도와 지원',
+  '탐구와 창의성',
+  '독서와 토론',
+  '학급 자치',
+  '나눔과 봉사',
+  '디지털 생활',
 ] as const;
 
 export const BEHAVIOR_HELPER_SCENES = [
@@ -42,6 +49,14 @@ export const BEHAVIOR_HELPER_SCENES = [
   '발표',
   '체육',
   '행사',
+  '아침활동',
+  '급식',
+  '도서관',
+  '학급회의',
+  '현장체험학습',
+  '동아리',
+  '온라인',
+  '실습',
 ] as const;
 
 export const BEHAVIOR_HELPER_TRAIT_GROUPS = [
@@ -54,18 +69,24 @@ export const BEHAVIOR_HELPER_TRAIT_GROUPS = [
   '표현',
   '자기관리',
   '참여/집중',
+  '탐구/창의성',
+  '리더십',
+  '정보 활용',
 ] as const;
 
 const traitGroupSignals: Record<(typeof BEHAVIOR_HELPER_TRAIT_GROUPS)[number], string[]> = {
-  '감정': ['감정', '자기조절', '회복탄력성', '안정감', '자신감', '자존감', '불안', '속상', '휴식'],
-  '경청/공감': ['경청', '공감', '배려', '듣', '반응', '상대', '질문', '요약', '패스', '응원'],
-  '공동체 의식': ['공동체', '학급', '공용', '행사', '당번', '청소', '모둠', '역할', '함께', '친구를 도운', '팀', '팀플레이'],
+  '감정': ['감정', '정서', '회복탄력성', '안정감', '자신감', '자존감', '불안', '속상', '휴식', '긴장'],
+  '경청/공감': ['경청', '공감', '배려', '듣', '존중', '요약', '응원', '친절'],
+  '공동체 의식': ['공동체', '학급', '공용', '행사', '당번', '청소', '모둠', '역할', '팀', '봉사', '나눔', '협력', '환경 보호'],
   '과제': ['과제', '학습지', '활동지', '제출', '완성', '마무리', '오답', '자료 조사', '준비물', '쓰기'],
-  '관계': ['관계', '친구', '갈등', '화해', '놀이', '협력', '조율', '장난', '모둠원'],
-  '규칙': ['규칙', '안전', '차례', '복도', '급식', '질서', '약속', '시간', '위생', '이동', '파울', '경기'],
-  '표현': ['표현', '발표', '말', '문장', '언어', '의사소통', '질문', '소감', '목소리', '쓰기'],
-  '자기관리': ['자기관리', '정리', '물건', '준비', '알림장', '보관', '분실물', '위생', '시간 관리'],
-  '참여/집중': ['참여', '집중', '수업태도', '수업', '활동', '시작', '전환', '설명', '끝까지', '체육', '농구', '드리블', '슛'],
+  '관계': ['관계', '친구', '갈등', '화해', '놀이', '협력', '조율', '장난', '모둠원', '또래'],
+  '규칙': ['규칙', '안전', '차례', '복도', '예절', '질서', '약속', '위생', '이동', '경기'],
+  '표현': ['표현', '발표', '말하기', '문장', '언어', '의사소통', '질문', '소감', '목소리', '쓰기', '낭독', '토론'],
+  '자기관리': ['자기관리', '자기점검', '자기조절', '자기주도', '정리', '물건 관리', '준비', '알림장', '보관', '분실물', '위생', '시간 관리', '습관', '계획'],
+  '참여/집중': ['참여', '집중', '수업태도', '활동', '시작', '전환', '끝까지', '끈기', '적극성'],
+  '탐구/창의성': ['탐구', '호기심', '창의', '관찰력', '추리', '문제 해결', '실험', '상상', '추론'],
+  '리더십': ['리더십', '학급 대표', '모둠장', '회의 진행', '토론 진행', '의견 수렴', '의견 조율', '학급 자치'],
+  '정보 활용': ['정보 활용', '정보 검색', '정보 탐색', '자료 조사', '자료 해석', '출처', '비판적 사고', '디지털 생활', '도서 검색'],
 };
 
 const seeds: BehaviorRecordSeed[] = [
@@ -345,7 +366,7 @@ const seeds: BehaviorRecordSeed[] = [
     title: '안전 의식',
     observationType: 'neutral',
     traits: ['안전', '주의 깊음', '규칙 준수'],
-    contexts: ['가위나 도구를 사용하는 활동에서', '운동장 활동 전', '계단을 이동하는 과정에서', '실험 준비물을 다룰 때'],
+    contexts: ['가위나 도구를 사용하는 활동에서', '운동장 놀이 기구를 사용하기 전', '목공 도구를 꺼낼 때', '실험 준비물을 다룰 때'],
     content: '활동 도구와 주변 상황을 확인하며 안전하게 참여하려는 모습을 보임.',
     followUp: '위험할 수 있는 행동을 안내하자 속도를 조절하고 안전 약속을 지킴.',
   },
@@ -791,7 +812,7 @@ const seeds: BehaviorRecordSeed[] = [
   },
   {
     category: '생활습관',
-    scene: '생활지도',
+    scene: '급식',
     title: '급식 예절',
     observationType: 'neutral',
     traits: ['규칙 준수', '생활태도', '자기조절'],
@@ -1050,7 +1071,7 @@ const seeds: BehaviorRecordSeed[] = [
     followUp: '친구의 위치를 보고 패스한 장면과 팀원을 격려한 행동을 구체적으로 칭찬함. 경기 결과보다 함께 움직인 과정이 중요함을 다시 확인함.',
   },
   {
-    category: '경청/공감',
+    category: '또래관계',
     scene: '체육',
     title: '농구 초보 친구 배려',
     observationType: 'positive',
@@ -1193,28 +1214,40 @@ const followUpDetails = [
   '감정을 표현하는 문장을 함께 정하고, 도움이 필요할 때 말로 요청하도록 안내함.',
 ];
 
-export const BEHAVIOR_RECORD_EXAMPLES: BehaviorRecordExample[] = seeds.map((seed, seedIndex) => ({
-  id: `behavior-helper-${seedIndex + 1}`,
-  category: seed.category,
-  scene: seed.scene,
-  title: seed.title,
-  observationType: seed.observationType,
-  traits: seed.traits,
-  context: seed.contexts[0],
-  content: `${seed.content} ${contentDetails[seedIndex] || ''}`.trim(),
-  followUp: `${seed.followUp} ${followUpDetails[seedIndex] || ''}`.trim(),
+// Keep the original detail sentences and IDs paired with their seeds.
+const originalExamples = seeds.map(({ contexts: [context, ...otherContexts], ...seed }, index) => ({
+  ...seed,
+  id: `behavior-helper-${index + 1}`,
+  context,
+  otherContexts,
+  content: `${seed.content} ${contentDetails[index] || ''}`.trim(),
+  followUp: `${seed.followUp} ${followUpDetails[index] || ''}`.trim(),
 }));
 
+const additionalExamples = [
+  ...learningExamples,
+  ...communityExamples,
+  ...dailyExamples,
+  ...digitalExamples,
+  ...readingExamples,
+].map((example, index) => ({
+  ...example,
+  id: `behavior-helper-${originalExamples.length + index + 1}`,
+}));
+
+// Show one example per category before repeating a category in the unfiltered list.
+const allExamples = [...additionalExamples, ...originalExamples];
+const byCategory = BEHAVIOR_HELPER_CATEGORIES.map(category =>
+  allExamples.filter(example => example.category === category)
+);
+export const BEHAVIOR_RECORD_EXAMPLES: BehaviorRecordExample[] = Array.from(
+  { length: Math.max(...byCategory.map(group => group.length)) },
+  (_, index) => byCategory.flatMap(group => group[index] ? [group[index]] : [])
+).flat();
+
 export const getBehaviorExampleTraitGroups = (example: BehaviorRecordExample): string[] => {
-  const searchable = [
-    example.category,
-    example.scene,
-    example.title,
-    example.context,
-    example.content,
-    example.followUp,
-    example.traits.join(' '),
-  ].join(' ');
+  // Keep incidental words in the setting or teacher's follow-up out of trait filters.
+  const searchable = [example.category, example.title, ...example.traits].join(' ');
 
   return BEHAVIOR_HELPER_TRAIT_GROUPS.filter(group => (
     traitGroupSignals[group].some(signal => searchable.includes(signal))

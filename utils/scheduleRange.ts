@@ -52,14 +52,15 @@ export function eventsOnDate(events: ScheduleEvent[], day: string): ScheduleEven
 }
 
 export function scheduleDayLabel(event: SchedulePeriod, day: string, showTime: boolean): string {
+    if (!showTime) return '';
     const { date, endDate, time, endTime } = event;
     if (!endDate || endDate <= date) {
-        if (!showTime || !time) return '';
+        if (!time) return '';
         return endTime ? `${time}–${endTime}` : time;
     }
-    if (day === date) return showTime && time ? `${time} 시작` : '시작';
-    if (day === endDate) return showTime && endTime ? `${endTime} 종료` : '종료';
-    return `${scheduleNights({ date, endDate: day }) + 1}일차`;
+    if (day === date) return time || '';
+    if (day === endDate) return endTime || '';
+    return '';
 }
 
 export function schedulePeriodLabel(event: SchedulePeriod, showTime = true): string {

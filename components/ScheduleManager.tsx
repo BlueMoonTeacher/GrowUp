@@ -8,7 +8,7 @@ import { getHolidayPreset } from '@hyunbinseo/holidays-kr';
 import { firestore, auth, storage } from '../firebase';
 import { storageDownloadUrl } from '../utils/storageLocation';
 import { findScheduleCategory, scheduleBadge, scheduleDisplayText } from '../utils/scheduleBadge';
-import { getCategoryHex, getScheduleCategoryStyle, nextScheduleColor } from '../utils/scheduleColors';
+import { getCategoryHex, getScheduleCategoryStyle, nextScheduleColor, scheduleCategoryStyles } from '../utils/scheduleColors';
 import {
     eventsOnDate, isScheduleDate, moveScheduleDates, scheduleDayLabel, scheduleNights,
     schedulePeriodLabel, scheduleRangeError, shiftScheduleDate,
@@ -47,6 +47,11 @@ const DEFAULT_SETTINGS: ScheduleSettings = {
 };
 
 const getTodayString = () => new Date().toLocaleDateString('en-CA');
+
+function useCategoryStyle(categories: ScheduleCategoryDef[]) {
+    const styles = useMemo(() => scheduleCategoryStyles(categories), [categories]);
+    return (category?: ScheduleCategoryDef) => category ? styles.get(category) : getScheduleCategoryStyle();
+}
 
 function ScheduleTextInput({ category, value, className, ...props }: React.InputHTMLAttributes<HTMLInputElement> & {
     category?: ScheduleCategoryDef;
@@ -486,6 +491,7 @@ const ChecklistSection = ({ title, dateLabel, type, items, onAdd, onEdit, onComp
 
 const SettingsModal = ({ currentSettings, onSave, onClose }: { currentSettings: ScheduleSettings, onSave: (s: ScheduleSettings) => Promise<void>, onClose: () => void }) => {
     const [settings, setSettings] = useState<ScheduleSettings>(JSON.parse(JSON.stringify(currentSettings)));
+    const categoryStyle = useCategoryStyle(settings.categories);
 
     const handleLabelChange = (index: number, val: string) => {
         const newCats = [...settings.categories];
@@ -547,7 +553,7 @@ const SettingsModal = ({ currentSettings, onSave, onClose }: { currentSettings: 
                                 <div key={cat.id} className="flex items-center gap-2">
                                     <ScheduleTextInput
                                         category={cat}
-                                        style={getScheduleCategoryStyle(cat)}
+                                        style={categoryStyle(cat)}
                                         value={cat.label}
                                         onChange={(e) => handleLabelChange(index, e.target.value)}
                                         className="p-2 border border-base-300 rounded text-sm bg-white text-gray-900 focus:ring-primary focus:border-primary"
@@ -642,6 +648,7 @@ interface RecurringEventModalProps {
 }
 
 const RecurringEventModal = ({ categories, onSave, onClose }: RecurringEventModalProps) => {
+    const categoryStyle = useCategoryStyle(categories);
     const [title, setTitle] = useState('');
     const [category, setCategory] = useState(categories[0]?.label || '업무');
     const [location, setLocation] = useState('');
@@ -799,7 +806,7 @@ const RecurringEventModal = ({ categories, onSave, onClose }: RecurringEventModa
                                         key={cat.id}
                                         onClick={() => setCategory(cat.label)}
                                         aria-pressed={category === cat.label}
-                                        style={getScheduleCategoryStyle(cat)}
+                                        style={categoryStyle(cat)}
                                         className="schedule-category-choice"
                                     >
                                         {scheduleDisplayText(cat, cat.label)}
@@ -1556,7 +1563,8 @@ const ScheduleManager = ({ appSettings }: { appSettings: AppSettings }): React.R
     }, [calendarDays]);
 
     const getCategory = (value: string) => findScheduleCategory(settings.categories, value);
-    const getCategoryStyle = (value: string) => getScheduleCategoryStyle(getCategory(value));
+    const categoryStyle = useCategoryStyle(settings.categories);
+    const getCategoryStyle = (value: string) => categoryStyle(getCategory(value));
     const getEventTitle = (event: Pick<ScheduleEvent, 'category' | 'title'>) =>
         scheduleDisplayText(getCategory(event.category), event.title);
 
@@ -2045,13 +2053,14 @@ const ScheduleManager = ({ appSettings }: { appSettings: AppSettings }): React.R
                                     </div>
 
                                     {dayEvents.map(event => {
-                                        const [label, phase] = eventLabel(event, dateStr).split(' ');
+                                        const label = eventLabel(event, dateStr);
                                         const spansDays = event.endDate && event.endDate > event.date;
                                         return (
                                             <div
                                                 key={event.id}
                                                 role="button" tabIndex={0} title={eventDescription(event)}
                                                 data-range={spansDays ? dateStr === event.date ? 'start' : dateStr === event.endDate ? 'end' : 'middle' : undefined}
+                                                data-range-time={spansDays && settings.viewOptions.showTime && (event.time || event.endTime) ? true : undefined}
                                                 onKeyDown={e => {
                                                     if (e.key === "Enter" || e.key === " ") {
                                                         e.preventDefault();
@@ -2064,11 +2073,7 @@ const ScheduleManager = ({ appSettings }: { appSettings: AppSettings }): React.R
                                             >
                                                 <div className="flex flex-col gap-0.5">
                                                     <div className="schedule-event-info">
-                                                        {label && (
-                                                            <span className="schedule-event-time">
-                                                                {label}{phase && <span className="hidden sm:inline"> {phase}</span>}
-                                                            </span>
-                                                        )}
+                                                        {label && <span className="schedule-event-time">{label}</span>}
                                                         <span data-badge={getCategory(event.category)?.badge || undefined} className={`schedule-event-title font-semibold ${event.isCompleted ? 'line-through' : ''}`}>
                                                             {getEventTitle(event)}
                                                         </span>
@@ -2382,7 +2387,7 @@ const ScheduleManager = ({ appSettings }: { appSettings: AppSettings }): React.R
                                                 key={cat.id}
                                                 onClick={() => setFormData({ ...formData, category: cat.label })}
                                                 aria-pressed={formData.category === cat.label}
-                                                style={getScheduleCategoryStyle(cat)}
+                                                style={categoryStyle(cat)}
                                                 className="schedule-category-choice"
                                             >
                                                 {scheduleDisplayText(cat, cat.label)}

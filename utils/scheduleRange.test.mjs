@@ -36,11 +36,14 @@ test('single-day schedules with a missing, blank, or equal end date behave alike
 
 test('overnight times belong to their respective dates and time visibility is respected', () => {
     assert.equal(scheduleRangeError(camp), '');
-    assert.equal(scheduleDayLabel(camp, camp.date, true), '18:30 시작');
-    assert.equal(scheduleDayLabel(camp, '2027-01-01', true), '2일차');
-    assert.equal(scheduleDayLabel(camp, camp.endDate, true), '09:00 종료');
-    assert.equal(scheduleDayLabel(camp, camp.date, false), '시작');
-    assert.equal(scheduleDayLabel(camp, camp.endDate, false), '종료');
+    assert.equal(scheduleDayLabel(camp, camp.date, true), '18:30');
+    assert.equal(scheduleDayLabel(camp, '2027-01-01', true), '');
+    assert.equal(scheduleDayLabel(camp, camp.endDate, true), '09:00');
+    for (const day of [camp.date, '2027-01-01', camp.endDate]) {
+        assert.equal(scheduleDayLabel(camp, day, false), '');
+        assert.equal(scheduleDayLabel({ ...camp, time: '', endTime: '' }, day, true), '');
+    }
+    assert.equal(scheduleDayLabel({ ...camp, endTime: undefined }, camp.endDate, true), '');
     assert.equal(scheduleRangeError({ ...camp, time: '', endTime: '' }), '');
     assert.ok(scheduleRangeError({ ...camp, endDate: '' }));
     assert.ok(scheduleRangeError({ ...camp, endDate: '2026-12-30' }));

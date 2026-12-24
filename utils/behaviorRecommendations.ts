@@ -1,4 +1,8 @@
 import { BEHAVIOR_RECORD_EXAMPLES, type BehaviorRecordExample } from '../constants/behaviorRecordHelper.ts';
+import { academicVariants } from '../constants/behaviorAcademicVariants.ts';
+import { artsVariants } from '../constants/behaviorArtsVariants.ts';
+import { characterVariants } from '../constants/behaviorCharacterVariants.ts';
+import type { BehaviorRecord } from '../types';
 
 export interface BehaviorRecommendation {
   example: BehaviorRecordExample;
@@ -46,6 +50,8 @@ export const behaviorTopics: Topic[] = [
 ];
 
 const byTitle = new Map(BEHAVIOR_RECORD_EXAMPLES.map(example => [example.title, example]));
+const variants = { ...academicVariants, ...artsVariants, ...characterVariants };
+const pageSize = 5;
 const compact = (s: string) => s.toLowerCase().replace(/\s+/g, '');
 const index = BEHAVIOR_RECORD_EXAMPLES.map(example => ({
   example,
@@ -132,7 +138,7 @@ function topicMatches(part: string) {
   return ranked.length ? [{ reason: ranked[0].word, titles: ranked.slice(0, 3).map(item => item.title) }] : [];
 }
 
-export function recommendBehaviorExamples(note: string): BehaviorRecommendation[] {
+export function recommendBehaviorExamples(note: string, limit = pageSize): BehaviorRecommendation[] {
   // Split different topics but keep qualifiers attached, e.g. "발표할 때 긴장하고 목소리가 작음".
   const groups = note.trim().split(/[,，.。!?;·\n/]+/).flatMap(sentence => {
     const parts: string[] = [];
@@ -152,8 +158,54 @@ export function recommendBehaviorExamples(note: string): BehaviorRecommendation[
       if (!example || seen.has(example.id)) continue;
       results.push({ example, reason });
       seen.add(example.id);
-      if (results.length === 5) return results;
+      if (results.length === limit) return results;
     }
   }
   return results;
+}
+
+// Compare the observation itself, independently of its date, period and follow-up.
+const sentenceKey = (text: string) => text.normalize('NFKC').toLowerCase().replace(/[\s\p{P}\p{Cf}]/gu, '');
+
+export function getBehaviorRecommendationPages(
+  note: string,
+  existingRecords: readonly Pick<BehaviorRecord, 'content'>[],
+) {
+  const pages: BehaviorRecommendation[][] = [];
+  const matches = recommendBehaviorExamples(note, Infinity);
+  if (!matches.length) return { pages, excludedCount: 0 };
+
+  const registered = new Set<string>();
+  for (const { content } of existingRecords) {
+    if (!content) continue;
+    registered.add(sentenceKey(content));
+    for (const sentence of content.split(/[.!?。！？\r\n]+/)) {
+      registered.add(sentenceKey(sentence));
+    }
+  }
+
+  let excludedCount = 0;
+  const seen = new Set<string>();
+  const queue = matches.map(({ example, reason }) => {
+    const alternatives = [example.content, ...(variants[example.title] ?? [])];
+    return alternatives.flatMap((content, index) => {
+      const key = sentenceKey(content);
+      if (seen.has(key)) return [];
+      seen.add(key);
+      if (registered.has(key)) {
+        excludedCount++;
+        return [];
+      }
+      const choice = index === 0 ? example : { ...example, id: `${example.id}-alt-${index}`, content };
+      return [{ example: choice, reason }];
+    });
+  }).filter(choices => choices.length);
+
+  // Rotate topics so a page never shows two phrasings of the same observation.
+  while (queue.length) {
+    const batch = queue.splice(0, pageSize);
+    pages.push(batch.map(choices => choices.shift()!));
+    queue.push(...batch.filter(choices => choices.length));
+  }
+  return { pages, excludedCount };
 }

@@ -1,7 +1,10 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { BEHAVIOR_RECORD_EXAMPLES } from '../constants/behaviorRecordHelper.ts';
-import { behaviorTopics, recommendBehaviorExamples as recommend } from './behaviorRecommendations.ts';
+import { academicVariants } from '../constants/behaviorAcademicVariants.ts';
+import { artsVariants } from '../constants/behaviorArtsVariants.ts';
+import { characterVariants } from '../constants/behaviorCharacterVariants.ts';
+import { behaviorTopics, getBehaviorRecommendationPages, recommendBehaviorExamples as recommend } from './behaviorRecommendations.ts';
 
 const titles = note => recommend(note).map(({ example }) => example.title);
 
@@ -78,5 +81,77 @@ test('separate strengths and challenges share the first recommendations without 
 test('empty, unrelated and expressly negated concerns do not generate unrelated fallback records', () => {
   for (const note of ['', '   ', '...', '평소 학생입니다', '간식으로 딸기를 좋아합니다', 'xyzzy', '친구와 싸우지 않음', '수업 중 떠들지 않음', '친구랑 장난을 치지 않음']) {
     assert.deepEqual(recommend(note), [], note);
+    assert.deepEqual(getBehaviorRecommendationPages(note, []), { pages: [], excludedCount: 0 });
   }
+});
+
+test('every observation has distinct alternative wording in its own subject area', () => {
+  const variants = { '학업': academicVariants, '예체능': artsVariants, '인성': characterVariants };
+  const seen = new Set();
+  for (const [area, entries] of Object.entries(variants)) {
+    const originals = BEHAVIOR_RECORD_EXAMPLES.filter(example => example.area === area);
+    assert.deepEqual(new Set(Object.keys(entries)), new Set(originals.map(example => example.title)));
+    for (const { title, content } of originals) {
+      assert.ok(entries[title].length > 0, title);
+      for (const sentence of [content, ...entries[title]]) {
+        assert.match(sentence, /^.+\.$/u, title);
+        const key = sentence.normalize('NFKC').replace(/[\s\p{P}\p{Cf}]/gu, '');
+        assert.ok(key && !seen.has(key), sentence);
+        seen.add(key);
+      }
+    }
+  }
+});
+
+test('more examples for the same note keep the topic and direction, even for a single match', () => {
+  for (const note of ['친구를 잘 도와줌', '발표할 때 목소리가 작아요', '준비물을 자주 잊어요', '노래를 좋아함', '규칙을 잘 안 지킴']) {
+    const { pages, excludedCount } = getBehaviorRecommendationPages(note, []);
+    assert.equal(excludedCount, 0);
+    assert.deepEqual(pages[0], recommend(note));
+    assert.ok(pages.length >= 3, note);
+    const describe = page => page.map(({ reason, example }) => [reason, example.title, example.observationType]);
+    for (const page of pages) assert.deepEqual(describe(page), describe(pages[0]));
+    const all = pages.flat();
+    assert.equal(new Set(all.map(hit => hit.example.id)).size, all.length);
+    assert.equal(new Set(all.map(hit => hit.example.content)).size, all.length);
+  }
+});
+
+test('mixed topics continue beyond the first five and never repeat within or between pages', () => {
+  const note = '친구 돕기, 발표, 배려, 친구 돕기, 준비물을 자주 잊어요, 체육, 호기심이 많음';
+  const { pages } = getBehaviorRecommendationPages(note, []);
+  assert.equal(pages[0].length, 5);
+  assert.deepEqual(pages[0], recommend(note));
+  assert.ok(pages.slice(1).flat().some(hit => hit.reason === '질문과 탐구'));
+  for (const page of pages) {
+    assert.ok(page.length > 0 && page.length <= 5);
+    assert.equal(new Set(page.map(hit => hit.example.title)).size, page.length);
+  }
+  const all = pages.flat().map(hit => hit.example.content);
+  assert.equal(new Set(all).size, all.length);
+  const saved = pages[0].map(hit => hit.example);
+  const remaining = getBehaviorRecommendationPages(note, saved);
+  assert.equal(remaining.excludedCount, 5);
+  assert.equal(remaining.pages[0].length, 5);
+  assert.deepEqual(new Set(remaining.pages.flat().map(hit => hit.example.content)), new Set(all.slice(5)));
+});
+
+test('only this student’s registered sentences are excluded, including variants and multi-sentence records', () => {
+  const note = '친구를 자주 도와줌';
+  const original = getBehaviorRecommendationPages(note, []);
+  const [first, second, third] = original.pages;
+  const saved = [first[0], second[0], third[2]].map(hit => hit.example.content);
+  const records = [
+    { date: '2024-01-05', period: '1', content: saved[0].replaceAll(' ', '\n  ').replace('.', '') },
+    { date: '2025-02-09', period: '2', content: '추가 관찰 내용. ' + saved[1] + '\n' + saved[2].replace('.', '！') },
+    { content: saved[0] },
+    { content: '다른 문장임.', followUp: first[1].example.content },
+  ];
+  const { pages, excludedCount } = getBehaviorRecommendationPages(note, records);
+  assert.equal(excludedCount, saved.length);
+  const expected = original.pages.flat().filter(hit => !saved.includes(hit.example.content));
+  assert.deepEqual(new Set(pages.flat().map(hit => hit.example.id)), new Set(expected.map(hit => hit.example.id)));
+  assert.deepEqual(getBehaviorRecommendationPages(note, []), original);
+  const exhausted = getBehaviorRecommendationPages(note, original.pages.flat().map(hit => hit.example));
+  assert.deepEqual(exhausted, { pages: [], excludedCount: original.pages.flat().length });
 });

@@ -1,6 +1,6 @@
-import React, { useMemo, useState } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import type { BehaviorRecord } from '../types';
-import { recommendBehaviorExamples } from '../utils/behaviorRecommendations';
+import { getBehaviorRecommendationPages } from '../utils/behaviorRecommendations';
 import { prepareBehaviorRecords, type BehaviorDraft } from '../utils/behaviorDrafts';
 import type { BehaviorRecordExample } from '../constants/behaviorRecordHelper';
 
@@ -26,7 +26,19 @@ export default function BehaviorHabitPanel({
   const [selected, setSelected] = useState<Selection[]>([]);
   const [review, setReview] = useState(false);
   const [error, setError] = useState('');
-  const matches = useMemo(() => recommendBehaviorExamples(note), [note]);
+  const [pageIndex, setPageIndex] = useState(0);
+  const resultsStart = useRef<HTMLDivElement>(null);
+  const { pages, excludedCount } = useMemo(
+    () => getBehaviorRecommendationPages(note, existingRecords),
+    [note, existingRecords],
+  );
+  const page = Math.min(pageIndex, Math.max(0, pages.length - 1));
+  const matches = pages[page] ?? [];
+
+  const changePage = (index: number) => {
+    resultsStart.current?.scrollIntoView({ block: 'nearest' });
+    setPageIndex(index);
+  };
 
   const remove = (id: string) => {
     setSelected(items => items.filter(item => item.id !== id));
@@ -62,15 +74,15 @@ export default function BehaviorHabitPanel({
   return (
     <>
       <div className="grid min-h-0 flex-1 grid-cols-1 grid-rows-[minmax(0,1fr)] lg:grid-cols-[minmax(0,1fr)_minmax(0,1.05fr)]">
-        <section aria-label="태도와 습관 입력" className={`${review ? 'hidden' : 'block'} min-w-0 overflow-y-auto overscroll-contain bg-base-50 p-3 lg:block lg:border-r lg:border-base-300 lg:p-5`}>
-          <label htmlFor="habit-note" className="block break-keep text-base font-extrabold text-base-content">
+        <section aria-label="태도와 습관 입력" className={`${review ? 'hidden' : 'block'} min-w-0 overflow-y-auto overscroll-contain bg-base-50 px-3 pb-3 lg:block lg:border-r lg:border-base-300 lg:px-5 lg:pb-5`}>
+          <label htmlFor="habit-note" className="block break-keep pt-3 text-base font-extrabold text-base-content lg:pt-5">
             {studentName} 학생의 평소 태도나 습관
           </label>
           <textarea
             id="habit-note"
             disabled={saving}
             value={note}
-            onChange={event => setNote(event.target.value)}
+            onChange={event => { setNote(event.target.value); setPageIndex(0); }}
             rows={3}
             maxLength={600}
             placeholder="예) 친구를 잘 도와주고 발표에 적극적이지만 준비물을 자주 잊어요."
@@ -78,9 +90,31 @@ export default function BehaviorHabitPanel({
           />
           <p className="mt-1.5 text-xs text-base-content-secondary">입력한 메모는 추천에만 쓰이며 저장되지 않습니다.</p>
 
-          <h3 className="mb-2 mt-5 text-sm font-extrabold text-base-content" role="status">
-            추천 예문 {matches.length > 0 && <span className="text-indigo-700">{matches.length}개</span>}
-          </h3>
+          <div ref={resultsStart} className="h-3" />
+          <div className="sticky top-0 z-10 mb-2 flex flex-wrap items-center justify-between gap-1 bg-base-50 py-1.5">
+            <h3 className="text-sm font-extrabold text-base-content" aria-live="polite" aria-atomic="true">
+              추천 예문 {pages.length > 1 && (
+                <span className="ml-1 text-xs font-semibold tabular-nums text-base-content-secondary">
+                  {page + 1} / {pages.length}<span className="sr-only">페이지</span>
+                </span>
+              )}
+            </h3>
+            {pages.length > 1 && (
+              <div className="flex items-center gap-1">
+                <button type="button" disabled={saving || page === 0} onClick={() => changePage(page - 1)}
+                  className="min-h-9 rounded-lg px-2 text-sm font-bold text-base-content-secondary enabled:hover:bg-base-100 disabled:opacity-40">
+                  이전
+                </button>
+                <button type="button" disabled={saving || page === pages.length - 1} onClick={() => changePage(page + 1)}
+                  className="min-h-9 rounded-lg border border-indigo-300 bg-white px-2.5 text-sm font-bold text-indigo-800 enabled:hover:bg-indigo-50 disabled:opacity-40">
+                  다른 예문 보기
+                </button>
+              </div>
+            )}
+          </div>
+          {excludedCount > 0 && matches.length > 0 && (
+            <p className="mb-2 break-keep text-xs text-base-content-secondary">이 학생에게 이미 등록한 문장 {excludedCount}개를 제외했습니다.</p>
+          )}
           {matches.length > 0 ? (
             <div className="space-y-2">
               {matches.map(({ example, reason }) => {
@@ -107,9 +141,11 @@ export default function BehaviorHabitPanel({
             </div>
           ) : (
             <p className="break-keep text-sm leading-relaxed text-base-content-secondary">
-              {note.trim()
+              {excludedCount > 0
+                ? '이 학생에게 이미 등록된 예문만 있습니다. 다른 태도나 습관을 적어 보세요.'
+                : note.trim()
                 ? '관련 예문을 찾지 못했습니다. 학생이 자주 하는 행동을 적거나 예문 찾기에서 직접 골라 보세요.'
-                : '수업에 참여하는 모습이나 친구와 어울리는 모습을 적으면 관련 예문을 최대 5개까지 보여 드립니다.'}
+                : '수업에 참여하는 모습이나 친구와 어울리는 모습을 적으면 이 학생에게 아직 등록하지 않은 예문을 추천합니다.'}
             </p>
           )}
         </section>

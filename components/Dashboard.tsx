@@ -21,7 +21,7 @@ interface DashboardProps {
     onSelectStudent: (student: Student) => void;
     onEditStudent: (student: Student) => void;
     onDeleteStudent: (studentId: string) => void;
-    onAddBehaviorRecord: (studentId: string, record: Omit<BehaviorRecord, 'id'>) => void;
+    onAddBehaviorRecord: (studentId: string, record: Omit<BehaviorRecord, 'id'> | Omit<BehaviorRecord, 'id'>[]) => Promise<boolean>;
     onDeleteBehaviorRecord: (studentId: string, recordId: string) => void;
     onUpdateStudent: (student: Student) => Promise<void>;
     onUpdateAttendance: (student: Student) => Promise<void>;
@@ -95,7 +95,7 @@ const Dashboard = ({
                             <StudentDetail student={selectedStudent} onEdit={onEditStudent} onDelete={onDeleteStudent}/>
                         </div>
                         <div className="student-records">
-                            <BehaviorLog student={selectedStudent}
+                            <BehaviorLog key={selectedStudent.id} student={selectedStudent}
                                 onAddRecord={record => onAddBehaviorRecord(selectedStudent.id, record)}
                                 onDeleteRecord={recordId => onDeleteBehaviorRecord(selectedStudent.id, recordId)}
                                 onUpdateStudent={onUpdateStudent} settings={settings} />

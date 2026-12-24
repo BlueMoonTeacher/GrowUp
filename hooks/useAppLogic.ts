@@ -9,6 +9,7 @@ import { deleteAiKey, getAiKeyStatus, saveAiKey, type AiProvider } from '../serv
 import { hasModelKey, resolveTaskModel, taskKeys } from '../utils/aiSettings';
 import { aiModelLabel } from '../constants/aiModels';
 import { TEMPLATE_FILE_URL } from '../utils/storageLocation';
+import { isScheduleDate } from '../utils/scheduleRange';
 
 export type View = 'dashboard' | 'form' | 'notice';
 
@@ -263,24 +264,30 @@ export const useAppLogic = () => {
         }
     };
 
-    const handleAddBehaviorRecord = async (studentId: string, record: Omit<BehaviorRecord, 'id'>) => {
-        if (!user) return;
+    const handleAddBehaviorRecord = async (
+        studentId: string, record: Omit<BehaviorRecord, 'id'> | Omit<BehaviorRecord, 'id'>[],
+    ): Promise<boolean> => {
+        if (!user || auth.currentUser?.uid !== user.uid || !students.some(s => s.id === studentId)) return false;
+        const records = Array.isArray(record) ? record : [record];
+        if (!records.length || records.some(item => !isScheduleDate(item.date) || !item.content.trim())) return false;
 
         try {
             const studentRef = firestore.collection('users').doc(user.uid).collection('students').doc(studentId);
-            const newRecordId = Math.random().toString(36).substr(2, 9);
-            const fullRecord = { ...record, id: newRecordId };
-
-            const studentToUpdate = students.find(s => s.id === studentId);
-            if (studentToUpdate) {
-                const newRecords = [...(studentToUpdate.behaviorRecords || []), fullRecord];
-                await studentRef.update({ behaviorRecords: newRecords });
-
-                setStudents(prev => prev.map(s => s.id === studentId ? { ...s, behaviorRecords: newRecords } : s));
+            const additions = records.map(item => ({ ...item, id: Math.random().toString(36).slice(2, 11) }));
+            // 다른 기기에서 추가한 기록을 덮어쓰지 않고 선택한 기록을 한 번에 저장한다.
+            await studentRef.update({ behaviorRecords: firebase.firestore.FieldValue.arrayUnion(...additions) });
+            if (auth.currentUser?.uid === user.uid) {
+                setStudents(prev => prev.map(student => {
+                    if (student.id !== studentId) return student;
+                    const existing = student.behaviorRecords ?? [];
+                    const pending = additions.filter(item => !existing.some(saved => saved.id === item.id));
+                    return { ...student, behaviorRecords: [...existing, ...pending] };
+                }));
             }
+            return true;
         } catch (error) {
             console.error("Error adding behavior record:", error);
-            await showAlert("기록 저장 중 오류가 발생했습니다.");
+            return false;
         }
     };
 

@@ -1,5 +1,5 @@
 
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import writeXlsxFile, { SheetData } from 'write-excel-file/browser';
 import { BehaviorRecord, Student, AnalysisResult, BehaviorObservationType } from '../types';
 import AnalysisModal from './AnalysisModal';
@@ -12,7 +12,7 @@ import { BehaviorRecordExample } from '../constants/behaviorRecordHelper';
 
 interface BehaviorLogProps {
   student: Student;
-  onAddRecord: (record: Omit<BehaviorRecord, 'id'>) => void;
+  onAddRecord: (record: Omit<BehaviorRecord, 'id'> | Omit<BehaviorRecord, 'id'>[]) => Promise<boolean>;
   onDeleteRecord: (recordId: string) => void;
   onUpdateStudent: (student: Student) => Promise<void>;
   settings?: AppSettings;
@@ -55,6 +55,8 @@ const BehaviorLog = ({ student, onAddRecord, onDeleteRecord, onUpdateStudent, se
   const [filterMonth, setFilterMonth] = useState<string>('all');
   const [isAnalysisModalOpen, setIsAnalysisModalOpen] = useState(false);
   const [isHelperModalOpen, setIsHelperModalOpen] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const savingRef = useRef(false);
 
   // Editing State
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -82,12 +84,40 @@ const BehaviorLog = ({ student, onAddRecord, onDeleteRecord, onUpdateStudent, se
     setEditData(null);
   }, [student.id]);
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const saveRecords = async (records: Omit<BehaviorRecord, 'id'> | Omit<BehaviorRecord, 'id'>[]) => {
+    if (savingRef.current) return false;
+    savingRef.current = true;
+    setSaving(true);
+    try {
+      const saved = await onAddRecord(records);
+      if (saved && filterMonth !== 'all') {
+        const added = Array.isArray(records) ? records : [records];
+        if (added.some(item => !item.date.startsWith(filterMonth))) setFilterMonth('all');
+      }
+      return saved;
+    } catch {
+      return false;
+    } finally {
+      savingRef.current = false;
+      setSaving(false);
+    }
+  };
+
+  const registerRecommendations = async (records: Omit<BehaviorRecord, 'id'>[]) => {
+    const saved = await saveRecords(records);
+    if (saved) {
+      setIsHelperModalOpen(false);
+      showToast(`${student.name.hangul} 학생의 관찰 기록 ${records.length}건을 등록했습니다.`);
+    }
+    return saved;
+  };
+
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!content.trim()) return;
     const resolvedObservationType = helperObservationType || inferObservationType(`${context} ${content} ${followUp}`);
 
-    onAddRecord({
+    const saved = await saveRecords({
       date,
       period,
       content: content.trim(),
@@ -97,6 +127,10 @@ const BehaviorLog = ({ student, onAddRecord, onDeleteRecord, onUpdateStudent, se
       followUp: followUp.trim(),
       timestamp: Date.now(),
     });
+    if (!saved) {
+      showToast('기록을 저장하지 못했습니다. 입력 내용을 확인하고 다시 시도해 주세요.');
+      return;
+    }
     setContent('');
     setContext('');
     setFollowUp('');
@@ -305,7 +339,7 @@ const BehaviorLog = ({ student, onAddRecord, onDeleteRecord, onUpdateStudent, se
       </div>
 
       {/* Input Form */}
-      <form onSubmit={handleSubmit} className="bg-base-100 p-3 rounded-lg border border-base-300/70 mb-4 space-y-3">
+      <form onSubmit={handleSubmit} aria-busy={saving} inert={saving} className="bg-base-100 p-3 rounded-lg border border-base-300/70 mb-4 space-y-3">
         <div className="grid grid-cols-1 gap-2 sm:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]">
           <input
             type="date"
@@ -373,7 +407,7 @@ const BehaviorLog = ({ student, onAddRecord, onDeleteRecord, onUpdateStudent, se
               type="submit"
               className="bg-primary text-primary-content font-bold py-2 px-5 rounded-lg hover:bg-primary-focus shadow-sm transition-colors text-sm"
             >
-              등록
+              {saving ? '등록 중…' : '등록'}
             </button>
           </div>
         </div>
@@ -551,6 +585,12 @@ const BehaviorLog = ({ student, onAddRecord, onDeleteRecord, onUpdateStudent, se
           <BehaviorRecordHelperModal
             onClose={() => setIsHelperModalOpen(false)}
             onApply={handleApplyHelperExample}
+            recommendation={{
+              studentName: student.name.hangul,
+              existingRecords: student.behaviorRecords ?? [],
+              defaultDate: date, defaultPeriod: period, periodOptions: PERIOD_OPTIONS,
+              saving, onRegister: registerRecommendations,
+            }}
           />
       )}
     </div>

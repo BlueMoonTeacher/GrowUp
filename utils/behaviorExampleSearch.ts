@@ -2,10 +2,12 @@ import type { BehaviorObservationType } from '../types';
 import {
   BEHAVIOR_RECORD_EXAMPLES,
   getBehaviorExampleTraitGroups,
+  type BehaviorArea,
   type BehaviorRecordExample,
 } from '../constants/behaviorRecordHelper.ts';
 
 export interface BehaviorExampleFilters {
+  area?: BehaviorArea;
   category?: string;
   scene?: string;
   traitGroup?: string;
@@ -19,7 +21,7 @@ const normalize = (value: string) => value.toLowerCase().replace(/\s+/g, '');
 const indexedExamples = BEHAVIOR_RECORD_EXAMPLES.map(example => {
   const traitGroups = getBehaviorExampleTraitGroups(example);
   const searchable = [
-    example.title, example.category, example.scene, example.content, example.followUp,
+    example.title, example.area, example.category, example.scene, example.content, example.followUp,
     ...example.traits, ...traitGroups,
   ].map(normalize).join(' ');
   const contexts = [example.context, ...(example.otherContexts ?? [])];
@@ -27,12 +29,13 @@ const indexedExamples = BEHAVIOR_RECORD_EXAMPLES.map(example => {
 });
 
 export function findBehaviorExamples({
-  category, scene, traitGroup, type, query = '',
+  area, category, scene, traitGroup, type, query = '',
 }: BehaviorExampleFilters) {
   const terms = query.toLowerCase().split(/\s+/).filter(Boolean);
   const results: { example: BehaviorRecordExample; traitGroups: string[] }[] = [];
 
   for (const { example, traitGroups, searchable, contexts } of indexedExamples) {
+    if (area && example.area !== area) continue;
     if (category && example.category !== category) continue;
     if (scene && example.scene !== scene) continue;
     if (traitGroup && !traitGroups.includes(traitGroup)) continue;

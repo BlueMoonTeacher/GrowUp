@@ -1,22 +1,26 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import type { BehaviorObservationType } from '../types';
 import {
-  BEHAVIOR_HELPER_CATEGORIES,
+  BEHAVIOR_HELPER_AREAS,
   BEHAVIOR_HELPER_SCENES,
   BEHAVIOR_HELPER_TRAIT_GROUPS,
   BEHAVIOR_RECORD_EXAMPLES,
+  categoriesForArea,
+  type BehaviorArea,
   type BehaviorRecordExample,
 } from '../constants/behaviorRecordHelper';
 import { findBehaviorExamples, type BehaviorExampleFilters } from '../utils/behaviorExampleSearch';
 import { OptionSelect } from './SubjectSelect';
+import BehaviorHabitPanel, { type BehaviorHabitPanelProps } from './BehaviorHabitPanel';
 
 interface BehaviorRecordHelperModalProps {
   onClose: () => void;
   onApply: (example: BehaviorRecordExample) => void;
+  recommendation: BehaviorHabitPanelProps;
 }
 
 const typeLabels: Record<BehaviorObservationType | 'all', string> = {
-  all: '전체',
+  all: '전체 유형',
   positive: '긍정 관찰',
   neutral: '일반 관찰',
   guidance: '지도 필요',
@@ -33,15 +37,20 @@ const filterOptions = (label: string, values: readonly string[]) => [
   ...values.map(value => ({ value, text: value })),
 ];
 
-const filters = [
-  { key: 'category', label: '분류', options: filterOptions('분류', BEHAVIOR_HELPER_CATEGORIES) },
-  { key: 'scene', label: '장면', options: filterOptions('장면', BEHAVIOR_HELPER_SCENES) },
-  { key: 'traitGroup', label: '특성', options: filterOptions('특성', BEHAVIOR_HELPER_TRAIT_GROUPS) },
-] as const;
-
-const BehaviorRecordHelperModal = ({ onClose, onApply }: BehaviorRecordHelperModalProps): React.ReactElement => {
+const BehaviorRecordHelperModal = ({ onClose, onApply, recommendation }: BehaviorRecordHelperModalProps): React.ReactElement => {
+  const [byHabit, setByHabit] = useState(false);
   const [selection, setSelection] = useState<BehaviorExampleFilters>({});
   const [shuffled, setShuffled] = useState<ReturnType<typeof findBehaviorExamples> | null>(null);
+  const { area, category } = selection;
+  const filters = useMemo(() => {
+    const scope = findBehaviorExamples({ area, category });
+    const scenes = new Set(scope.map(({ example }) => example.scene));
+    const traits = new Set(scope.flatMap(({ traitGroups }) => traitGroups));
+    return [
+      { key: 'scene', label: '장면', options: filterOptions('장면', BEHAVIOR_HELPER_SCENES.filter(scene => scenes.has(scene))) },
+      { key: 'traitGroup', label: '특성', options: filterOptions('특성', BEHAVIOR_HELPER_TRAIT_GROUPS.filter(trait => traits.has(trait))) },
+    ] as const;
+  }, [area, category]);
   const results = shuffled ?? findBehaviorExamples(selection);
   const dialog = useRef<HTMLDivElement>(null);
   const list = useRef<HTMLDivElement>(null);
@@ -56,9 +65,15 @@ const BehaviorRecordHelperModal = ({ onClose, onApply }: BehaviorRecordHelperMod
 
   const handleKeyDown = (event: React.KeyboardEvent<HTMLDivElement>) => {
     if (event.nativeEvent.isComposing) return;
-    if (event.key === 'Escape') onClose();
+    if (event.key === 'Escape' && !recommendation.saving) onClose();
     if (event.key !== 'Tab') return;
-    const controls = event.currentTarget.querySelectorAll<HTMLElement>('input, button:enabled');
+    const controls = Array.from(event.currentTarget.querySelectorAll<HTMLElement>(
+      'input:enabled, textarea:enabled, select:enabled, button:enabled, summary'
+    )).filter(control => control.getClientRects().length > 0);
+    if (!controls.length) {
+      event.preventDefault();
+      return;
+    }
     const first = controls[0];
     const last = controls[controls.length - 1];
     if (event.shiftKey && (event.target === first || event.target === dialog.current)) {
@@ -74,6 +89,11 @@ const BehaviorRecordHelperModal = ({ onClose, onApply }: BehaviorRecordHelperMod
     setSelection(next);
     setShuffled(null);
     list.current?.scrollTo(0, 0);
+    dialog.current?.scrollTo(0, 0);
+  };
+
+  const selectCategory = (area?: BehaviorArea, category?: string) => {
+    changeFilters({ area, category, query: selection.query, type: selection.type });
   };
 
   const shuffle = () => {
@@ -88,19 +108,18 @@ const BehaviorRecordHelperModal = ({ onClose, onApply }: BehaviorRecordHelperMod
   };
 
   return (
-    <div className="fixed inset-0 z-[120] flex items-center justify-center bg-black/40 p-2 sm:p-4" onClick={onClose}>
+    <div className="fixed inset-0 z-[120] flex items-center justify-center bg-black/40 p-2 sm:p-4" onClick={recommendation.saving ? undefined : onClose}>
       <div
         ref={dialog}
         tabIndex={-1}
         role="dialog"
         aria-modal="true"
         aria-labelledby="behavior-helper-title"
-        className="flex h-full max-h-[94dvh] w-full max-w-[96rem] flex-col overflow-hidden rounded-2xl bg-base-100 shadow-2xl outline-none"
+        className="flex h-full max-h-[94dvh] w-full max-w-[96rem] flex-col overflow-hidden rounded-2xl bg-base-100 shadow-2xl outline-none [@media(max-height:660px)]:overflow-y-auto"
         onClick={e => e.stopPropagation()}
         onKeyDown={handleKeyDown}
       >
-        <div className="flex shrink-0 items-center justify-between gap-3 border-b border-base-300 bg-indigo-50/60 px-3 py-2 sm:px-5 sm:py-3">
-          <div className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-1">
+        <div className="sticky top-0 z-10 grid shrink-0 grid-cols-[1fr_auto] items-center gap-x-4 gap-y-1.5 border-b border-base-300 bg-indigo-50 px-3 py-2 sm:grid-cols-[auto_1fr_auto] sm:px-5 sm:py-3">
             <div className="flex items-center gap-2">
               <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-indigo-200 bg-white text-indigo-700">
                 <svg xmlns="http://www.w3.org/2000/svg" className="h-4 w-4" viewBox="0 0 20 20" fill="currentColor">
@@ -110,13 +129,22 @@ const BehaviorRecordHelperModal = ({ onClose, onApply }: BehaviorRecordHelperMod
               </span>
               <h2 id="behavior-helper-title" className="text-lg font-extrabold text-base-content">행발기록 도우미</h2>
             </div>
-            <p className="hidden text-xs font-medium text-base-content-secondary sm:block">
-              예시를 고른 뒤 학생에게 맞게 수정해서 등록하세요.
-            </p>
+          <div role="group" aria-label="예문 선택 방법" className="col-span-2 row-start-2 grid grid-cols-2 rounded-lg border border-indigo-200 bg-white p-0.5 sm:col-span-1 sm:row-start-auto sm:justify-self-start">
+            {['예문 찾기', '태도·습관 추천'].map((label, i) => (
+              <button
+                type="button"
+                key={label}
+                aria-pressed={byHabit === (i === 1)}
+                disabled={recommendation.saving}
+                onClick={() => { setByHabit(i === 1); dialog.current?.scrollTo(0, 0); }}
+                className="min-h-9 rounded-md px-2 text-sm font-bold text-indigo-800 hover:bg-indigo-50 aria-pressed:bg-indigo-700 aria-pressed:text-white sm:px-4"
+              >{label}</button>
+            ))}
           </div>
           <button
             type="button"
             onClick={onClose}
+            disabled={recommendation.saving}
             className="rounded-full p-2 text-base-content-secondary transition-colors hover:bg-white hover:text-base-content"
             aria-label="행발기록 도우미 닫기"
           >
@@ -126,17 +154,74 @@ const BehaviorRecordHelperModal = ({ onClose, onApply }: BehaviorRecordHelperMod
           </button>
         </div>
 
+        <div className={byHabit ? 'flex min-h-0 flex-1 flex-col' : 'hidden'}>
+          <BehaviorHabitPanel {...recommendation} />
+        </div>
+        {!byHabit && <>
         <div className="shrink-0 space-y-2 border-b border-base-300 bg-white px-3 py-2 sm:px-5 sm:py-3">
-          <div className="grid grid-cols-[minmax(0,1fr)_auto] gap-2 lg:grid-cols-[minmax(0,1fr)_auto_auto]">
+          <div className="grid grid-cols-[minmax(0,1fr)_auto] gap-2 sm:grid-cols-[auto_minmax(0,1fr)_auto]">
+            <div role="group" aria-label="대분류" className="col-span-2 grid grid-cols-4 gap-1.5 sm:col-span-1">
+              {[undefined, ...BEHAVIOR_HELPER_AREAS].map(item => (
+                <button
+                  key={item ?? 'all'}
+                  type="button"
+                  aria-pressed={area === item}
+                  onClick={() => selectCategory(item)}
+                  className="min-h-10 rounded-lg border border-base-300 bg-white px-2 text-sm font-extrabold text-base-content transition-colors hover:bg-indigo-50 aria-pressed:border-indigo-700 aria-pressed:bg-indigo-700 aria-pressed:text-white md:min-w-20 lg:min-w-24"
+                >
+                  {item ?? '전체'}
+                </button>
+              ))}
+            </div>
+            {area && (
+              <div role="group" aria-label="세부 분류" className="col-span-full grid grid-cols-3 gap-1.5 sm:row-start-2 sm:flex sm:flex-wrap">
+                {[undefined, ...categoriesForArea(area)].map(item => (
+                  <button
+                    key={item ?? 'all'}
+                    type="button"
+                    aria-pressed={category === item}
+                    onClick={() => selectCategory(area, item)}
+                    className="min-h-9 break-keep rounded-lg border border-base-300 bg-white px-1 py-1 text-[13px] font-semibold text-base-content-secondary transition-colors hover:bg-indigo-50 aria-pressed:border-indigo-500 aria-pressed:bg-indigo-50 aria-pressed:font-extrabold aria-pressed:text-indigo-800 sm:px-3 sm:text-sm"
+                  >
+                    {item ?? `${area} 전체`}
+                  </button>
+                ))}
+              </div>
+            )}
             <input
               type="search"
               aria-label="예시 검색"
               value={selection.query ?? ''}
               onChange={e => changeFilters({ ...selection, query: e.target.value })}
-              placeholder="여러 단어로 검색 · 예) 발표 긴장"
+              placeholder="예시 검색 · 예) 발표 긴장"
               className="min-w-0 rounded-lg border border-base-300 px-3 py-2 text-sm text-base-content focus:border-indigo-400"
             />
-            <div className="col-span-2 row-start-2 grid grid-cols-3 gap-2 lg:col-span-1 lg:row-start-auto lg:w-[30rem]">
+            <button type="button" onClick={() => changeFilters({})} className="work-button">
+              초기화
+            </button>
+          </div>
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
+            <div role="group" aria-label="관찰 유형" className="hidden gap-1.5 lg:flex">
+              {(Object.keys(typeLabels) as Array<BehaviorObservationType | 'all'>).map(type => (
+                <button
+                  key={type}
+                  type="button"
+                  aria-pressed={(selection.type ?? 'all') === type}
+                  onClick={() => changeFilters({ ...selection, type })}
+                  className="min-h-9 rounded-lg border border-base-300 bg-white px-2 py-1.5 text-xs font-bold text-base-content-secondary transition-colors hover:bg-base-200 aria-pressed:border-slate-500 aria-pressed:bg-slate-100 aria-pressed:text-slate-900 lg:px-3"
+                >
+                  {typeLabels[type]}
+                </button>
+              ))}
+            </div>
+            <div className="grid w-full grid-cols-3 gap-1.5 sm:w-[24rem] lg:w-[19rem] lg:grid-cols-2">
+              <OptionSelect
+                label="관찰 유형"
+                value={selection.type ?? 'all'}
+                options={Object.entries(typeLabels).map(([value, text]) => ({ value, text }))}
+                onChange={value => changeFilters({ ...selection, type: value as BehaviorExampleFilters['type'] })}
+                className="!gap-1 !px-2 !text-sm lg:!hidden"
+              />
               {filters.map(({ key, label, options }) => (
                 <OptionSelect
                   key={key}
@@ -146,24 +231,6 @@ const BehaviorRecordHelperModal = ({ onClose, onApply }: BehaviorRecordHelperMod
                   onChange={value => changeFilters({ ...selection, [key]: value })}
                   className="!gap-1 !px-2 !text-sm"
                 />
-              ))}
-            </div>
-            <button type="button" onClick={() => changeFilters({})} className="work-button">
-              초기화
-            </button>
-          </div>
-          <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
-            <div className="flex gap-1 sm:gap-2">
-              {(Object.keys(typeLabels) as Array<BehaviorObservationType | 'all'>).map(type => (
-                <button
-                  key={type}
-                  type="button"
-                  aria-pressed={(selection.type ?? 'all') === type}
-                  onClick={() => changeFilters({ ...selection, type })}
-                  className="rounded-lg border border-base-300 bg-white px-2 py-1.5 text-xs font-bold text-base-content-secondary transition-colors hover:bg-base-200 aria-pressed:border-indigo-600 aria-pressed:bg-indigo-600 aria-pressed:text-white sm:px-3"
-                >
-                  {typeLabels[type]}
-                </button>
               ))}
             </div>
             <div className="ml-auto flex items-center gap-3">
@@ -185,7 +252,7 @@ const BehaviorRecordHelperModal = ({ onClose, onApply }: BehaviorRecordHelperMod
           </div>
         </div>
 
-        <div ref={list} className="min-h-0 flex-1 overflow-y-auto overscroll-contain bg-base-50 p-3 sm:px-5 sm:py-4">
+        <div ref={list} className="min-h-0 flex-1 overflow-y-auto overscroll-contain bg-base-50 p-3 sm:px-5 sm:py-4 [@media(max-height:660px)]:flex-none [@media(max-height:660px)]:overflow-visible">
           {results.length > 0 ? (
             <div className="grid grid-cols-1 gap-3 min-[880px]:grid-cols-2 xl:grid-cols-3">
               {results.map(({ example, traitGroups }) => (
@@ -199,14 +266,13 @@ const BehaviorRecordHelperModal = ({ onClose, onApply }: BehaviorRecordHelperMod
                     <span className={`rounded-md border px-2 py-0.5 font-bold ${typeClasses[example.observationType]}`}>
                       {typeLabels[example.observationType]}
                     </span>
-                    <span className="text-indigo-700">{example.category}</span>
-                    <span>{example.scene}</span>
+                    <span className="text-indigo-700">{example.area} · {example.category}</span>
+                    <span>{example.context}</span>
                   </div>
                   <h3 className="text-base font-extrabold text-base-content">{example.title}</h3>
-                  <p className="text-xs text-base-content-secondary">상황 · {example.context}</p>
                   <p className="text-sm leading-relaxed text-base-content">{example.content}</p>
                   <p className="w-full border-t border-base-200 pt-1.5 text-xs leading-relaxed text-base-content-secondary">
-                    지도·후속 · {example.followUp}
+                    <span className="mr-1.5 font-bold">지도·후속</span>{example.followUp}
                   </p>
                   <div className="mt-auto flex w-full flex-wrap items-center gap-x-2 gap-y-1 pt-1 text-xs font-semibold text-base-content-secondary">
                     {traitGroups.map(item => (
@@ -224,6 +290,7 @@ const BehaviorRecordHelperModal = ({ onClose, onApply }: BehaviorRecordHelperMod
             </div>
           )}
         </div>
+        </>}
       </div>
     </div>
   );

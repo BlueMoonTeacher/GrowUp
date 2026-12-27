@@ -6,6 +6,7 @@ import { loadSubjectComments, saveComments } from '../services/commentStore';
 import { OptionSelect, SubjectSelect, SubjectSettingsContext } from './SubjectSelect';
 import { subjectStyle } from '../utils/subjectColors';
 import { byStudentNumber } from '../utils/studentOrder';
+import { entryOptions } from '../utils/evaluationEntry';
 import CommentCopyDialog from './CommentCopyDialog';
 import { applyScores, copyScores, isUnrecorded, planPaste, type EntryChange } from '../utils/evaluationCopy';
 import { useBasicSchedule } from '../hooks/useBasicSchedule';
@@ -852,7 +853,7 @@ const EvaluationEntry = ({ students, assessments, evaluations, onSave, navigateT
     const entry = assessments.find(a => a.id === navigateToAssessmentId);
     const [semester, setSemester] = useState(entry?.semester || getCurrentSemester());
     const [subject, setSubject] = useState(entry?.subject);
-    const [domain, setDomain] = useState(entry?.domain || '영역 없음');
+    const [domain, setDomain] = useState(entry ? entry.domain || '영역 없음' : undefined);
     const [assessmentId, setAssessmentId] = useState(entry?.id);
     const [changes, setChanges] = useState<Record<string, EntryChange>>({});
     const [copied, setCopied] = useState<CopiedEvaluation | null>(null);
@@ -867,13 +868,11 @@ const EvaluationEntry = ({ students, assessments, evaluations, onSave, navigateT
     const criteriaToggle = useRef<HTMLButtonElement>(null);
     const open = criteria ?? wide;
 
-    const available = assessments.filter(a => a.semester === semester && !a.isExcluded);
+    const available = useMemo(() => assessments.filter(a => a.semester === semester && !a.isExcluded), [assessments, semester]);
     const subjects = [...new Set(available.map(a => a.subject))].sort(sortSubjects);
     const currentSubject = subjects.find(s => s === subject) || subjects[0];
-    const inSubject = available.filter(a => a.subject === currentSubject);
-    const domains = [...new Set(inSubject.map(a => a.domain || '영역 없음'))].sort();
-    const currentDomain = domains.find(d => d === domain) || domains[0];
-    const topics = inSubject.filter(a => (a.domain || '영역 없음') === currentDomain);
+    const { domains, currentDomain, topics } = useMemo(() =>
+        entryOptions(available, currentSubject, domain), [available, currentSubject, domain]);
     const selected = topics.find(a => a.id === assessmentId) || topics[0];
     const saved = evaluations[selected?.id] || {};
     const dirty = Object.keys(changes).length;
@@ -932,6 +931,10 @@ const EvaluationEntry = ({ students, assessments, evaluations, onSave, navigateT
         setMissingOnly(false);
         roster.current?.scrollTo(0, 0);
         action();
+    };
+    const selectDomain = (value?: string) => {
+        setDomain(value);
+        setAssessmentId(undefined);
     };
     const save = async () => {
         if (!selected || !dirty || saving) return;
@@ -1046,20 +1049,20 @@ const EvaluationEntry = ({ students, assessments, evaluations, onSave, navigateT
         <section className="ev-entry">
             <div className="ev-filters">
                 <OptionSelect label="학기" className="ev-select" menuClassName="ev-options ev-short-options"
-                    value={semester} disabled={saving} onChange={value => void leave(() => setSemester(value))}
+                    value={semester} disabled={saving} onChange={value => void leave(() => { setSemester(value); selectDomain(); })}
                     options={[{ value: '1', text: '1학기' }, { value: '2', text: '2학기' }]} />
                 {selected && <>
                     <SubjectSelect label="과목" className="ev-subject" value={currentSubject}
-                        options={subjects} disabled={saving} onChange={value => void leave(() => setSubject(value))} />
+                        options={subjects} disabled={saving} onChange={value => void leave(() => { setSubject(value); selectDomain(); })} />
                     <OptionSelect label="영역" className="ev-select" menuClassName="ev-options"
-                        value={currentDomain} disabled={saving} onChange={value => void leave(() => setDomain(value))}
+                        value={currentDomain} disabled={saving} onChange={value => void leave(() => selectDomain(value))}
                         options={domains.map(value => ({ value, text: value }))} />
                     <OptionSelect label="평가 요소" className="ev-select ev-topic" menuClassName="ev-options ev-topics"
                         value={selected.id} disabled={saving} onChange={value => void leave(() => setAssessmentId(value))}
                         options={topics.map(a => ({
                             value: a.id,
                             text: a.evaluationElement || a.achievementStandard || '평가 요소 없음',
-                            detail: a.evaluationElement ? a.achievementStandard : undefined,
+                            detail: [a.timing, a.evaluationElement && a.achievementStandard].filter(Boolean).join(' · '),
                         }))} />
                     <button className="work-button ev-toggle" ref={criteriaToggle} aria-expanded={open}
                         aria-controls="ev-criteria" onClick={() => setCriteria(!open)}>

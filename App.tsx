@@ -348,6 +348,7 @@ const App = (): React.ReactElement => {
       <main className={view === 'dashboard' ? 'app-main' : 'app-main sub-page'}>
         {view === 'dashboard' ? (
           <Dashboard
+            userId={user.uid}
             activeTab={activeTab}
             onAddStudent={handleHeaderShowForm}
             students={students}

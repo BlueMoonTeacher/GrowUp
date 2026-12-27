@@ -12,8 +12,10 @@ import AttendanceOverview from './AttendanceOverview';
 import ClassPlanner from './ClassPlanner';
 import ScheduleManager from './ScheduleManager';
 import EvaluationManager from './EvaluationManager';
+import HealthJournal from './HealthJournal';
 
 interface DashboardProps {
+    userId: string;
     activeTab: DashboardTab;
     onAddStudent: () => void;
     students: Student[];
@@ -30,12 +32,12 @@ interface DashboardProps {
 
 export const dashboardTabs = [
     ['growth', '생활기록'], ['attendance', '출결관리'], ['evaluation', '학생평가'],
-    ['planner', '수업계획'], ['schedule', '일정관리']
+    ['planner', '수업계획'], ['schedule', '일정관리'], ['health', '나의 건강']
 ] as const;
 export type DashboardTab = typeof dashboardTabs[number][0];
 
 const Dashboard = ({
-    activeTab, students, selectedStudentId, onSelectStudent, onAddStudent, onEditStudent,
+    userId, activeTab, students, selectedStudentId, onSelectStudent, onAddStudent, onEditStudent,
     onDeleteStudent, onAddBehaviorRecord, onDeleteBehaviorRecord, onUpdateStudent, onUpdateAttendance, settings
 }: DashboardProps): React.ReactElement => {
     const [sortOrder, setSortOrder] = useState<'number' | 'name'>('number');
@@ -60,6 +62,7 @@ const Dashboard = ({
     if (activeTab === 'evaluation') return <EvaluationManager students={sortedStudents} settings={settings} />;
     if (activeTab === 'planner') return <div className="workspace-pad"><ClassPlanner grade={settings.grade} /></div>;
     if (activeTab === 'schedule') return <div className="workspace-pad"><ScheduleManager appSettings={settings} /></div>;
+    if (activeTab === 'health') return <HealthJournal key={userId} uid={userId} />;
 
     const isGrowth = activeTab === 'growth';
     const individual = !isGrowth && attendanceView === 'individual' && !!selectedStudent;

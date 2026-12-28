@@ -40,11 +40,15 @@ export function healthMetadata(input: HealthInput) {
 }
 export const valueText = (n: number, unit = '') =>
     n == null ? '미기록' : n.toLocaleString('ko-KR', { maximumFractionDigits: 2 }) + unit;
-export const duration = (minutes?: number) => {
-    if (minutes == null) return '미기록';
+export function durationParts(minutes: number) {
     const total = Math.round(minutes);
-    return [total >= 60 && Math.floor(total / 60) + '시간', (total % 60 || !total) && total % 60 + '분'].filter(Boolean).join(' ');
-};
+    const parts: {value: number; unit: string}[] = [];
+    if (total >= 60) parts.push({value: Math.floor(total / 60), unit: '시간'});
+    if (total % 60 || !total) parts.push({value: total % 60, unit: '분'});
+    return parts;
+}
+export const duration = (minutes?: number) => minutes == null ? '미기록'
+    : durationParts(minutes).map(part => part.value + part.unit).join(' ');
 export const sortByStamp = (a: HealthEntry, b: HealthEntry) =>
     a.date.localeCompare(b.date) || a.time.localeCompare(b.time) || a.id.localeCompare(b.id);
 export const periodLength = (start: string, end: string) => (Date.parse(end) - Date.parse(start)) / 86400000 + 1;
@@ -62,6 +66,17 @@ function aggregate(items: Record<string, number>[]) {
         totals.set(key, (totals.get(key) ?? 0) + value);
     }
     return Array.from(totals);
+}
+
+// Keep empty time slots distinct from measured quantities, just as in healthDay.
+export function waterByTime(entries: HealthEntry[]) {
+    const slots = [0, 6, 12, 18].map(from => ({from, ml: undefined as number | undefined}));
+    for (const entry of entries) {
+        if (entry.kind !== 'water') continue;
+        const slot = slots[Math.floor(Number(entry.time.slice(0, 2)) / 6)];
+        if (slot) slot.ml = (slot.ml ?? 0) + entry.ml;
+    }
+    return slots;
 }
 
 export function healthDay(date: string, entries: HealthEntry[]) {

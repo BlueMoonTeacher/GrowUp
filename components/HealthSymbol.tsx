@@ -7,6 +7,12 @@ const shapes = {
         <path fill="#a1e1ed" d="M15 3C12 8 6 13.5 6 18.3a9 9 0 0 0 18 0C24 13.5 18 8 15 3Z"/>
         <path d="M10 18.2c0 2.8 1.9 4.6 4.2 4.9" stroke="white" strokeWidth="2.4"/>
     </>,
+    beverages: <>
+        <path d="m16 17 4-13 5-1"/>
+        <path fill="#b1e7d2" stroke="none" d="M6.8 15q4-2.5 8 0t8 0l-1.3 10q-.2 2-2.2 2h-9q-2 0-2.2-2Z"/>
+        <path d="M6 9h18l-2.2 16q-.3 2-2.3 2h-9q-2 0-2.3-2ZM7 15q4-2.5 8 0t8 0"/>
+        <path d="m11 18 .6 4" stroke="white" strokeWidth="2.2"/>
+    </>,
     coffee: <>
         <path d="M21 12h2.7a3.6 3.6 0 0 1 0 7.2H21M4 26h21M10 3c-2.5 2.1 2 2.9 0 5m6-5c-2.5 2.1 2 2.9 0 5"/>
         <path fill="#f7ddbb" d="M5 11h16.5v6.5a6.5 6.5 0 0 1-6.5 6.4h-3.5A6.5 6.5 0 0 1 5 17.5Z"/>
@@ -44,7 +50,7 @@ const shapes = {
         <path d="M9 10q6-4 12 0l-3 5h-6Z" fill="white"/>
         <path d="m15 15 2-4"/>
     </>
-} satisfies Record<HealthInput['kind'] | 'protein', React.ReactNode>;
+} satisfies Record<HealthInput['kind'] | 'protein' | 'beverages', React.ReactNode>;
 
 export default function HealthSymbol({name}: {name: keyof typeof shapes}) {
     return <svg className="hj-symbol" viewBox="0 0 30 30" aria-hidden="true" focusable="false"

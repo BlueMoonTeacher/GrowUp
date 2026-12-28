@@ -311,14 +311,11 @@
 .hj-food-list button b{flex:none;color:var(--active)}
 .hj-food-list button:hover{background:#f2f8f4}
 .hj-water h2 small{font-weight:550;font-size:.75em;color:#326377}
-.hj-water-hours{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-top:10px}
-.hj-water-hours strong{display:block;color:var(--ink)}
 .hj-bar .hj-mobile-copy{display:none}
 .hj-quick [role=alert]{color:#a33125}
 @media(max-width:680px){
   .hj-bar .hj-mobile-copy{display:inline-flex;margin-left:auto;padding-inline:9px;min-height:36px;font-size:.9em}
   .hj-mobile-copy+.hj-preferences{margin-left:0}
-  .hj-water-hours{grid-template-columns:1fr 1fr}
 }
 @media (pointer:coarse), (max-width:680px){
   .hj-editor,.hj-editor.hj-large{

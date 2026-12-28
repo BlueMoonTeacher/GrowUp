@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { defaultHealthSettings as settings, weekStart, weekThrough, shiftDay, updateSettings } from './healthLog.ts';
-import { alcoholStats, followingDays, healthCopy, healthMetadata, sectionKeys, summarizePeriod } from './healthReports.ts';
+import { alcoholStats, duration, durationParts, followingDays, healthCopy, healthMetadata, sectionKeys, summarizePeriod, waterByTime } from './healthReports.ts';
 
 const first = '2026-12-28';
 const second = '2026-12-29';
@@ -17,6 +17,21 @@ const pain = make(second, { kind: 'pain', area: '왼쪽 무릎', score: 4, timin
 
 const drink = (date, name = '맥주') => make(date, { kind: 'alcohol', name });
 const sleep = (date, values) => make(date, { kind: 'sleep', ...values });
+
+test('time labels keep zero, missing, rounded and whole-hour durations distinct', () => {
+    assert.deepEqual(durationParts(463), [{value: 7, unit: '시간'}, {value: 43, unit: '분'}]);
+    assert.deepEqual([undefined, 0, 45, 59.9, 463].map(duration), ['미기록', '0분', '45분', '1시간', '7시간 43분']);
+});
+
+test('six-hour water totals count only plain water and leave missing periods blank', () => {
+    const at = (time, ml = 250) => ({...water, time, ml});
+    assert.deepEqual(waterByTime([at('12:00'), coffee, shake, at('06:00')]), [
+        {from: 0, ml: undefined}, {from: 6, ml: 250}, {from: 12, ml: 250}, {from: 18, ml: undefined},
+    ]);
+    const entries = [at('00:00', 100), at('05:59'), at('11:59', 150), at('17:59'), at('18:00'), at('23:59')];
+    assert.deepEqual(waterByTime(entries).map(slot => slot.ml), [350, 150, 250, 500]);
+    assert.ok(waterByTime([]).every(slot => slot.ml === undefined));
+});
 
 test('weekly totals run through Sunday for past weeks and through today in a current week', () => {
     assert.equal(weekThrough(first, second), second);

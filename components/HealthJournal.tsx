@@ -32,6 +32,7 @@ import { CopyRecords, PainReport, WeeklyReport } from './HealthReports';
 import BodyReport from './HealthBodyReport';
 import { ExerciseJournal } from './HealthExercise';
 import HealthSymbol from './HealthSymbol';
+import HealthDaySummary from './HealthDaySummary';
 import HealthInbodyImport from './HealthInbodyImport';
 import { FoodLibrary } from './HealthDaily';
 import { LunchSettings, useSchoolLunch, type LunchSchool } from './HealthLunch';
@@ -912,63 +913,7 @@ export default function HealthJournal({ uid, imageModel, school }: { uid: string
                                         })}
                                     </section>
                                 )}
-                                <section className="hj-panel hj-quick">
-                                    <div className="hj-row">
-                                        <h2>{date === today ? '오늘의 건강 요약' : '건강 요약'}</h2>
-                                        <button className="hj-text" onClick={() => setTab(1)}>
-                                            주간 리포트
-                                            <Icon name="next" />
-                                        </button>
-                                    </div>
-                                    <p>
-                                        {entries.length
-                                            ? [
-                                                  '순수 물 ' + valueText(day.water, ' mL'),
-                                                  '전체 음료 ' + valueText(day.beverages, ' mL'),
-                                                  '단백질 ' + valueText(protein, 'g'),
-                                                  '수면 ' + duration(day.sleep),
-                                              ].join('　·　')
-                                            : '기록한 항목을 모아 보여드려요.'}
-                                    </p>
-                                    <details>
-                                        <summary>최근 7일 평균과 목표 달성</summary>
-                                        <p>
-                                            순수 물 {valueText(recent.water.mean, ' mL')} · {recent.water.count}일 기록
-                                            {recent.waterHits != null && ' · ' + recent.waterHits + '일 달성'}
-                                        </p>
-                                        <p>
-                                            단백질 {valueText(recent.protein.mean, 'g')} · {recent.protein.count}일 기록
-                                            {recent.proteinHits != null && ' · ' + recent.proteinHits + '일 달성'}
-                                        </p>
-                                    </details>
-                                    {entries.some((e) => e.kind === 'water') && (
-                                        <details>
-                                            <summary>시간대별 물 섭취량</summary>
-                                            <div className="hj-water-hours">
-                                                {[0, 6, 12, 18].map((from) => {
-                                                    const period = entries
-                                                        .filter((e) => e.kind === 'water')
-                                                        .filter(
-                                                            (e) =>
-                                                                Number(e.time.slice(0, 2)) >= from &&
-                                                                Number(e.time.slice(0, 2)) < from + 6
-                                                        );
-                                                    return (
-                                                        <div key={from}>
-                                                            {from}시~{from + 6}시
-                                                            <strong>
-                                                                {period.length
-                                                                    ? amount(period.reduce((sum, e) => sum + e.ml, 0)) +
-                                                                      ' mL'
-                                                                    : '미기록'}
-                                                            </strong>
-                                                        </div>
-                                                    );
-                                                })}
-                                            </div>
-                                        </details>
-                                    )}
-                                </section>
+                                <HealthDaySummary day={day} recent={recent} today={date === today} onWeekly={() => setTab(1)} />
                                 <section className="hj-log">
                                     <div className="hj-row">
                                         <h2>{date === today ? '오늘의 기록' : dayLabel(date) + ' 기록'}</h2>

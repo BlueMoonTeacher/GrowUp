@@ -52,7 +52,24 @@
 }
 .ob-link:enabled:hover { text-decoration: underline; }
 .ob-before { white-space: pre-wrap; line-height: 1.65; margin: .25em 0 .9em; }
-.ob-review [data-selected=true] .ob-next { color: var(--pine); background: #ecf9f2; border-color: #b0d4c4; }
+.ob-review .polish-compare textarea { font-size: max(1rem, var(--ui-size)); }
+.ob-link:disabled { color: var(--muted); opacity: .7; }
+.ob-draft-tools {
+    display: flex;
+    align-items: flex-start;
+    flex-wrap: wrap;
+    gap: .4em .75em;
+    padding: .6em 0;
+    border-top: 1px solid var(--rule);
+}
+.ob-draft-tools .ob-source { flex: 1 1 10em; }
+.ob-draft-tools .ob-source summary { line-height: var(--control-height); }
+.ob-draft-tools .ob-source p, .ob-optional > .ob-source p { font-size: inherit; }
+.ob-draft-tools .ob-source span { display: block; }
+.ob-draft-tools .work-button { margin-left: auto; }
+.ob-optional[open] { display: grid; gap: .55em; }
+.ob-optional > summary { padding-block: .25em; }
+.ob-optional .ob-selects { margin-top: .35em; }
 .ob-review .phrase-actions > span { margin-right: auto; }
 .ob-review .phrase-actions > span:empty { display: none; }
 @media (max-width: 920px) {

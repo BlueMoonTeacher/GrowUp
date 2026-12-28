@@ -27,9 +27,28 @@ type Props = {
     text: string;
     busy: boolean;
     onChange: (text: string) => void;
+    draftFirst?: boolean;
 };
 
-export function ObservationComment({title, evidence, text, busy, onChange}: Props) {
+export function ObservationComment({title, evidence, text, busy, onChange, draftFirst = false}: Props) {
+    const field = <label className="ob-result">{draftFirst ? '관찰 평어 초안' : '관찰 평어'}
+        <CommentField rows={draftFirst ? 3 : 2} value={text} readOnly={busy} aria-label={title + ' 관찰 평어'}
+            placeholder="어떤 도움을 받았고 어디까지 직접 했는지 적어 주세요."
+            onChange={e => onChange(e.currentTarget.value)} />
+    </label>;
+    const suggestions = <ObservationSuggestions {...{title, evidence, text, busy, onChange}}/>;
+    return <div className="ob-editor">
+        {draftFirst ? <>
+            {field}
+            {!busy && <details className="ob-source ob-optional">
+                <summary>관찰 예시로 문장 추가</summary>
+                {suggestions}
+            </details>}
+        </> : <>{suggestions}{field}</>}
+    </div>;
+}
+
+function ObservationSuggestions({title, evidence, text, busy, onChange}: Props) {
     const [topic, setTopic] = useState('');
     const [support, setSupport] = useState('');
     const selected = evidence.find(e => e.item.id === topic) ?? evidence[0];
@@ -37,7 +56,7 @@ export function ObservationComment({title, evidence, text, busy, onChange}: Prop
     const examples = item ? observationExamples(item.subject,
         [item.evaluationElement, item.achievementStandard, item.criteria?.[selected.level]].filter(Boolean).join(' ')) : [];
 
-    return <div className="ob-editor">
+    return <>
         {item && <>
             <div className="ob-selects">
                 <label>평가 요소
@@ -71,10 +90,5 @@ export function ObservationComment({title, evidence, text, busy, onChange}: Prop
                 }}><span aria-hidden="true">{included ? '✓' : '+'}</span>{action}</button>;
             })}
         </div>}
-        <label className="ob-result">관찰 평어
-            <CommentField rows={2} value={text} readOnly={busy} aria-label={title + ' 관찰 평어'}
-                placeholder="어떤 도움을 받았고 어디까지 직접 했는지 적어 주세요."
-                onChange={e => onChange(e.currentTarget.value)} />
-        </label>
-    </div>;
+    </>;
 }

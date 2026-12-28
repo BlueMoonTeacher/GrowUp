@@ -144,6 +144,16 @@ export function readDaily(data: Record<string, unknown>): DailyInput | undefined
 const round = (value: number) => Math.round(value * 1000) / 1000;
 const display = (value: number) => value.toLocaleString('ko-KR', { maximumFractionDigits: 1 });
 
+export function proteinProgress(total: number | undefined, goal: number) {
+    if (total == null) return { percent: '—', caption: '음식이나 음료를 한 번만 기록하면 돼요.' };
+    const percent = Math.round(total / goal * 100);
+    if (total >= goal) return { percent: percent + '%', caption: '단백질 목표를 달성했어요.' };
+    // 목표에 조금 못 미친 날이 반올림 때문에 100% 또는 0g 남음으로 보이지 않게 한다.
+    const remaining = round(goal - total);
+    const amount = remaining ? remaining.toLocaleString('ko-KR') + 'g' : '0.001g 미만';
+    return { percent: Math.min(99, percent) + '%', caption: '목표까지 ' + amount + ' 남았어요.' };
+}
+
 // 음식과 단백질, 음료 카드는 별도 사본 없이 한 끼의 동일한 섭취량을 참조한다.
 export function mealTotals(meal: MealInput): Pick<MealInput, 'protein'|'kcal'|'carbs'|'fat'|'ml'> {
     if (meal.status === '결식' || meal.status === '미기록') return {};

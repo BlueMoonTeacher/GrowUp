@@ -8,6 +8,7 @@ import {
     seoulDate,
     shiftDay,
     weekStart,
+    weekThrough,
     type HealthEntry,
     type HealthInput,
     type HealthSettings,
@@ -72,7 +73,7 @@ async function readDates(dates: Iterable<string>, read: (day: string) => Promise
     );
 }
 
-export function useHealthLog(uid: string, date: string) {
+export function useHealthLog(uid: string, date: string, weekly = false) {
     const [attempt, setAttempt] = useState(0);
     const [snapshot, setSnapshot] = useState<Snapshot>();
     const [saving, setSaving] = useState(false);
@@ -169,7 +170,9 @@ export function useHealthLog(uid: string, date: string) {
     }, [refs, uid, date]);
 
     const week = weekStart(date);
-    const range = week + '-' + seoulDate();
+    const today = seoulDate();
+    const from = weekly ? shiftDay(weekThrough(date, today), -29) : shiftDay(week, -7);
+    const range = week + '-' + today + '-' + from;
     const ensureRange = async (from: string, to: string, signal?: AbortSignal) => {
         if (
             !refs ||
@@ -200,7 +203,7 @@ export function useHealthLog(uid: string, date: string) {
         if (!current?.ready || !refs) return;
         const controller = new AbortController();
         const end = shiftDay(week, 7);
-        ensureRange(shiftDay(week, -7), end > seoulDate() ? seoulDate() : end, controller.signal)
+        ensureRange(from, end > today ? today : end, controller.signal)
             .then(() => {
                 if (!controller.signal.aborted) setSnapshot((prev) => (prev?.uid === uid ? { ...prev, range } : prev));
             })

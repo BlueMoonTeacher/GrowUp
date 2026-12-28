@@ -1,4 +1,4 @@
-import { goalsAt, shiftDay, type HealthEntry, type HealthSettings, type HealthInput } from './healthLog.ts';
+import { goalsAt, shiftDay, weekStart, type HealthEntry, type HealthSettings, type HealthInput } from './healthLog.ts';
 import { dailyStats, dailySummary } from './healthDaily.ts';
 import { exerciseHasWork, exerciseStats, exerciseSummary } from './healthExercise.ts';
 import { isScheduleDate } from './scheduleRange.ts';
@@ -97,6 +97,36 @@ export function dailySeries(history: HealthEntry[], start: string, end: string) 
         byDate.get(entry.date).push(entry);
     }
     return [...byDate.keys()].sort().map(date => healthDay(date, byDate.get(date).sort(sortByStamp)));
+}
+
+export function alcoholStats(history: HealthEntry[], date: string) {
+    const monday = weekStart(date);
+    const start = shiftDay(date, -29);
+    // 30일보다 긴 연속 기록도 세되, 수면과 컨디션은 해당 기간의 음주 다음 날만 본다.
+    const relevant = history.filter(e => e.kind === 'alcohol' || (e.kind === 'sleep' && e.date > start));
+    const days = dailySeries(relevant, '0001-01-01', date);
+    const byDate = new Map(days.map(day => [day.date, day]));
+    const marked = days.filter(day => day.date >= start && (day.drank || day.sober));
+    const drinking = marked.filter(day => day.drank);
+    const nextDays = drinking.filter(day => day.date < date).map(day => byDate.get(shiftDay(day.date, 1)));
+
+    // 미기록이면 연속 일수를 알 수 없다. 명시적으로 금주한 날만 0으로 표시한다.
+    const selected = byDate.get(date);
+    let streak: number | undefined;
+    if (selected?.sober) streak = 0;
+    if (selected?.drank) {
+        streak = 1;
+        while (byDate.get(shiftDay(date, -streak))?.drank) streak++;
+    }
+    return {
+        weekDays: drinking.filter(day => day.date >= monday).length,
+        monthDays: drinking.length,
+        streak,
+        sleep: measure(nextDays.map(day => day?.sleep)),
+        condition: measure(nextDays.map(day => day?.condition)),
+        weekMarked: marked.filter(day => day.date >= monday).length,
+        monthMarked: marked.length,
+    };
 }
 
 export function summarizePeriod(history: HealthEntry[], settings: HealthSettings, start: string, end: string) {

@@ -1,10 +1,10 @@
 import React, { useMemo, useRef, useState } from 'react';
-import { goalsAt, seoulTime, shiftDay, weekStart, type HealthEntry, type HealthInput, type HealthSettings } from '../utils/healthLog';
+import { goalsAt, seoulDate, seoulTime, shiftDay, weekStart, weekThrough, type HealthEntry, type HealthInput, type HealthSettings } from '../utils/healthLog';
 import { dailySummary, defaultDaily, painAreas } from '../utils/healthDaily';
 import { isScheduleDate } from '../utils/scheduleRange';
 import {
-    bodyLine, bodyMetrics, dailySeries, duration, followingDays, healthCopy, measure, metrics, periodLength, sections,
-    sectionKeys, sortByStamp, summarizePeriod, valueText, type BodyRecord, type Metric, type Report, type Section,
+    alcoholStats, bodyMetrics, dailySeries, duration, followingDays, healthCopy, measure, periodLength, sections,
+    sectionKeys, summarizePeriod, valueText, type Metric, type Report, type Section,
 } from '../utils/healthReports';
 import './HealthReports.css';
 
@@ -160,6 +160,34 @@ function WeeklyContext({ report, rows }: { report: Report; rows: ReturnType<type
     </section>;
 }
 
+function AlcoholSummary({ history, date }: Pick<Props, 'history' | 'date'>) {
+    const today = seoulDate();
+    const through = weekThrough(date, today);
+    const stats = useMemo(() => alcoholStats(history, through), [history, through]);
+    const items = [
+        [through === today ? '이번 주 음주' : '선택한 주 음주', stats.weekMarked ? mark(stats.weekDays, '일') : '미기록', 0],
+        ['최근 30일 음주', stats.monthMarked ? mark(stats.monthDays, '일') : '미기록', 0],
+        ['연속 음주', mark(stats.streak, '일'), 0],
+        ['다음 날 평균 수면', duration(stats.sleep.mean), stats.sleep.count],
+        ['다음 날 평균 컨디션', mark(stats.condition.mean, '/5'), stats.condition.count],
+    ] as const;
+    return <section className="hr-alcohol" aria-label="음주 통계">
+        <div className="hj-row">
+            <h3>음주 통계</h3>
+            <span>{short(through)} 기준</span>
+        </div>
+        <dl>
+            {items.map(([name, value, count]) => <div key={name}>
+                <dt>{name}</dt>
+                <dd data-empty={value === '미기록'}>
+                    {value}{count > 0 && <small>{count}건 기준</small>}
+                </dd>
+            </div>)}
+        </dl>
+        <p>미기록일은 금주로 세지 않아요.{stats.monthDays > 0 && ' 다음 날 평균은 최근 30일 중 음주 다음 날에 기록한 값만 반영해요.'}</p>
+    </section>;
+}
+
 export function WeeklyReport({ date, history, settings }: Props) {
     const [compare, setCompare] = useState(true);
     const start = weekStart(date);
@@ -199,6 +227,7 @@ export function WeeklyReport({ date, history, settings }: Props) {
             </div>
             {insights.length > 0 && <strong>{insights.join(' ')}</strong>}
             <p>월요일부터 일요일까지 기록한 날만 평균에 반영해요.{compare && ' 지난주 ' + rangeLabel(last.start, last.end)}</p>
+            <AlcoholSummary history={history} date={date}/>
             {empty && <p className="hr-blank">이 기간에는 건강 기록이 없어요. 날짜를 바꾸거나 오늘 탭에서 첫 기록을 남겨 보세요.</p>}
         </section>
         {!empty && <div className="hr-columns">
@@ -237,7 +266,7 @@ export function WeeklyReport({ date, history, settings }: Props) {
                 {compare && now.weight.count > 0 && last.weight.count > 0 &&
                     <p>지난주 대비 평균 체중 {signed(now.weight.mean - last.weight.mean, 'kg')}</p>}
             </Compare>
-            {hasAlcohol && <Compare {...props} title="음주 기록" rows={[
+            {hasAlcohol && <Compare {...props} title="음주 상세 기록" rows={[
                 ['음주한 날', r => drinking(r, r.drank)], ['금주한 날', r => drinking(r, r.sober)],
                 ['추정 순수 알코올', r => r.alcohol.count ? '약 ' + mark(r.alcohol.total, 'g') : '미기록'],
                 ['주종별 섭취량', r => r.drinks.length ? r.drinks.map(([name, ml]) => <div key={name}>{name} {mark(ml, 'mL')}</div>) : '미기록'],
@@ -298,103 +327,6 @@ export function PainReport({ date, history, settings, open }: Props) {
                 </button>) : <p>이 기간에 따로 입력한 통증 기록이 없어요.</p>}
             </section>
         </div>
-    </div>;
-}
-
-const periods = ['최근 7일', '최근 30일', '최근 3개월', '최근 6개월', '최근 1년', '전체'];
-function startForPeriod(date: string, period: string, first = date) {
-    if (period === '전체') return first;
-    if (period === periods[0]) return shiftDay(date, -6);
-    if (period === periods[1]) return shiftDay(date, -29);
-    const [y, m, d] = date.split('-').map(Number);
-    const month = m - 1 - (period === periods[2] ? 3 : period === periods[3] ? 6 : 12);
-    const last = new Date(Date.UTC(y, month + 1, 0)).getUTCDate();
-    return new Date(Date.UTC(y, month, Math.min(d, last) + 1)).toISOString().slice(0, 10);
-}
-function environment(record: BodyRecord) {
-    return [record.source === 'inbody' ? '인바디' : '체중계', record.device, ...[...record.conditions ?? []].sort()].filter(Boolean).join(' · ');
-}
-function bodyGoal(metric: Metric, settings: HealthSettings) {
-    if (metric === 'weight' && !settings.disabled.includes('minWeight') && !settings.disabled.includes('maxWeight')) {
-        return [settings.minWeight, settings.maxWeight];
-    }
-    if (metric === 'muscle' && !settings.disabled.includes('muscleGoal')) return [settings.muscleGoal];
-    if (metric === 'fatRate' && !settings.disabled.includes('fatGoal')) return [settings.fatGoal];
-    return [];
-}
-
-export function BodyReport({ date, history, settings, open, initialMetric, onImport }: Props & {
-    initialMetric?: Metric; onImport: () => void;
-}) {
-    const body = history.filter(e => e.kind === 'body').filter(e => e.date <= date).sort(sortByStamp);
-    const [metric, setMetric] = useState<Metric>(() => initialMetric ?? metrics.find(key => body.some(e => e[key] != null)) ?? 'weight');
-    const [period, setPeriod] = useState(() => initialMetric || (body.length && body.at(-1)!.date < shiftDay(date,-29)) ? '전체' : '최근 30일');
-    const [env, setEnv] = useState(() => initialMetric && body.some(e => environment(e) === '인바디') ? '인바디' : '');
-    const [targets, setTargets] = useState<Partial<Record<Metric, string>>>({});
-    const [label, unit] = bodyMetrics[metric];
-    const start = startForPeriod(date, period, body[0]?.date);
-    const records = body.filter(e => !env || environment(e) === env);
-    const visible = records.filter(e => e.date >= start);
-    const measures = records.filter(e => e[metric] != null);
-    const current = measures.at(-1);
-    const previous = measures.at(-2);
-    const series = measures.filter(e => e.date >= start).map(e => ({ date: e.date, time: e.time, value: e[metric] }));
-    const custom = !['weight', 'muscle', 'fatRate'].includes(metric);
-    const target = Number(targets[metric]);
-    const goal = custom && Number.isFinite(target) && target > 0 ? [target] : bodyGoal(metric, goalsAt(settings, date));
-    return <div className="hr-report">
-        <section className="hj-panel hr-lead">
-            <div className="hj-row">
-                <h2>체성분 변화</h2>
-                <div className="hr-filters">
-                    <button className="work-primary" onClick={() => open({ kind: 'body', time: seoulTime(), source: 'scale' })}>체중 기록</button>
-                    <button className="work-button" onClick={() => open({ kind: 'body', time: seoulTime(), source: 'inbody' })}>인바디 기록</button>
-                    <button className="work-button" onClick={onImport}>인바디 파일 가져오기</button>
-                </div>
-            </div>
-            {!!visible.length && <div className="hr-latest" role="group" aria-label="최근 측정 지표">
-                {(['weight', 'muscle', 'fat', 'fatRate', 'visceral', 'score'] as Metric[]).map(key => {
-                    const last = visible.filter(e => e[key] != null).at(-1);
-                    if (!last) return null;
-                    return <button key={key} aria-pressed={metric === key} onClick={() => setMetric(key)}>
-                        {bodyMetrics[key][0]}
-                        <strong>{mark(last[key], bodyMetrics[key][1])}</strong>
-                        <small>{last.date}</small>
-                    </button>;
-                })}
-            </div>}
-            <div className="hr-filters">
-                <select aria-label="체성분 지표" value={metric} onChange={e => setMetric(e.target.value as Metric)}>
-                    {metrics.map(key => <option key={key} value={key}>{bodyMetrics[key][0]}</option>)}
-                </select>
-                <select value={env} aria-label="측정 환경" onChange={e => setEnv(e.target.value)}>
-                    <option value="">모든 측정 환경</option>
-                    {[...new Set(body.map(environment))].map(s => <option key={s}>{s}</option>)}
-                </select>
-                {custom && <label>임시 목표선
-                    <input type="number" step="any" min="0" placeholder="선택" value={targets[metric] ?? ''}
-                        onChange={e => setTargets({ ...targets, [metric]: e.target.value })}/>{unit}
-                </label>}
-            </div>
-            <div className="hj-picks" role="group" aria-label="체성분 조회 기간">
-                {periods.map(p => <button key={p} aria-pressed={p === period} onClick={() => setPeriod(p)}>{p}</button>)}
-            </div>
-            {current && current.date >= start && <div>
-                <strong>최근 {label} {mark(current[metric], unit)}</strong>
-                {previous && <p>직전 측정({previous.date}) 대비 {signed(current[metric] - previous[metric], unit)}</p>}
-                {previous && environment(previous) !== environment(current) && <p>측정 환경이 달라요. 같은 조건을 골라 비교해 보세요.</p>}
-            </div>}
-            <TrendChart key={metric + period + date + env} title={label}
-                start={period === '전체' && series.length ? series[0].date : start}
-                end={period === '전체' && series.length ? series.at(-1)!.date : date} series={series}
-                unit={unit} goal={goal}/>
-        </section>
-        <section className="hj-panel hr-entries">
-            <h2>측정 기록</h2>
-            {visible.length ? visible.reverse().map(e => <button key={e.date + e.id} onClick={() => open(e, e.id, e.date)}>
-                <span><small>{e.date}　{e.time}</small>{bodyLine(e, true)}</span><b>수정</b>
-            </button>) : <p>조회 기간이나 측정 환경을 바꾸거나 새로 측정한 값을 기록해 보세요.</p>}
-        </section>
     </div>;
 }
 

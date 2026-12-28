@@ -19,6 +19,7 @@ import {
     foodPresets,
     mealSummary,
     mealTotals,
+    proteinProgress,
     sleepMinutes,
     type CoffeeInput,
 } from '../utils/healthDaily';
@@ -27,7 +28,8 @@ import HealthExport from './HealthExport';
 import { bodyLine, duration, healthDay, summarizePeriod, valueText, type Metric } from '../utils/healthReports';
 import { isScheduleDate } from '../utils/scheduleRange';
 import HealthEditor, { HealthDialog, PainAdvice, type HealthEdit } from './HealthEditor';
-import { BodyReport, CopyRecords, PainReport, WeeklyReport } from './HealthReports';
+import { CopyRecords, PainReport, WeeklyReport } from './HealthReports';
+import BodyReport from './HealthBodyReport';
 import { ExerciseJournal } from './HealthExercise';
 import HealthSymbol from './HealthSymbol';
 import HealthInbodyImport from './HealthInbodyImport';
@@ -299,7 +301,7 @@ export default function HealthJournal({ uid, imageModel }: { uid: string; imageM
     const [draft, setDraft] = useState(() => readDraft(draftKey));
     const [exporting, setExporting] = useState(false);
     const { entries, settings, history, commit, saveSettings, loading, saving, error, retry, loadPhoto, ensureRange, importInbody } =
-        useHealthLog(uid, date);
+        useHealthLog(uid, date, tab === 1);
     const plans = usePlans(uid, date, settings.calendar);
     const { showToast } = useModal();
     const day = useMemo(() => healthDay(date, entries), [date, entries]);
@@ -326,6 +328,7 @@ export default function HealthJournal({ uid, imageModel }: { uid: string; imageM
     };
     const water = day.water ?? 0;
     const protein = day.protein;
+    const proteinStatus = can('proteinGoal') ? proteinProgress(protein, goals.proteinGoal) : null;
     const lastQuick = useRef({ at: 0, key: '' });
     const onDraft = (value: HealthEdit | null) => {
         setDraft(value);
@@ -347,7 +350,10 @@ export default function HealthJournal({ uid, imageModel }: { uid: string; imageM
         return () => window.clearInterval(timer);
     }, [settings.reminder, water, tab, date, today, disabled, goals.waterGoal, settings.disabled]);
     const changeDay = (value: string) => {
-        if (isScheduleDate(value) && value <= today) setPicked(value === today ? '' : value);
+        if (isScheduleDate(value) && value <= today) {
+            if (value !== date) setImported(undefined);
+            setPicked(value === today ? '' : value);
+        }
     };
     const quick = async (input: HealthInput) => {
         const key = JSON.stringify({ ...input, time: undefined, date });
@@ -440,7 +446,10 @@ export default function HealthJournal({ uid, imageModel }: { uid: string; imageM
             <nav className="hj-nav" aria-label="건강 메뉴">
                 <div>
                     {tabs.map((title, i) => (
-                        <button key={title} aria-current={tab === i ? 'page' : undefined} onClick={() => setTab(i)}>
+                        <button key={title} aria-current={tab === i ? 'page' : undefined} onClick={() => {
+                            if (i !== 3) setImported(undefined);
+                            setTab(i);
+                        }}>
                             {title}
                         </button>
                     ))}
@@ -481,7 +490,8 @@ export default function HealthJournal({ uid, imageModel }: { uid: string; imageM
                         ) : tab === 2 ? (
                             <ExerciseJournal {...report} />
                         ) : tab === 3 ? (
-                            <BodyReport {...report} key={imported?.at} initialMetric={imported?.metric} onImport={() => setImporting(true)} />
+                            <BodyReport {...report} key={imported?.at} initialMetric={imported?.metric}
+                                onImport={() => setImporting(true)} busy={saving} saveSettings={saveSettings} />
                         ) : tab === 4 ? (
                             <PainReport {...report} />
                         ) : (
@@ -612,11 +622,11 @@ export default function HealthJournal({ uid, imageModel }: { uid: string; imageM
                                                     오늘의 단백질
                                                 </h2>
                                                 <strong>
-                                                    {valueText(protein, 'g')}
-                                                    {can('proteinGoal') && ' / ' + goals.proteinGoal + 'g'}
+                                                    {protein == null ? '미기록' : protein.toLocaleString('ko-KR') + 'g'}
+                                                    {proteinStatus && ' / ' + goals.proteinGoal + 'g'}
                                                 </strong>
                                             </div>
-                                            {can('proteinGoal') && (
+                                            {proteinStatus && (
                                                 <>
                                                     <div className="hj-level">
                                                         <progress
@@ -624,20 +634,10 @@ export default function HealthJournal({ uid, imageModel }: { uid: string; imageM
                                                             value={protein ?? 0}
                                                             aria-label="단백질 달성률"
                                                         />
-                                                        <b>
-                                                            {protein == null
-                                                                ? '—'
-                                                                : Math.round((protein / goals.proteinGoal) * 100) + '%'}
-                                                        </b>
+                                                        <b>{proteinStatus.percent}</b>
                                                     </div>
-                                                    <p>
-                                                        {protein == null
-                                                            ? '음식이나 음료를 한 번만 기록하면 돼요.'
-                                                            : protein >= goals.proteinGoal
-                                                              ? '단백질 목표를 달성했어요.'
-                                                              : '목표까지 ' +
-                                                                valueText(goals.proteinGoal - protein, 'g') +
-                                                                ' 남았어요.'}
+                                                    <p aria-live="polite" className={protein == null ? undefined : 'hj-protein-target'}>
+                                                        {proteinStatus.caption}
                                                     </p>
                                                 </>
                                             )}
@@ -958,7 +958,8 @@ export default function HealthJournal({ uid, imageModel }: { uid: string; imageM
                     busy={saving}
                     onClose={close}
                     onSaved={(day) => {
-                        changeDay(day);
+                        // Editing a past measurement in place keeps the report date and filters.
+                        if (tab !== 3 || day !== editor.originalDate) changeDay(day);
                         close();
                         showToast('건강 기록을 반영했어요.', 1500);
                     }}

@@ -6,6 +6,10 @@ export const shiftDay = shiftScheduleDate;
 export function weekStart(date: string) {
     return shiftDay(date, -((new Date(date).getUTCDay() + 6) % 7));
 }
+export function weekThrough(date: string, today: string) {
+    const sunday = shiftDay(weekStart(date), 6);
+    return sunday < today ? sunday : today;
+}
 const dateFormat = new Intl.DateTimeFormat('sv-SE', {
     timeZone: 'Asia/Seoul',
     year: 'numeric',
@@ -54,6 +58,7 @@ export type HealthSettings = Goals & {
     purposes: string[];
     painAreas: string[];
     favorites: DailyInput[];
+    bodyPins?: (typeof bodyKeys)[number][];
     hidden: string[];
     schoolLunch: boolean;
     vacations: { start: string; end: string }[];
@@ -173,6 +178,9 @@ export function readHealthSettings(data?: Record<string, unknown>): HealthSettin
           })
         : [];
     const library = data.library && cleanLibrary(data.library);
+    const bodyPins = [...new Set(strings(data.bodyPins))]
+        .filter((key): key is (typeof bodyKeys)[number] => bodyKeys.some(k => k === key))
+        .slice(0, 5);
     return {
         ...targets,
         cupMl,
@@ -181,6 +189,7 @@ export function readHealthSettings(data?: Record<string, unknown>): HealthSettin
         mgPerShot,
         height,
         favorites,
+        ...(bodyPins.length ? { bodyPins } : {}),
         versions,
         purposes: strings(data.purposes, purposes),
         painAreas: strings(data.painAreas, defaultHealthSettings.painAreas),

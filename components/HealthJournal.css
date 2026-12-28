@@ -209,6 +209,7 @@
 .hj-meal-list button span{color:var(--muted);font-size:.94em;font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .hj-meal-list button:first-child{padding-left:0}
 .hj-protein .hj-level{color:var(--active);max-width:none}
+.hj-protein .hj-protein-target{font-size:1em;color:var(--pine);font-weight:700}
 .hj-protein progress,.hj-protein progress::-webkit-progress-bar{background:#dcede4}
 .hj-protein progress::-webkit-progress-value{background:var(--active)}
 .hj-protein progress::-moz-progress-bar{background:var(--active)}

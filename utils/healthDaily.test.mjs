@@ -2,12 +2,21 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
     alcoholGrams, alcoholPresets, coffeePresets, dailyStats, dailySummary,
-    defaultDaily, foodPresets, mealTotals, readDaily, sleepMinutes,
+    defaultDaily, foodPresets, mealTotals, proteinProgress, readDaily, sleepMinutes,
 } from './healthDaily.ts';
 
 const water = { kind: 'water', time: '09:00', ml: 500 };
 const coffee = { kind: 'coffee', time: '08:00', name: '아메리카노', ml: 350, caffeine: 126, shots: 2 };
 const shake = { ...foodPresets[0], time: '10:00' };
+
+test('protein progress distinguishes missing, zero, partial and complete before rounding', () => {
+    assert.equal(proteinProgress(undefined, 120).percent, '—');
+    assert.equal(proteinProgress(0, 120).caption, '목표까지 120g 남았어요.');
+    assert.deepEqual(proteinProgress(86, 120), {percent: '72%', caption: '목표까지 34g 남았어요.'});
+    assert.equal(proteinProgress(86.1, 120).caption, '목표까지 33.9g 남았어요.');
+    assert.deepEqual(proteinProgress(119.999, 120), {percent: '99%', caption: '목표까지 0.001g 남았어요.'});
+    for (const total of [120, 125]) assert.equal(proteinProgress(total, 120).caption, '단백질 목표를 달성했어요.');
+});
 
 test('legacy drinks retain all recorded values and a single food entry drives both totals', () => {
     assert.deepEqual(readDaily({...coffee, date: '2026-12-26', id: 'old'}), coffee);

@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { defaultHealthSettings as settings, weekStart, updateSettings } from './healthLog.ts';
-import { followingDays, healthCopy, healthMetadata, sectionKeys, summarizePeriod } from './healthReports.ts';
+import { defaultHealthSettings as settings, weekStart, weekThrough, shiftDay, updateSettings } from './healthLog.ts';
+import { alcoholStats, followingDays, healthCopy, healthMetadata, sectionKeys, summarizePeriod } from './healthReports.ts';
 
 const first = '2026-12-28';
 const second = '2026-12-29';
@@ -14,6 +14,60 @@ const lunch = make(second, { kind: 'meal', meal: '점심', name: '급식', schoo
 const body = make(first, { kind: 'body', weight: 73.5, source: 'scale', device: '비공개 기기' });
 const workout = make(first, { kind: 'exercise', name: '배구', minutes: 90, beforePain: 2, afterPain: 3, note: '비공개 메모' });
 const pain = make(second, { kind: 'pain', area: '왼쪽 무릎', score: 4, timing: '운동 다음 날 아침', medication: '비공개 약명' });
+
+const drink = (date, name = '맥주') => make(date, { kind: 'alcohol', name });
+const sleep = (date, values) => make(date, { kind: 'sleep', ...values });
+
+test('weekly totals run through Sunday for past weeks and through today in a current week', () => {
+    assert.equal(weekThrough(first, second), second);
+    assert.equal(weekThrough(first, end), end);
+    assert.equal(weekThrough(second, shiftDay(end, 3)), end);
+});
+
+test('alcohol counts distinct dates from Monday and in the inclusive trailing 30 days, not future dates', () => {
+    const stats = alcoholStats([
+        drink(shiftDay(second, -30)), drink(shiftDay(second, -29)),
+        drink(shiftDay(first, -1)), drink(first, '금주'), drink(first, '금주'),
+        drink(second, '소주'), drink(second), drink(second, '금주'), drink(end),
+    ], second);
+    assert.equal(stats.weekDays, 1);
+    assert.equal(stats.weekMarked, 2);
+    assert.equal(stats.monthDays, 3);
+    assert.equal(stats.monthMarked, 4);
+    assert.equal(stats.streak, 1);
+});
+
+test('next-day sleep and condition use independent samples and exclude observations beyond the selected day', () => {
+    const stats = alcoholStats([
+        drink(shiftDay(end, -30)), sleep(shiftDay(end, -29), { condition: 1 }),
+        drink(shiftDay(end, -29)), sleep(shiftDay(end, -28), { bed: '23:40', wake: '06:40', condition: 3 }),
+        drink(first), drink(first, '소주'), sleep(second, { bed: '00:30', wake: '05:30' }),
+        drink(second), sleep(shiftDay(second, 1), { condition: 5 }),
+        drink(shiftDay(end, -2)), sleep(end, { condition: 1, bed: '22:00', wake: '06:00' }),
+        drink(end), sleep(shiftDay(end, 1), { condition: 2, bed: '22:00', wake: '06:00' }),
+    ], end);
+    assert.deepEqual(stats.sleep, { count: 2, mean: 360, total: 720, max: 420 });
+    assert.deepEqual(stats.condition, { count: 2, mean: 4, total: 8, max: 5 });
+});
+
+test('unmarked days are distinct from explicit sober days and break a drinking streak', () => {
+    const unknown = alcoholStats([water, sleep(first, { condition: 4 })], first);
+    assert.equal(unknown.streak, undefined);
+    assert.equal(unknown.weekMarked, 0);
+    assert.equal(unknown.monthMarked, 0);
+    assert.equal(unknown.sleep.mean, undefined);
+    assert.equal(unknown.condition.count, 0);
+    assert.equal(alcoholStats([drink(first), drink(second, '금주')], second).streak, 0);
+    assert.equal(alcoholStats([drink(shiftDay(first, -2)), drink(first), drink(second)], second).streak, 2);
+    assert.equal(alcoholStats([drink(first)], second).streak, undefined);
+});
+
+test('a continuous recorded streak can extend past both calendar and rolling windows', () => {
+    const stats = alcoholStats(Array.from({ length: 35 }, (_, i) => drink(shiftDay(end, -i))), end);
+    assert.equal(stats.weekDays, 7);
+    assert.equal(stats.monthDays, 30);
+    assert.equal(stats.streak, 35);
+});
 
 test('saved and exported units distinguish nutritional estimates from body measurements and actual exercise sets', () => {
     assert.deepEqual(healthMetadata(shake), {units:{ml:'mL', protein:'g'}, estimatedFields:['protein']});

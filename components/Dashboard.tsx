@@ -66,7 +66,8 @@ const Dashboard = ({
     if (activeTab === 'schedule') return <div className="workspace-pad"><ScheduleManager key={userId} appSettings={settings} /></div>;
     if (activeTab === 'health') return (
         <React.Suspense fallback={<div className="workspace-pad" role="status">건강 기록을 불러오고 있어요.</div>}>
-            <HealthJournal key={userId} uid={userId} imageModel={resolveTaskModel(settings, 'schedule')} />
+            <HealthJournal key={userId} uid={userId} imageModel={resolveTaskModel(settings, 'schedule')}
+                school={{ office: settings.atptOfcdcScCode, code: settings.sdSchulCode }} />
         </React.Suspense>
     );
 

@@ -8,6 +8,7 @@ import { subjectStyle } from '../utils/subjectColors';
 import { byStudentNumber } from '../utils/studentOrder';
 import { entryOptions } from '../utils/evaluationEntry';
 import CommentCopyDialog from './CommentCopyDialog';
+import CommentPolishDialog from './CommentPolishDialog';
 import { applyScores, copyScores, isUnrecorded, planPaste, type EntryChange } from '../utils/evaluationCopy';
 import { useBasicSchedule } from '../hooks/useBasicSchedule';
 import { StudentNumber } from './StudentNumber';
@@ -1321,6 +1322,7 @@ const SubjectCommentManager = ({ students, assessments, evaluations, settings, n
     const [draft, setDraft] = useState<{ id: string; text: string } | null>(null);
     const [pending, setPending] = useState<'save' | 'delete' | 'copy' | null>(null);
     const [copySubjects, setCopySubjects] = useState(false);
+    const [polishScope, setPolishScope] = useState('');
     const [manualSubject, setManualSubject] = useState('');
     const copyDialog = useRef<HTMLDialogElement>(null);
     const copyField = useRef<HTMLTextAreaElement>(null);
@@ -1341,6 +1343,8 @@ const SubjectCommentManager = ({ students, assessments, evaluations, settings, n
     const sorted = useMemo(() => [...students].sort(byStudentNumber), [students]);
     const studentIds = useMemo(() => new Set(students.map(s => s.id)), [students]);
     const blank = sorted.filter(s => !comments[s.id]?.trim());
+    const canPolish = ready && !!scope.uid && !onlyBlank && blank.length < sorted.length;
+    const scopeKey = JSON.stringify(scope);
     const visible = onlyBlank ? blank : sorted;
     const half = Math.ceil(visible.length / 2);
     const dirty = draft && draft.text !== (comments[draft.id] || '');
@@ -1365,6 +1369,7 @@ const SubjectCommentManager = ({ students, assessments, evaluations, settings, n
     useEffect(() => {
         let cancelled = false;
         setDraft(null);
+        setPolishScope('');
         setComments({});
         setLoadState('loading');
         if (!subject) return;
@@ -1383,7 +1388,7 @@ const SubjectCommentManager = ({ students, assessments, evaluations, settings, n
         };
         void fetchComments();
         return () => { cancelled = true; };
-    }, [settings.schoolYear, semester, subject, studentIds, retry]);
+    }, [scope.uid, settings.schoolYear, semester, subject, studentIds, retry]);
 
     const handleSave = async (student: Student) => {
         if (busy || !draft || draft.id !== student.id) return;
@@ -1529,10 +1534,12 @@ const SubjectCommentManager = ({ students, assessments, evaluations, settings, n
                     <button className="work-button" onClick={() => setRetry(n => n + 1)}>다시 시도</button>
                 </div> : !ready ? <div className="ev-empty" role="status">세특을 불러오는 중입니다.</div>
                 : <div className="comment-book">
-                    <header>
+                    <header data-polish={canPolish}>
                         <h2>{subject} 성취수준 및 특기사항</h2>
                         {!onlyBlank && <button className="comment-delete" disabled={busy || !!draft || !Object.keys(comments).length}
                             onClick={handleDeleteAllComments}>전체 삭제</button>}
+                        {canPolish && <button className="work-button" disabled={busy || !!draft}
+                            aria-haspopup="dialog" onClick={() => setPolishScope(scopeKey)}>어미 다듬기</button>}
                         <button className="work-button neis-copy" disabled={busy || !!draft || !students.length}
                             aria-haspopup="dialog" onClick={() => setCopySubjects(true)}>
                             <EvalIcon name="copy" />나이스용 복사
@@ -1549,6 +1556,15 @@ const SubjectCommentManager = ({ students, assessments, evaluations, settings, n
                         {visible.length > half && <div>{visible.slice(half).map(renderStudent)}</div>}
                     </div>}
                 </div>}
+            {canPolish && polishScope === scopeKey && <CommentPolishDialog scope={scope} students={sorted} comments={comments}
+                onSaved={saved => {
+                    setComments(prev => ({ ...prev, ...saved }));
+                    showToast(Object.keys(saved).length + '명의 평어를 저장했습니다.');
+                }}
+                onClose={refresh => {
+                    setPolishScope('');
+                    if (refresh) setRetry(n => n + 1);
+                }} />}
             {copySubjects && <CommentCopyDialog key={JSON.stringify([scope.uid, scope.schoolYear, semester])}
                 scope={scope} subjects={subjects} students={students} studentIds={studentIds}
                 busy={busy} onCopy={copy} onClose={() => setCopySubjects(false)} />}

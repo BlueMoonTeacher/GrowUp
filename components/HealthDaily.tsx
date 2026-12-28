@@ -6,6 +6,7 @@ import {
     readDaily, sleepMinutes, sleepSigns,
     type AlcoholInput, type CoffeeInput, type DailyInput, type MealInput, type PainInput, type SleepInput,
 } from '../utils/healthDaily';
+import type { LunchResult } from './HealthLunch';
 import './HealthDaily.css';
 
 type Props = {
@@ -15,6 +16,7 @@ type Props = {
     settings: HealthSettings;
     onSettings: (patch: Partial<HealthSettings>) => Promise<void>;
     photo?: React.ReactNode;
+    lunch?: LunchResult;
 };
 
 function Amount({ label, value, change, min = 0, max, required = false }: {
@@ -159,8 +161,9 @@ function CoffeeFields({value: v, onChange, settings}: Pick<Props, 'settings'|'on
     </>;
 }
 
-function MealFields({value: v, onChange, photo, library = false}: {
+function MealFields({value: v, onChange, photo, lunch, library = false}: {
     value: MealInput; onChange: (meal: MealInput) => void; photo?: React.ReactNode; library?: boolean;
+    lunch?: LunchResult;
 }) {
     const totals = mealSummary(v);
     const change = (patch: Partial<MealInput>) => onChange({...v, ...patch});
@@ -178,6 +181,16 @@ function MealFields({value: v, onChange, photo, library = false}: {
                     {school: false, name: v.name === '학교 급식' ? '' : v.name} :
                     {school: true, name: v.name || '학교 급식', meal: '점심', ratio: v.ratio ?? 100})}>학교 급식</button>
             </div>}
+            {lunch && lunch.status !== 'off' && <p className="hj-wide" role="status">
+                {lunch.status === 'loading' && '학교 급식을 불러오고 있어요.'}
+                {lunch.status === 'ready' && (lunch.meal?.protein == null
+                    ? '급식표에 단백질 정보가 없어 직접 입력할 수 있어요.'
+                    : '나이스 급식표에서 1인분 영양 정보를 채웠어요.')}
+                {lunch.status === 'unconfigured' && '학교를 설정하면 급식표를 불러올 수 있어요.'}
+                {lunch.status === 'none' && '이날은 등록된 중식이 없어요.'}
+                {lunch.status === 'error' && <>급식표를 불러오지 못했어요.{' '}
+                    <button type="button" className="hj-text" onClick={lunch.retry}>다시 시도</button></>}
+            </p>}
             <label className="hj-field hj-wide">{school ? '급식 메뉴' : library ? '음식 이름' : '음식 또는 음료 이름'}
                 <input value={v.name} required={library || school || v.protein === undefined} maxLength={300}
                     placeholder={school ? '예) 오향장육, 현미밥' : library ? '예) 그릭 요거트' : '음식명 또는 단백질만 적어도 돼요'}
@@ -193,7 +206,7 @@ function MealFields({value: v, onChange, photo, library = false}: {
                 options={['25%', '50%', '75%', '100%']} change={s => change({ratio: parseInt(s, 10)})}/>}
             {(school || v.ratio !== undefined) && <Amount label="섭취 비율 직접 입력 (%)" max={100}
                 value={v.ratio} change={ratio => change({ratio})}/>}
-            <p className="hj-wide">{school ? '급식표의 1인분 수치를 적으면 먹은 비율만큼 계산해요.' :
+            <p className="hj-wide">{school ? '1인분 영양 정보를 기준으로 먹은 비율만큼 계산해요.' :
                 library ? '영양 정보는 1회 기준으로 아는 만큼만 적어 주세요. 기록할 때 기본 개수만큼 곱해요.' :
                 '선택한 메뉴 전체가 1인분이에요. 개수를 적으면 그만큼 곱해요.'}</p>
             <Amount label="단백질 (g)" value={v.protein} change={protein => change({protein})}/>

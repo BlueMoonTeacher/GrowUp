@@ -1,5 +1,6 @@
 import type { Assessment, EvaluationRecord, Student } from '../types';
-import { composeDomains, pickDomains, type Bank, type DomainChoice, type Length } from './commentComposer.ts';
+import { composeDomains, domainRank, pickDomains, type Bank, type DomainChoice, type Length } from './commentComposer.ts';
+import { createComposer, endingFamily, wordingOptions } from './commentEndings.ts';
 
 export type Preferences = {
     combined: boolean;
@@ -36,12 +37,51 @@ export function makeCandidates(
     }));
 }
 
-export function previewRows(
-    candidates: ReturnType<typeof makeCandidates>, common: string[], count: number, {edits, checked}: PreviewState,
+// Allocate a class once per combination. Checking a row or editing one student should
+// never change the text proposed for a different student.
+export function composeClass(
+    candidates: ReturnType<typeof makeCandidates>, common: string[], count: number, seed: number,
 ) {
+    const compose = createComposer(seed);
     return candidates.map(({student, choices}) => {
+        const slots = pickDomains(choices, common, count);
+        const choicesByRank = new Map<number, DomainChoice[]>();
+        const options = new Map(choices.map(c => [c.domain, wordingOptions(c.domain, c.variants)]));
+        for (const choice of choices) {
+            if (common.includes(choice.domain)) continue;
+            const rank = domainRank(choice.evidence);
+            if (!choicesByRank.has(rank)) choicesByRank.set(rank, []);
+            choicesByRank.get(rank)!.push(choice);
+        }
+        const groups = slots.map(choice => {
+            const eligible = common.includes(choice.domain) ? [choice] : choicesByRank.get(domainRank(choice.evidence))!;
+            return eligible.flatMap(c => options.get(c.domain)!);
+        });
+        const lines = compose(groups).map(({domain, text}) => ({domain, text}));
+        const expanded = choices.map(c => ({
+            ...c, variants: options.get(c.domain)!.map(o => o.text),
+        }));
+        return {student, choices: expanded, lines};
+    });
+}
+
+// Prefer a new cadence on a manual domain swap. Keep all alternatives reachable.
+export function alternateLine(choice: DomainChoice, lines: Line[], index: number) {
+    const otherEndings = lines.filter((_, i) => i !== index).map(l => endingFamily(l.text));
+    const clashes = (text: string) => Number(otherEndings.includes(endingFamily(text)));
+    const options = [...choice.variants].sort((a, b) => clashes(a) - clashes(b));
+    const next = choice.domain === lines[index].domain ? options.indexOf(lines[index].text) + 1 : 0;
+    const text = options[next % options.length];
+    return { domain: choice.domain, text };
+}
+
+export function previewRows(
+    candidates: ReturnType<typeof makeCandidates>, common: string[], count: number, {edits, checked, seed}: PreviewState,
+    proposals = composeClass(candidates, common, count, seed),
+) {
+    return proposals.map(({student, choices, lines: proposed}) => {
         const {id} = student;
-        const lines = edits[id] ?? pickDomains(choices, common, count).map(asLine);
+        const lines = edits[id] ?? proposed;
         const missing = common.filter(name => !lines.some(l => l.domain === name));
         const short = lines.length < count;
         const comment = lines.map(l => l.text.trim()).join(' ');

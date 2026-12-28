@@ -119,6 +119,10 @@ function orderVariants(values: string[], length: Length, offset: number) {
     return rotate(values, offset).sort((a, b) => penalty(a) - penalty(b)).map(value => value + '.');
 }
 
+export function domainRank(evidence: DomainChoice['evidence']) {
+    return evidence.reduce((sum, e) => sum + grades.indexOf(e.level), 0) / evidence.length;
+}
+
 export function composeDomains(
     items: Assessment[], evaluations: Record<string, Record<string, EvaluationRecord>>, studentId: string,
     bank: Bank, length: Length, seed: number,
@@ -154,7 +158,7 @@ export function composeDomains(
         }
         const variants = rotate(orderVariants(values, length, offset), seed);
         // 평가 수가 많은 영역이 유리해지지 않도록 수준의 평균으로 정렬한다. 동점일 때만 순서를 섞는다.
-        const rank = evidence.reduce((sum, e) => sum + grades.indexOf(e.level), 0) / evidence.length;
+        const rank = domainRank(evidence);
         if (!ranked.has(rank)) ranked.set(rank, []);
         ranked.get(rank)!.push({ domain, variants, evidence, fallback });
     }

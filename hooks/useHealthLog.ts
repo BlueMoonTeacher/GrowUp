@@ -16,6 +16,7 @@ import {
 import { isScheduleDate } from '../utils/scheduleRange';
 import { exerciseHasWork } from '../utils/healthExercise';
 import { healthMetadata } from '../utils/healthReports';
+import { offersSchoolLunch, schoolLunchEntry, schoolLunchId, type SchoolLunch } from '../utils/healthLunch';
 import { reviewInbody } from '../utils/healthInbodyRows';
 import type { InbodyRow } from '../utils/healthInbodyImport';
 
@@ -26,6 +27,8 @@ type Snapshot = {
     settings?: HealthSettings;
     error?: string;
     range?: string;
+    blockedLunches?: Set<string>;
+    excludedLunchDate?: string;
 };
 export type EntryChange = {
     date: string;
@@ -46,6 +49,8 @@ function decodeDay(result: Query, date: string) {
     const entries: HealthEntry[] = [];
     for (const doc of result.docs) {
         const data = doc.data();
+        // An excluded lunch stays available for undo, but is absent from every intake/report.
+        if (doc.id === schoolLunchId(date) && data.lunchExcluded === true) continue;
         const input = readHealthInput(data);
         if (input)
             entries.push({
@@ -131,6 +136,8 @@ export function useHealthLog(uid: string, date: string, weekly = false) {
         let initial = true;
         const stopDays = refs.days.onSnapshot(async (changes) => {
             try {
+                const blockedLunches = new Set(changes.docs.filter(doc => doc.get('skipAutoLunch') === true).map(doc => doc.id));
+                update(() => ({ blockedLunches }));
                 if (initial) {
                     initial = false;
                     const dates = new Set(changes.docs.map((doc) => doc.id).filter(isScheduleDate));
@@ -162,7 +169,10 @@ export function useHealthLog(uid: string, date: string, weekly = false) {
         return refs.entries(date).onSnapshot(
             (result) => {
                 const data = decodeDay(result, date);
-                setSnapshot((prev) => (prev?.uid === uid ? { ...prev, days: { ...prev.days, [date]: data } } : prev));
+                const excluded = result.docs.some(doc => doc.id === schoolLunchId(date) && doc.get('lunchExcluded') === true);
+                setSnapshot((prev) => (prev?.uid === uid ? {
+                    ...prev, days: { ...prev.days, [date]: data }, excludedLunchDate: excluded ? date : undefined,
+                } : prev));
             },
             () =>
                 setSnapshot((prev) => (prev?.uid === uid ? { ...prev, error: '선택한 날짜의 기록을 읽지 못했어요.' } : prev))
@@ -225,6 +235,44 @@ export function useHealthLog(uid: string, date: string, weekly = false) {
             setSaving(false);
         }
     }
+    function recordSchoolLunch(menu: SchoolLunch) {
+        return write(async () => {
+            const data = schoolLunchEntry(date, menu);
+            const day = refs.days.doc(date);
+            const entry = refs.entries(date).doc(schoolLunchId(date));
+            await firestore.runTransaction(async tx => {
+                const [dayDoc, existing, preferences] = await Promise.all([tx.get(day), tx.get(entry), tx.get(refs.settings)]);
+                const prefs = preferences.exists ? readHealthSettings(preferences.data()) : defaultHealthSettings;
+                if (existing.exists || dayDoc.get('skipAutoLunch') || !prefs || prefs.hidden.includes('meals') ||
+                    !await offersSchoolLunch(date, prefs)) return;
+                // Also check old entries from versions without a parent day document.
+                // All current writers touch the parent, so a concurrent save retries this check.
+                const lunches = await refs.entries(date).where('meal', '==', '점심').limit(1).get({source: 'server'});
+                if (!lunches.empty || selected.current !== date || date !== seoulDate() || auth.currentUser?.uid !== uid) return;
+                const now = Date.now();
+                tx.set(entry, { ...data, ...healthMetadata(data), uid, date, createdAt: now, updatedAt: now });
+                tx.set(day, {updatedAt: firebase.firestore.FieldValue.serverTimestamp()}, {merge: true});
+            });
+        });
+    }
+    function excludeSchoolLunch(excluded: boolean) {
+        return write(async () => {
+            const entry = refs.entries(date).doc(schoolLunchId(date));
+            await firestore.runTransaction(async tx => {
+                const data = (await tx.get(entry)).data();
+                if (!data?.school || data.kind !== 'meal' || data.meal !== '점심' ||
+                    auth.currentUser?.uid !== uid || selected.current !== date) throw new Error();
+                if (!excluded) {
+                    // A replacement lunch on another device should not be counted twice.
+                    await tx.get(refs.days.doc(date));
+                    const lunches = await refs.entries(date).where('meal', '==', '점심').get({source: 'server'});
+                    if (lunches.docs.some(doc => doc.id !== entry.id)) throw new Error();
+                }
+                tx.update(entry, {lunchExcluded: excluded, updatedAt: Date.now()});
+                tx.set(refs.days.doc(date), {updatedAt: firebase.firestore.FieldValue.serverTimestamp()}, {merge: true});
+            });
+        });
+    }
     function commit(change: EntryChange, remove = false) {
         return write(async () => {
             const { date: day, originalDate = day, input, id, photo, markComplete, scheduleId } = change;
@@ -235,10 +283,14 @@ export function useHealthLog(uid: string, date: string, weekly = false) {
             const old = history.find((row) => row.date === originalDate && row.id === id);
             if ((remove || change.originalDate) && !old) throw new Error('기록을 찾을 수 없습니다.');
             const batch = firestore.batch();
+            // Removing or moving a lunch is an explicit choice for the original day.
+            const removedLunch = old?.kind === 'meal' && old.meal === '점심' &&
+                (remove || day !== originalDate || data.kind !== 'meal' || data.meal !== '점심');
             const touch = (date: string) =>
                 batch.set(
                     refs.days.doc(date),
-                    { updatedAt: firebase.firestore.FieldValue.serverTimestamp() },
+                    { updatedAt: firebase.firestore.FieldValue.serverTimestamp(),
+                        ...(removedLunch && date === originalDate && {skipAutoLunch: true}) },
                     { merge: true }
                 );
             const now = Date.now();
@@ -341,6 +393,10 @@ export function useHealthLog(uid: string, date: string, weekly = false) {
     const error = !refs ? '로그인 상태를 확인해 주세요.' : current?.error;
     return {
         entries: current?.days[date] ?? [],
+        lunchExcluded: current?.excludedLunchDate === date,
+        lunchBlocked: current?.blockedLunches?.has(date) ?? false,
+        recordSchoolLunch,
+        excludeSchoolLunch,
         settings,
         history,
         error,

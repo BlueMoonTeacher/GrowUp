@@ -208,6 +208,17 @@
 .hj-meal-list button:hover{background:#f0f8f4}
 .hj-meal-list button span{color:var(--muted);font-size:.94em;font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .hj-meal-list button:first-child{padding-left:0}
+.hj-school-lunch{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:12px;background:#eff8f3;border:1px solid var(--rule);border-radius:12px;padding:12px 14px}
+.hj-lunch-info{display:grid;gap:4px;text-align:left;min-width:0;line-height:1.5;word-break:keep-all;overflow-wrap:anywhere}
+.hj-lunch-info b{color:var(--pine);font-size:.97em}
+.hj-lunch-info span{color:var(--muted);font-size:.9em}
+.hj-school-lunch .work-button{min-height:44px;white-space:nowrap;background:white;color:var(--pine)}
+.hj-lunch-excluded{background:#f6f8f7}
+.hj-lunch-info:hover b{text-decoration:underline;text-underline-offset:3px}
+@media (max-width:490px){
+  .hj-school-lunch{grid-template-columns:1fr;padding:10px 12px;gap:8px}
+  .hj-school-lunch .work-button{width:100%;justify-content:center}
+}
 .hj-protein .hj-level{color:var(--active);max-width:none}
 .hj-protein .hj-protein-target{font-size:1em;color:var(--pine);font-weight:700}
 .hj-protein progress,.hj-protein progress::-webkit-progress-bar{background:#dcede4}
@@ -274,6 +285,9 @@
   .hj-bottom{display:grid;grid-template-columns:minmax(0,1fr)}
 }
 @media(max-width:365px){
+  .hj-meal-list button:has(small){padding-inline:0;column-gap:3px}
+  .hj-quick:has(.hj-meal-list) .hj-actions{gap:5px}
+  .hj-quick:has(.hj-meal-list) .hj-actions button{font-size:.86em;padding-inline:5px}
   .hj-water-actions{grid-template-columns:1fr 1fr}
   .hj-editor form,.hj-editor .hr-copy{padding:12px 10px 0}
   .hj-editor :is(input,select){padding-inline:6px}

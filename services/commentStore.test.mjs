@@ -87,6 +87,46 @@ test('manual edits require the same original text the teacher opened', async () 
     assert.equal(writes.length, 1);
 });
 
+test('batch revision updates only selected exact originals and skips conflicts and out-of-scope rows', async () => {
+    const existing = {
+        'a_음악_2': {schoolYear: scope.schoolYear, comment: '  원문.  '},
+        'b_음악_2': {comment: '다른 기기에서 수정함.'},
+        'c_음악_2': {comment: '원문.'},
+        'd_음악_2': {schoolYear: '2025', comment: '원문.'},
+        'e_음악_2': {comment: '원문.'},
+        'f_음악_2': {comment: '이전 문장.'},
+        'g_음악_2': {studentId: 'x', comment: '원문.'},
+        'h_음악_2': {subject: '수학', comment: '원문.'},
+        'i_음악_2': {semester: '1', comment: '원문.'},
+    };
+    const writes = transaction('subjectComments', existing);
+    const entries = ['a','b','c','d','e','f','g','h','i'].map(entry);
+    const expectedById = new Map([
+        ['a', '  원문.  '], ['b', '원문.'], ['c', '  원문.  '], ['d', '원문.'],
+        ['f', '이전 문장.'], ['g', '원문.'], ['h', '원문.'], ['i', '원문.'],
+    ]);
+    assert.deepEqual(await saveComments(scope, entries, {expectedById}), ['a', 'f']);
+    assert.deepEqual(writes.map(w => w.id), ['a_음악_2', 'f_음악_2']);
+    assert.equal(existing['a_음악_2'].comment, entry('a').comment);
+    assert.equal(existing['f_음악_2'].schoolYear, scope.schoolYear);
+});
+
+test('batch revision never creates missing comments, fills blanks or erases a saved comment', async () => {
+    const writes = transaction('subjectComments', {
+        'b_음악_2': {comment: '   '},
+        'c_음악_2': {comment: ''},
+        'd_음악_2': {comment: '원문.'},
+        'e_음악_2': {comment: '원문.'},
+    });
+    const expectedById = new Map([
+        ['a', '원문.'], ['b', '   '], ['c', ''], ['d', '원문.'], ['e', '원문.'],
+    ]);
+    const entries = [entry('a'), entry('b'), entry('c'), {...entry('d'), comment: '  '}, {...entry('e'), comment: ''}];
+    assert.deepEqual(await saveComments(scope, entries, {expectedById}), []);
+    assert.deepEqual(await saveComments(scope, [entry('a'), entry('d')], {expectedById: new Map()}), []);
+    assert.deepEqual(writes, []);
+});
+
 test('subject comments load only in-scope nonblank records, including legacy entries without a year', async () => {
     const record = (studentId, fields = {}) => ({
         studentId, subject: scope.subject, semester: scope.semester, schoolYear: scope.schoolYear,

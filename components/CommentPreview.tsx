@@ -3,8 +3,8 @@ import type { EvaluationRecord, Student } from '../types';
 import { useModal } from '../context/ModalContext';
 import { loadPhrases, loadSubjectComments, saveComposedSubjects, type CommentScope } from '../services/commentStore';
 import type { SubjectDomains } from '../services/phraseBatch';
-import { composeDomains, gradeLabels, lengthChoices, pickDomains, type Bank, type Length } from '../utils/commentComposer';
-import { activeCommon, asLine, emptyPreview, makeCandidates, previewRows, toggle,
+import { gradeLabels, lengthChoices, type Bank, type Length } from '../utils/commentComposer';
+import { activeCommon, alternateLine, composeClass, emptyPreview, makeCandidates, previewRows, toggle,
     type Line, type Preferences, type PreviewState } from '../utils/commentPreview';
 import type { Status } from './CommentStudio';
 import ComposeSubjectsDialog, { compositionChanged } from './ComposeSubjectsDialog';
@@ -82,12 +82,14 @@ export default function CommentPreview({
             const items = [...groups.values()].flat().filter(a => !config.omitted.includes(a.id));
             const available = students.filter(s => !protectedIds.get(name)?.has(s.id));
             const choices = makeCandidates(items, available, evaluations, banks.get(name)!, config.length, offsets[index]);
-            return [{name, items, choices, common: activeCommon(groups, config), count: config.count}];
+            const common = activeCommon(groups, config);
+            const proposals = composeClass(choices, common, config.count, offsets[index]);
+            return [{name, items, choices, proposals, common, count: config.count}];
         });
     }, [names, subjects, preferences, students, evaluations, protectedIds, banks, seeds]);
     const previews = candidates.map(course => {
         const state = sessions.get(course.name) ?? emptyPreview();
-        const rows = previewRows(course.choices, course.common, course.count, state);
+        const rows = previewRows(course.choices, course.common, course.count, state, course.proposals);
         const selected = rows.filter(r => r.selected);
         return {...course, rows, selected};
     });
@@ -141,11 +143,11 @@ export default function CommentPreview({
         if (busy || (edited.includes(subject) &&
             !await showConfirm(subject + '에서 직접 수정한 미리보기를 초기화하고 다시 조합할까요?'))) return;
         if (reroll) {
-            if (!edited.includes(subject) && rows.every(({student, lines}) => {
-                const next = composeDomains(items, evaluations, student.id, bank, prefs.length, seed + 1);
-                return pickDomains(next, common, prefs.count).every((choice, i) =>
-                    choice.domain === lines[i].domain && choice.variants[0] === lines[i].text);
-            })) {
+            const next = makeCandidates(items, rows.map(r => r.student), evaluations, bank, prefs.length, seed + 1);
+            const proposed = composeClass(next, common, prefs.count, seed + 1);
+            if (!edited.includes(subject) && proposed.every(({lines}, i) =>
+                lines.length === rows[i].lines.length && lines.every((line, j) =>
+                    line.domain === rows[i].lines[j].domain && line.text === rows[i].lines[j].text))) {
                 showToast('다른 표현이 없습니다. 자료실에서 같은 수준의 문장을 더 추가해 주세요.');
                 return;
             }
@@ -242,6 +244,7 @@ export default function CommentPreview({
             </div>
             <details className="studio-evidence">
                 <summary>조합 기준</summary>
+                <p>한 학생의 문장마다 끝맺음이 다르도록 고릅니다. 성취 수준이 같은 영역은 학생별로 고르게 조합합니다.</p>
                 <p>영역 안의 모든 평가를 종합합니다. 평가 요소를 펼치면 반영할 항목을 고를 수 있습니다.</p>
                 <p>미입력·미실시는 제외합니다. 자료실에서 선택한 길이에 가까운 문장을 우선 사용하고, 문장이 없으면 평가 기준을 활용합니다. 근거가 부족한 영역은 건너뜁니다.</p>
             </details>
@@ -307,13 +310,13 @@ export default function CommentPreview({
                             const choice = choices.find(c => c.domain === line.domain)!;
                             const {variants, evidence, fallback} = choice;
                             const label = title + ' ' + (i + 1) + '번째 문장';
-                            const next = variants[(variants.indexOf(line.text) + 1) % variants.length];
+                            const next = alternateLine(choice, lines, i).text;
                             return <div key={i} className="preview-line">
                                 <OptionSelect className="ev-select" menuClassName="ev-options" label={label + ' 영역'}
                                     value={line.domain} disabled={busy || choices.length === lines.length}
                                     options={choices.map(c => ({value: c.domain, text: c.domain,
                                         disabled: c !== choice && lines.some(l => l.domain === c.domain)}))}
-                                    onChange={value => edit(i, asLine(choices.find(c => c.domain === value)!))} />
+                                    onChange={value => edit(i, alternateLine(choices.find(c => c.domain === value)!, lines, i))} />
                                 <CommentField rows={1} aria-label={label} value={line.text} readOnly={busy}
                                     onChange={e => edit(i, {...line, text: e.target.value})} />
                                 {next !== line.text && <button className="studio-link" disabled={busy}

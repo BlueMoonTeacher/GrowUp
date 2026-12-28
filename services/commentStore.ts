@@ -93,10 +93,15 @@ export async function loadSubjectComments(
 
 // Keep the original document ids. Read all targets before writing so a concurrent
 // edit triggers a retry, even when the preview was opened on another device.
-export async function saveComments(scope: CommentScope, entries: CommentEntry[], manual?: { expected: string }) {
+export async function saveComments(
+    scope: CommentScope, entries: CommentEntry[],
+    manual?: { expected: string } | { expectedById: ReadonlyMap<string, string> },
+) {
     const {uid, subject, semester, schoolYear} = scope;
     const comments = owner(uid).collection('subjectComments');
     const refs = entries.map(({student}) => comments.doc(student.id + '_' + subject + '_' + semester));
+    // Keep the preview's originals fixed across transaction retries.
+    const expectedById = manual && 'expectedById' in manual ? new Map(manual.expectedById) : undefined;
     return firestore.runTransaction(async tx => {
         const snapshots = await Promise.all(refs.map(ref => tx.get(ref)));
         assertOwner(uid);
@@ -111,7 +116,9 @@ export async function saveComments(scope: CommentScope, entries: CommentEntry[],
                 (current.comment != null && typeof current.comment !== 'string')
             )) return;
             const previous = current?.comment ?? '';
-            if (manual) {
+            if (expectedById) {
+                if (!previous.trim() || !comment.trim() || expectedById.get(student.id) !== previous) return;
+            } else if (manual && 'expected' in manual) {
                 if (previous !== manual.expected && (previous.trim() || manual.expected.trim())) return;
             } else if (previous.trim() || !comment.trim()) return;
             tx.set(refs[i], {

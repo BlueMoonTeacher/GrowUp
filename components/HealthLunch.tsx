@@ -1,19 +1,36 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import type { HealthSettings } from '../utils/healthLog';
-import { offersSchoolLunch } from '../utils/healthLunch';
+import { offersSchoolLunch, parseSchoolLunch, type SchoolLunch } from '../utils/healthLunch';
+import { getSchoolLunch } from '../services/neisService';
 import { isScheduleDate } from '../utils/scheduleRange';
 
-export function useLunchDefault(date: string, settings: HealthSettings) {
-    const [offered, setOffered] = useState('');
+export type LunchSchool = { office?: string; code?: string };
+type Result = { status: 'off' | 'loading' | 'unconfigured' | 'none' | 'error' | 'ready'; meal?: SchoolLunch };
+
+export function useSchoolLunch(date: string, { schoolLunch, vacations }: HealthSettings, { office, code }: LunchSchool) {
+    const [attempt, refresh] = useState(0);
+    const query = useMemo(() => ({ date, schoolLunch, vacations, office, code, attempt }),
+        [date, schoolLunch, vacations, office, code, attempt]);
+    const [result, setResult] = useState<Result & { query: typeof query }>();
     useEffect(() => {
         let active = true;
-        offersSchoolLunch(date, settings).then(ok => {
-            if (active) setOffered(ok ? date : '');
-        });
+        const load = async (): Promise<Result> => {
+            if (!await offersSchoolLunch(query.date, query) || !active) return { status: 'off' };
+            if (!query.office || !query.code) return { status: 'unconfigured' };
+            const rows = await getSchoolLunch(query.office, query.code, query.date);
+            const meal = parseSchoolLunch(rows, query.date);
+            return meal ? { status: 'ready', meal } : { status: 'none' };
+        };
+        load().then(value => { if (active) setResult({ ...value, query }); })
+            .catch(() => { if (active) setResult({ status: 'error', query }); });
         return () => { active = false; };
-    }, [settings.schoolLunch, settings.vacations, date]);
-    return offered === date && !!date;
+    }, [query]);
+    // Never show the last school's menu while a new school or date is loading.
+    const state: Result = result?.query === query ? result : { status: date && schoolLunch ? 'loading' : 'off' };
+    return { ...state, date, retry: () => refresh(n => n + 1) };
 }
+
+export type LunchResult = ReturnType<typeof useSchoolLunch>;
 
 type Props = {
     settings: HealthSettings;
@@ -43,9 +60,11 @@ export function LunchSettings({settings, busy, onSave, onClose}: Props) {
         <fieldset disabled={busy}>
             <label className="hj-check">
                 <input type="checkbox" checked={enabled} onChange={e => setEnabled(e.target.checked)}/>
-                평일 점심은 학교 급식으로 시작
+                오늘의 학교 급식 1인분 자동 기록
             </label>
-            <p>토요일과 일요일, 공휴일, 아래에 등록한 방학에는 일반 식사로 열려요. 실제 식사 기록은 저장할 때만 생겨요.</p>
+            <p>나의 건강을 열면 나이스 중식 1인분을 오늘 낮 12시 식사로 기록하고 단백질 합계에 더해요. 이미 점심을 기록한 날은 건너뛰어요.</p>
+            <p>먹은 양은 메뉴를 눌러 수정할 수 있어요. 출장 등으로 급식을 먹지 않은 날은 ‘급식 빼기’를 눌러 주세요.</p>
+            <p>주말, 공휴일, 방학, 급식이 없는 날과 과거 날짜는 자동으로 기록하지 않아요.</p>
             <div className="hj-row">
                 <h3>방학과 급식 없는 날</h3>
                 <button type="button" className="work-button" onClick={() => setVacations([...vacations, {start:'',end:''}])}>기간 추가</button>

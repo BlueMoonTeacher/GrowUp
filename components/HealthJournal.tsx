@@ -34,8 +34,8 @@ import { ExerciseJournal } from './HealthExercise';
 import HealthSymbol from './HealthSymbol';
 import HealthInbodyImport from './HealthInbodyImport';
 import { FoodLibrary } from './HealthDaily';
-import { LunchSettings, useLunchDefault } from './HealthLunch';
-import { lunchDraft } from '../utils/healthLunch';
+import { LunchSettings, useSchoolLunch, type LunchSchool } from './HealthLunch';
+import { schoolLunchId, type SchoolLunch } from '../utils/healthLunch';
 import './HealthJournal.css';
 
 const paths = {
@@ -285,7 +285,7 @@ function readDraft(key: string): HealthEdit | null {
     }
 }
 const tabs = ['오늘', '주간 리포트', '운동 일지', '체성분 변화', '통증 기록'];
-export default function HealthJournal({ uid, imageModel }: { uid: string; imageModel: string }) {
+export default function HealthJournal({ uid, imageModel, school }: { uid: string; imageModel: string; school: LunchSchool }) {
     const today = useToday();
     const [picked, setPicked] = useState('');
     const date = picked || today;
@@ -300,7 +300,8 @@ export default function HealthJournal({ uid, imageModel }: { uid: string; imageM
     const draftKey = 'growup.health.exercise.' + uid;
     const [draft, setDraft] = useState(() => readDraft(draftKey));
     const [exporting, setExporting] = useState(false);
-    const { entries, settings, history, commit, saveSettings, loading, saving, error, retry, loadPhoto, ensureRange, importInbody } =
+    const { entries, settings, history, commit, saveSettings, loading, saving, error, retry, loadPhoto, ensureRange, importInbody,
+        lunchExcluded, lunchBlocked, recordSchoolLunch, excludeSchoolLunch } =
         useHealthLog(uid, date, tab === 1);
     const plans = usePlans(uid, date, settings.calendar);
     const { showToast } = useModal();
@@ -321,10 +322,35 @@ export default function HealthJournal({ uid, imageModel }: { uid: string; imageM
         shots: settings.shots,
         caffeine: settings.shots * settings.mgPerShot,
     };
-    const schoolLunch = useLunchDefault(date, settings);
+    const lunchEntry = meals.find(e => e.meal === '점심');
+    const savedLunch = meals.find(e => e.id === schoolLunchId(date) && e.meal === '점심' && e.school);
+    const lunch = useSchoolLunch(tab === 0 && visible('meals') && !loading && !error &&
+        !lunchEntry && !lunchExcluded && !lunchBlocked ? date : '', settings, school);
+    const menu = lunch.meal;
+    const pendingLunch = !!menu && date === today;
+    const attemptedLunch = useRef<SchoolLunch | undefined>(undefined);
+    const [failedLunch, setFailedLunch] = useState<SchoolLunch>();
+    const lunchSaveFailed = pendingLunch && failedLunch === menu;
+    let lunchPlaceholder = '미기록';
+    if (lunchExcluded) lunchPlaceholder = '급식 제외';
+    else if (pendingLunch && !lunchSaveFailed) lunchPlaceholder = '자동 기록 중';
+    else if (menu && !pendingLunch) lunchPlaceholder = '섭취량 선택';
+    useEffect(() => {
+        if (!pendingLunch || disabled || editor || lunchSettings || foodLibrary || foods || attemptedLunch.current === menu) return;
+        attemptedLunch.current = menu;
+        recordSchoolLunch(menu).catch(() => setFailedLunch(menu));
+    }, [menu, pendingLunch, disabled, editor, lunchSettings, foodLibrary, foods, recordSchoolLunch]);
+    const toggleLunch = async (excluded: boolean) => {
+        try {
+            await excludeSchoolLunch(excluded);
+            showToast(excluded ? '이날의 급식을 합계에서 뺐어요.' : '급식을 다시 기록했어요.', 1500);
+        } catch {
+            showToast('급식을 변경하지 못했어요. 점심 기록과 연결을 확인해 주세요.');
+        }
+    };
     const newMeal = (meal?: string) => {
         const blank = defaultDaily('meal', clock());
-        setEditor({date, input: lunchDraft({...blank, meal: meal || blank.meal}, schoolLunch), autoLunch: true});
+        setEditor({date, input: {...blank, meal: meal || blank.meal}, autoLunch: true});
     };
     const water = day.water ?? 0;
     const protein = day.protein;
@@ -362,7 +388,9 @@ export default function HealthJournal({ uid, imageModel }: { uid: string; imageM
         try {
             await commit({ date, input: { ...input, time: clock() } });
             showToast(
-                (input.kind === 'water' ? '물 ' + input.ml + ' mL' : 'name' in input ? input.name : '건강 기록') +
+                (input.kind === 'water' ? '물 ' + input.ml + ' mL'
+                    : input.kind === 'meal' && input.school ? '학교 급식'
+                    : 'name' in input ? input.name : '건강 기록') +
                     ' 저장했어요.',
                 1500
             );
@@ -700,20 +728,58 @@ export default function HealthJournal({ uid, imageModel }: { uid: string; imageM
                                             <div className="hj-meal-list">
                                                 {['아침', '점심', '저녁'].map((meal) => {
                                                     const item = meals.find((e) => e.meal === meal);
+                                                    const schoolProtein = item?.school ? mealTotals(item).protein : undefined;
+                                                    const placeholder = meal === '점심' ? lunchPlaceholder : '미기록';
                                                     return (
                                                         <button
                                                             key={meal}
                                                             disabled={disabled}
                                                             onClick={() => item ? open(item, item.id) : newMeal(meal)}
                                                         >
-                                                            {meal}{meal === '점심' && !item && schoolLunch && <small>학교 급식</small>}
+                                                            {meal}{(item?.school || (meal === '점심' && menu)) && <small>학교 급식</small>}
                                                             <span title={item?.name}>
-                                                                {item?.name || item?.status || '미기록'}
+                                                                {schoolProtein != null
+                                                                    ? '단백질 ' + valueText(schoolProtein, 'g')
+                                                                    : item?.name || item?.status || placeholder}
                                                             </span>
                                                         </button>
                                                     );
                                                 })}
                                             </div>
+                                            {savedLunch && <div className="hj-school-lunch">
+                                                <button className="hj-lunch-info" disabled={disabled}
+                                                    onClick={() => open(savedLunch, savedLunch.id)}>
+                                                    <b>학교 급식 · {valueText((savedLunch.quantity ?? 1) * (savedLunch.ratio ?? 100) / 100, '인분')}
+                                                        {savedLunch.createdAt === savedLunch.updatedAt ? ' 자동 기록' : ' 기록'}</b>
+                                                    <span>{savedLunch.name}</span>
+                                                </button>
+                                                <button className="work-button" disabled={disabled}
+                                                    onClick={() => void toggleLunch(true)}>급식 빼기</button>
+                                            </div>}
+                                            {lunchExcluded && !lunchEntry && <div className="hj-school-lunch hj-lunch-excluded">
+                                                <p>이날은 급식을 합계에서 뺐어요.</p>
+                                                <button className="work-button" disabled={disabled}
+                                                    onClick={() => void toggleLunch(false)}>다시 넣기</button>
+                                            </div>}
+                                            {lunchSaveFailed && <p role="status">
+                                                급식을 저장하지 못했어요.{' '}
+                                                <button className="hj-text" disabled={disabled} onClick={lunch.retry}>다시 시도</button>
+                                            </p>}
+                                            {menu && !pendingLunch && <div className="hj-school-lunch">
+                                                <button className="hj-lunch-info" disabled={disabled} onClick={() => newMeal('점심')}>
+                                                    <b>급식 1인분 · {menu.protein == null ? '단백질 정보 없음' : '단백질 ' + valueText(menu.protein, 'g')}</b>
+                                                    <span>{menu.name}</span>
+                                                </button>
+                                                <button className="work-button" disabled={disabled}
+                                                    onClick={() => void quick({ ...defaultDaily('meal', clock()), ...menu,
+                                                        meal: '점심', school: true, ratio: 100 })}>
+                                                    1인분 기록
+                                                </button>
+                                            </div>}
+                                            {lunch.status === 'loading' && <p role="status">학교 급식을 불러오고 있어요.</p>}
+                                            {lunch.status === 'error' && <p role="status">급식표를 불러오지 못했어요.{' '}
+                                                <button className="hj-text" onClick={lunch.retry}>다시 시도</button></p>}
+                                            {lunch.status === 'unconfigured' && <p>설정의 ‘학교·학급’에서 학교를 선택하면 급식을 불러올 수 있어요.</p>}
                                             <div className="hj-actions">
                                                 <button
                                                     className="work-button"
@@ -952,6 +1018,8 @@ export default function HealthJournal({ uid, imageModel }: { uid: string; imageM
             {editor && (
                 <HealthEditor
                     edit={editor}
+                    school={school}
+                    lunchPreview={lunchExcluded || lunchBlocked ? { ...lunch, date } : lunch}
                     settings={settings}
                     history={history}
                     imageModel={imageModel}

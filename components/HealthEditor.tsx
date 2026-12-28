@@ -10,8 +10,8 @@ import {
 import { exerciseHasWork } from '../utils/healthExercise';
 import { bodyMetrics, metrics } from '../utils/healthReports';
 import { DailyFields } from './HealthDaily';
-import { useLunchDefault } from './HealthLunch';
-import { lunchDraft } from '../utils/healthLunch';
+import { useSchoolLunch, type LunchSchool, type LunchResult } from './HealthLunch';
+import { isLunchPlaceholder, lunchDraft } from '../utils/healthLunch';
 import { ExerciseFields } from './HealthExercise';
 import { HealthPhoto } from './HealthPhoto';
 import { HealthPreferences } from './HealthPreferences';
@@ -39,6 +39,8 @@ export const titles = {
 };
 type Props = {
     edit: HealthEdit;
+    school: LunchSchool;
+    lunchPreview: LunchResult;
     settings: HealthSettings;
     history: HealthEntry[];
     imageModel: string;
@@ -249,6 +251,8 @@ export function PainAdvice({ signs = [] }: { signs?: string[] }) {
 
 export default function HealthEditor({
     edit,
+    school,
+    lunchPreview,
     settings,
     history,
     busy,
@@ -260,14 +264,17 @@ export default function HealthEditor({
     loadPhoto,
     imageModel,
 }: Props) {
-    const [input, setInput] = useState(edit.input);
+    const [draft, setInput] = useState(edit.input);
     const [date, setDate] = useState(edit.date);
-    const [autoLunch, setAutoLunch] = useState(!!edit.autoLunch && !edit.id);
-    const offered = useLunchDefault(autoLunch ? date : '', settings);
-    const meal = input?.kind === 'meal' ? input.meal : '';
-    useEffect(() => {
-        if (autoLunch) setInput(current => current?.kind === 'meal' ? lunchDraft(current, offered) : current);
-    }, [offered, autoLunch, meal, date]);
+    const [autoLunch, setAutoLunch] = useState(!edit.id && (!!edit.autoLunch ||
+        (edit.input?.kind === 'meal' && isLunchPlaceholder(edit.input))));
+    const eligible = autoLunch && draft?.kind === 'meal' && draft.meal === '점심' &&
+        draft.status !== '결식' && draft.status !== '미기록' &&
+        !history.some(e => e.date === date && e.kind === 'meal' && e.meal === '점심');
+    const otherDate = useSchoolLunch(eligible && lunchPreview.date !== date ? date : '', settings, school);
+    const lunch = lunchPreview.date === date ? lunchPreview : otherDate;
+    const pendingLunch = eligible && lunch.status === 'loading';
+    const input = eligible ? lunchDraft(draft, lunch.meal) : draft;
     const [mark, setMark] = useState(
         edit.markComplete ?? !!(edit.input && 'calendarMark' in edit.input && edit.input.calendarMark)
     );
@@ -300,8 +307,23 @@ export default function HealthEditor({
     }, [edit.id]);
     const change = (next: HealthInput, day = date, complete = mark) => {
         setError('');
-        if (next.kind === 'meal' && input?.kind === 'meal' &&
-            (next.school !== input.school || next.name !== input.name)) setAutoLunch(false);
+        if (next.kind === 'meal' && input?.kind === 'meal' && draft?.kind === 'meal') {
+            const edited = (['name', 'amount', 'protein', 'kcal', 'carbs', 'fat', 'ml'] as const)
+                .some(key => !Object.is(next[key], input[key]));
+            if (input !== draft && !next.school && !edited) {
+                // Deselecting the school meal also removes its nutrients.
+                next = { ...draft, school: false, name: '', ratio: undefined, quantity: undefined };
+                setAutoLunch(false);
+            } else if (edited || next.school !== input.school) {
+                setAutoLunch(!edit.id && isLunchPlaceholder(next));
+            } else if (input !== draft) {
+                // Derive the menu again after a date change. Keep only the user's portion and notes.
+                next = { kind: 'meal', name: '', time: next.time, meal: next.meal, status: next.status, note: next.note,
+                    ...(next.meal === '점심' && day === date
+                        ? { ratio: next.ratio, quantity: next.quantity }
+                        : {}) };
+            }
+        }
         setInput(next);
         setDate(day);
         setMark(complete);
@@ -327,7 +349,7 @@ export default function HealthEditor({
         exercise && settings.calendar && exerciseHasWork(input) && ['헬스', '배구', '농구 지도'].includes(input.name);
     const save = async (e: React.FormEvent) => {
         e.preventDefault();
-        if (locked) return;
+        if (locked || pendingLunch) return;
         const data = readHealthInput(input);
         if (!deleting && !data) {
             setError(problem[input.kind]);
@@ -449,7 +471,7 @@ export default function HealthEditor({
                     ) : input.kind === 'exercise' ? (
                         <ExerciseFields {...fields} value={input} date={date} id={edit.id} />
                     ) : (
-                        <DailyFields {...fields} value={input} photo={photoField} />
+                        <DailyFields {...fields} value={input} photo={photoField} lunch={eligible ? lunch : undefined} />
                     )}
                     {input.kind === 'pain' && <PainAdvice signs={input.symptoms} />}
                     {linked && (
@@ -501,7 +523,7 @@ export default function HealthEditor({
                     >
                         {exercise && !deleting ? '작성 취소' : '취소'}
                     </button>
-                    <button className="work-primary" type="submit" disabled={locked}>
+                    <button className="work-primary" type="submit" disabled={locked || pendingLunch}>
                         {busy ? '처리 중' : deleting ? '삭제하기' : '저장하기'}
                     </button>
                 </footer>

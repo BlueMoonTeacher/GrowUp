@@ -42,6 +42,26 @@ test('only plan fields and hypothetical combinations reach the provider, indepen
   }
 });
 
+test('the prompt varies predicates and endings without turning a supported ability into observed success', async () => {
+  const plan = {...plans[0], criteria: {...plans[0].criteria, low: '도움을 받아 두 소수의 크기를 비교할 수 있음.'}};
+  const rows = await draftPhraseLibrary([plan], 'normal', async (prompt, schema) => {
+    assert.match(prompt, /first와 second를 한 문장씩/);
+    assert.match(prompt, /어순만 바꾸지 말고.*핵심 서술어와 문장 구조/);
+    assert.match(prompt, /도움 여부, 수행 범위, 정확도/);
+    assert.match(prompt, /수행 가능성만.*실제로 해냈다고 단정하지/);
+    assert.match(prompt, /‘할 수 있음\.’은 가능성을 표현해야 할 때만/);
+    assert.match(prompt, /전체 예문에서 같은 끝맺음.*기준의 뜻을 유지/);
+    assert.doesNotMatch(prompt, /private|studentName|evaluations/);
+    const result = answer(schema.required);
+    result.low = {
+      first: '도움을 받아 두 소수의 크기를 비교할 수 있음.',
+      second: '도움이 주어지면 두 소수의 대소 관계를 구별할 수 있음.',
+    };
+    return JSON.stringify(result);
+  });
+  assert.equal(rows.find(row => row.levels[0] === 'low').sentences.length, 2);
+});
+
 test('the OpenAI gateway accepts the keyed phrase schema and both variants', async t => {
   t.mock.method(globalThis, 'fetch', async (_, options) => {
     const schema = JSON.parse(options.body).text.format.schema;

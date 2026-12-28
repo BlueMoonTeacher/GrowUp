@@ -12,7 +12,9 @@ import AttendanceOverview from './AttendanceOverview';
 import ClassPlanner from './ClassPlanner';
 import ScheduleManager from './ScheduleManager';
 import EvaluationManager from './EvaluationManager';
-import HealthJournal from './HealthJournal';
+import { resolveTaskModel } from '../utils/aiSettings';
+
+const HealthJournal = React.lazy(() => import('./HealthJournal'));
 
 interface DashboardProps {
     userId: string;
@@ -61,8 +63,12 @@ const Dashboard = ({
 
     if (activeTab === 'evaluation') return <EvaluationManager students={sortedStudents} settings={settings} />;
     if (activeTab === 'planner') return <div className="workspace-pad"><ClassPlanner grade={settings.grade} /></div>;
-    if (activeTab === 'schedule') return <div className="workspace-pad"><ScheduleManager appSettings={settings} /></div>;
-    if (activeTab === 'health') return <HealthJournal key={userId} uid={userId} />;
+    if (activeTab === 'schedule') return <div className="workspace-pad"><ScheduleManager key={userId} appSettings={settings} /></div>;
+    if (activeTab === 'health') return (
+        <React.Suspense fallback={<div className="workspace-pad" role="status">건강 기록을 불러오고 있어요.</div>}>
+            <HealthJournal key={userId} uid={userId} imageModel={resolveTaskModel(settings, 'schedule')} />
+        </React.Suspense>
+    );
 
     const isGrowth = activeTab === 'growth';
     const individual = !isGrowth && attendanceView === 'individual' && !!selectedStudent;

@@ -8,6 +8,7 @@ import { getHolidayPreset } from '@hyunbinseo/holidays-kr';
 import { firestore, auth, storage } from '../firebase';
 import { storageDownloadUrl } from '../utils/storageLocation';
 import { findScheduleCategory, scheduleBadge, scheduleDisplayText } from '../utils/scheduleBadge';
+import { healthTags } from '../utils/healthLog';
 import { getCategoryHex, getScheduleCategoryStyle, nextScheduleColor, scheduleCategoryStyles } from '../utils/scheduleColors';
 import {
     eventsOnDate, isScheduleDate, moveScheduleDates, scheduleDayLabel, scheduleNights,
@@ -932,6 +933,32 @@ const ScheduleManager = ({ appSettings }: { appSettings: AppSettings }): React.R
     const [checklists, setChecklists] = useState<ChecklistItem[]>([]);
     const [checklistCompletions, setChecklistCompletions] = useState<ChecklistCompletion[]>([]);
     const [scheduleMainView, setScheduleMainView] = useState<'calendar' | 'checklistLog'>('calendar');
+    const [healthLinked, setHealthLinked] = useState(false);
+    const [healthMarks, setHealthMarks] = useState<Record<string,string[]>>({});
+    useEffect(() => {
+        const user=auth.currentUser;
+        setHealthMarks({});
+        if (!user || !healthLinked) return;
+        const month=new Date(currentDate.getFullYear(),currentDate.getMonth(),1);
+        const first=month.toLocaleDateString('sv-SE');
+        return firestore.collection('users').doc(user.uid).collection('healthCompletions')
+            .where('date','>=',shiftScheduleDate(first,-7)).where('date','<=',shiftScheduleDate(first,41))
+            .onSnapshot(snap=>{
+                if (auth.currentUser?.uid!==user.uid) return;
+                const marks:Record<string,string[]> = {};
+                for(const row of snap.docs) {
+                    const {date,name}=row.data();
+                    if (isScheduleDate(date) && ['헬스','배구','농구 지도'].includes(name)) (marks[date]??=[]).push(name);
+                }
+                setHealthMarks(marks);
+            },()=>setHealthMarks({}));
+    },[healthLinked,currentDate]);
+    useEffect(() => {
+        const user = auth.currentUser;
+        if (!user) return;
+        return firestore.collection('users').doc(user.uid).collection('healthPreferences').doc('default')
+            .onSnapshot(doc => setHealthLinked(doc.get('calendar') === true), () => setHealthLinked(false));
+    }, []);
     const [isMobileActionsOpen, setIsMobileActionsOpen] = useState(false);
     const mobileActionsRef = useRef<HTMLDivElement>(null);
 
@@ -1242,6 +1269,7 @@ const ScheduleManager = ({ appSettings }: { appSettings: AppSettings }): React.R
                 date: event.date,
                 endDate: event.endDate || '',
                 title: event.title,
+                ...(event.healthTag && { healthTag: event.healthTag }),
                 category: getCategory(event.category)?.label ?? event.category,
                 isCompleted: event.isCompleted,
                 location: event.location,
@@ -2052,6 +2080,10 @@ const ScheduleManager = ({ appSettings }: { appSettings: AppSettings }): React.R
                                         )}
                                     </div>
 
+                                    {healthLinked && healthMarks[dateStr]?.map((name,index)=>
+                                        <span key={index} className="rounded bg-emerald-50 px-1 py-0.5 text-xs font-semibold text-emerald-900">
+                                            {name} 완료
+                                        </span>)}
                                     {dayEvents.map(event => {
                                         const label = eventLabel(event, dateStr);
                                         const spansDays = event.endDate && event.endDate > event.date;
@@ -2396,6 +2428,14 @@ const ScheduleManager = ({ appSettings }: { appSettings: AppSettings }): React.R
                                     </div>
                                 </div>
 
+                                {healthLinked && <label className="block text-xs font-bold text-base-content-secondary">
+                                    개인 건강 태그
+                                    <select className="mt-1.5 block w-full rounded-lg border border-base-300 bg-white p-2 text-base"
+                                        value={formData.healthTag || ''} onChange={e => setFormData({...formData, healthTag:e.target.value})}>
+                                        <option value="">연동 안 함</option>
+                                        {healthTags.map(tag => <option key={tag}>{tag}</option>)}
+                                    </select>
+                                </label>}
                                 <div>
                                     <label className="block text-xs font-bold text-base-content-secondary mb-1.5">할 일 (내용)</label>
                                     <div className="flex items-center gap-3">

@@ -1,0 +1,57 @@
+.hd-fields, .hd-fields .hj-picks, .hd-extra, .hd-options { min-width: 0 }
+.hd-options { display: grid; gap: 6px; justify-items: start }
+.hd-options > span, .hd-extra > summary {
+    font-size: .94em; font-weight: 650; line-height: 1.5;
+}
+.hd-fields .hj-picks button { overflow-wrap: anywhere; white-space: normal; max-width: 100% }
+.hd-fields .hd-scores button {
+    min-width: 40px; min-height: 42px; padding-inline: 6px; font-variant-numeric: tabular-nums;
+}
+.hd-fields .hd-link, .hd-extra > summary, .hd-favorite > button:not(.work-button) {
+    cursor: pointer; color: var(--pine); padding: 8px 0; font-weight: 650; min-height: 40px;
+}
+.hd-fields .hd-link:hover, .hd-extra > summary:hover, .hd-favorite > button:not(.work-button):hover {
+    text-decoration: underline; text-underline-offset: 3px;
+}
+.hd-extra > :not(summary) { margin-top: 10px }
+.hd-extra > summary { border-block: 1px solid var(--rule) }
+.hd-fields .hd-result { color: var(--pine); font-weight: 650; font-variant-numeric: tabular-nums }
+.hd-favorite { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 16px; font-size: .94em }
+.hd-favorite p { flex-basis: 100% }
+.hd-library .hj-row h3 { color: var(--ink) }
+.hd-library .hd-foods { list-style: none; margin: 0; padding: 0 }
+.hd-foods > li {
+    display: flex; align-items: center; justify-content: space-between; gap: 8px 16px;
+    padding-block: 14px; border-top: 1px solid var(--rule);
+}
+.hd-food-description { min-width: 0; overflow-wrap: anywhere; display: grid; gap: 2px }
+.hd-library-actions {
+    display: flex; align-items: center; justify-content: flex-end; gap: 6px; flex-wrap: wrap;
+    font-size: .94em; flex: none; max-width: 50%;
+}
+.hd-library-actions p { flex-basis: 100%; text-align: right }
+.hd-library-actions > button:not(.work-button) { min-height: 40px; padding: 0 8px; color: var(--muted); font-weight: 600 }
+.hd-library-actions > button:not(.work-button):hover { color: var(--pine); text-decoration: underline; text-underline-offset: 3px }
+.hd-library-actions .work-button { color: var(--pine); background: #e6f7ee }
+.hd-library-actions .hd-remove { color: #a33125; border-color: #ebc3bc; background: white }
+.hd-library-actions .hd-remove:not(:disabled):hover { background: #fff2ef }
+.hd-fields input::placeholder { color: var(--muted); opacity: 1 }
+.hd-photo, .hd-photo-step { min-width: 0; display: grid; gap: 10px; justify-items: start }
+.hd-photo-step { padding-block: 12px; border-block: 1px solid var(--rule) }
+.hd-photo-actions { display: flex; flex-wrap: wrap; gap: 8px }
+.hd-photo .hd-preview { display: flex; gap: 10px; align-items: center; font-size: .94em; color: var(--pine) }
+.hd-preview img { border-radius: 8px; object-fit: contain; max-width: 120px; max-height: 100px }
+.hd-photo .hd-preview[aria-expanded=true] { flex-direction: column; max-width: 100% }
+.hd-preview[aria-expanded=true] img { max-width: 100%; max-height: none; height: auto }
+.hd-photo input[hidden] { display: none }
+.hd-fields :is(input, textarea, button, summary):focus-visible {
+    outline: 2px solid var(--active); outline-offset: 2px;
+}
+@media (max-width: 680px) {
+    .hd-fields .hj-picks button, .hd-extra > summary { min-height: 44px }
+    .hd-fields .hd-scores button { min-width: 44px }
+    .hd-foods > li { display: grid; grid-template-columns: minmax(0, 1fr); padding-block: 12px }
+    .hd-library-actions { max-width: 100% }
+    .hd-library-actions p { text-align: left }
+    .hd-library-actions > button { min-height: 44px }
+}

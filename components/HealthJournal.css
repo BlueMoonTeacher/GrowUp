@@ -4,6 +4,10 @@
   color:var(--ink);word-break:keep-all;overflow-wrap:anywhere
 }
 .hj-icon{display:block;width:1.25em;height:1.25em;flex:none}
+.hj-symbol{display:block;width:1.42em;height:1.42em;flex:none;color:var(--pine)}
+.hj-water .hj-symbol{color:var(--pond)}
+.hj-coffee-ink .hj-symbol{color:var(--beans)}
+.hj-kind .hj-symbol{width:80%;height:80%}
 .health-journal button{touch-action:manipulation}
 .health-journal button:disabled{cursor:default;opacity:.5}
 .health-journal h2{display:flex;align-items:center;gap:8px;font-size:1.18em;line-height:1.35;letter-spacing:-.035em;font-weight:750}
@@ -19,12 +23,12 @@
 .hj-preferences{margin-left:auto}
 .hj-scroll{overflow:auto;overscroll-behavior:contain;min-height:0;flex:1;padding:var(--gap) var(--gutter) 36px}
 .hj-body{margin-inline:auto;max-width:1240px;display:grid;gap:var(--gap)}
-.hj-summary{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(335px,1fr);gap:var(--gap)}
+.hj-summary,.hj-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--gap)}
 .hj-water,.hj-routines,.hj-log{border:1px solid var(--rule);border-radius:14px;background:white}
 .hj-water{
-  --edge:clamp(20px,2.3vw,36px);position:relative;overflow:hidden;
+  --edge:clamp(18px,1.6vw,25px);position:relative;overflow:hidden;
   display:grid;grid-template-columns:54% 46%;align-items:center;
-  padding:var(--edge);gap:24px 0;border-color:#bcdfe1;background:#e1f6f9;color:#11465b;
+  padding:var(--edge);gap:12px 0;border-color:#bcdfe1;background:#e1f6f9;color:#11465b;
 }
 .hj-water::before{
   content:"";position:absolute;bottom:-118px;right:-28%;width:152%;height:215px;
@@ -40,7 +44,7 @@
 .hj-level progress::-webkit-progress-value{background:#087da0;border-radius:8px;transition:width 350ms ease-out}
 .hj-level progress::-moz-progress-bar{background:#087da0}
 .hj-water-info p{margin-top:10px;font-weight:600}
-.hj-pond{position:relative;width:100%;align-self:center;justify-self:end;max-width:282px;grid-area:1 / 2 / span 2 / 3;pointer-events:none}
+.hj-pond{position:relative;width:100%;align-self:center;justify-self:end;max-width:242px;grid-area:1 / 2;pointer-events:none}
 .hj-hippo{height:auto;width:100%}
 .hj-sparkles{position:absolute;inset:0;fill:#ffcb36;stroke:#b87615;stroke-width:1}
 .hj-water-actions{grid-column:1/-1;grid-row:2;gap:8px;flex-wrap:wrap;align-self:end;z-index:1;width:fit-content}
@@ -53,7 +57,8 @@
   .hj-hippo{animation:hj-hop .55s cubic-bezier(.25,1,.5,1);transform-origin:50% 86%}
   @keyframes hj-hop{0%,100%{transform:translateY(0)}35%{transform:translateY(-9px) rotate(-3deg)}70%{transform:translateY(0) rotate(1deg)}}
 }
-.hj-routines{display:flex;flex-direction:column;padding:0 clamp(18px,2vw,30px)}
+.hj-routines{display:flex;flex-direction:column;padding:0 clamp(18px,1.6vw,25px);min-width:0}
+.hj-routines .hj-row,.hj-log>.hj-row{flex-wrap:wrap;gap:6px 12px}
 .hj-routines section{flex:auto;display:grid;align-content:center;gap:9px;padding:20px 0}
 .hj-routines section+section{border-top:1px solid var(--rule)}
 .hj-row{justify-content:space-between;gap:12px}
@@ -163,4 +168,163 @@
 @media(max-height:550px) and (orientation:landscape){
   .health-journal{overflow-y:auto}
   .hj-scroll{overflow:visible}
+}
+
+.hj-body{grid-template-columns:minmax(0,1fr);font-variant-numeric:tabular-nums}
+.hj-nav{background:white;border-bottom:1px solid var(--rule);padding-inline:var(--gutter)}
+.hj-nav>div{max-width:1240px;margin:auto;display:flex;align-items:stretch;gap:clamp(14px,2vw,28px)}
+.hj-nav button{color:var(--muted);font-size:.95em;font-weight:650;min-height:46px;border-bottom:3px solid transparent;padding-top:3px}
+.hj-nav button:hover,.hj-nav button[aria-current=page]{color:var(--active);border-bottom-color:var(--active)}
+.hj-nav button.hj-copy,.hj-text{color:var(--active);display:inline-flex;align-items:center;gap:5px;min-height:38px;font-weight:700;font-size:.92em}
+.hj-nav .hj-copy{margin-left:auto}
+.hj-text:hover{text-decoration:underline;text-underline-offset:4px}
+.hj-fluid{display:flex;align-items:baseline;flex-wrap:wrap;gap:2px 6px;color:#275f70;font-size:.9em;margin-top:10px}
+.hj-fluid span{margin-left:5px}
+.hj-water-actions{gap:6px}
+.hj-water-actions button{padding-inline:12px}
+.hj-workout{flex-wrap:wrap;justify-content:flex-start;gap:8px}
+.hj-workout button+button{background:#fff}
+.hj-panel{background:#fff;border:1px solid var(--rule);border-radius:14px;padding:clamp(18px,1.6vw,25px);min-width:0}
+.hj-quick{display:flex;flex-direction:column;gap:12px;min-width:0}
+.hj-quick h2 .hj-icon{color:var(--active)}
+.hj-quick p,.hj-quick .hj-row>span,.hj-quick details{color:var(--muted);font-size:.92em;line-height:1.55}
+.hj-quick .hj-row{flex-wrap:wrap;gap:6px}
+.hj-quick .hj-actions{margin-top:auto}
+.hj-actions,.hj-bottom{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.hj-actions .hj-lunch-button{margin-left:auto}
+.hj-vacation{display:grid;grid-template-columns:repeat(2,minmax(0,1fr)) auto;align-items:end;gap:8px}
+.hj-log>.hj-row .hj-actions{gap:18px;color:var(--muted);font-size:.94em}
+.hj-log>.hj-row .hj-actions .hj-text{color:var(--muted)}
+.hj-meal-list small{font-size:.88em;color:var(--active);font-weight:600}
+.hj-meal-list button:has(small){grid-template-columns:auto minmax(0,1fr);align-items:baseline;column-gap:6px}
+.hj-meal-list button:has(small) span{grid-column:1/-1}
+.hj-grid>.hj-panel:last-child:nth-child(odd){grid-column:1/-1}
+.hj-actions .work-button{white-space:normal;min-height:40px;line-height:1.3;padding:7px 12px}
+.hj-quick .hj-actions .work-button:first-child{background:#e6f7ee;color:var(--pine)}
+.hj-quick .hj-actions .work-button:first-child:hover{background:#d1efdf}
+.hj-bottom{justify-content:center;padding-block:4px}
+.hj-meal-list{display:flex;flex-wrap:wrap;align-items:center}
+.hj-meal-list button{display:grid;gap:2px;min-width:0;flex:1 1 30%;font-size:.94em;text-align:left;font-weight:650;padding:2px 8px;border-radius:8px}
+.hj-meal-list button:hover{background:#f0f8f4}
+.hj-meal-list button span{color:var(--muted);font-size:.94em;font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.hj-meal-list button:first-child{padding-left:0}
+.hj-protein .hj-level{color:var(--active);max-width:none}
+.hj-protein progress,.hj-protein progress::-webkit-progress-bar{background:#dcede4}
+.hj-protein progress::-webkit-progress-value{background:var(--active)}
+.hj-protein progress::-moz-progress-bar{background:var(--active)}
+.hj-kind{color:var(--pine);background:#e6f7ee}
+.hj-kind.hj-coffee-ink{color:var(--beans)}
+.hj-kind.hj-water-ink{color:var(--pond)}
+.hj-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;min-width:0}
+.hj-wide{grid-column:1/-1;min-width:0}
+.hj-field{display:grid;gap:5px;min-width:0;align-content:start}
+.hj-picks{display:flex;flex-wrap:wrap;align-items:center;gap:6px;min-width:0}
+.hj-picks>button{min-width:0;padding:6px 11px;min-height:38px;border-radius:8px;border:1px solid var(--rule);font-weight:600;font-size:.91em;line-height:1.3}
+.hj-picks>button:hover{background:#f2f8f4}
+.hj-picks>button[aria-pressed=true]{background:#e1f5eb;color:var(--pine);border-color:#68a893}
+.hj-editor{width:min(590px,calc(100vw - 24px));scroll-padding:80px 0;overscroll-behavior:contain}
+.hj-editor.hj-large{width:min(760px,calc(100vw - 24px))}
+.hj-editor>header{position:sticky;top:0;background:#fff;z-index:4;min-height:58px;padding:10px 18px 10px 24px;border-bottom:1px solid var(--rule)}
+.hj-editor form,.hj-editor fieldset:not([hidden]){grid-template-columns:minmax(0,1fr)}
+.hj-editor form,.hj-editor .hr-copy{padding:18px 24px 0}
+.hj-editor fieldset[hidden]{display:none}
+.hj-editor select{width:100%;min-height:44px;min-width:0;color:var(--ink);background:white;border:1px solid #b5cfc2;border-radius:8px;padding:7px 9px;font-weight:500;font-size:1rem}
+.hj-editor label.hj-check{display:flex;align-items:center;gap:8px;min-height:32px;cursor:pointer}
+.hj-editor input[type=checkbox]{width:18px;height:18px;min-height:18px;accent-color:var(--active);padding:0;flex:none}
+.hj-editor input[type=date]{display:block;appearance:none;height:44px}
+.hj-editor input:disabled{color:var(--muted);background:#eef4f0}
+.hj-editor :is(input,textarea):focus-visible,.health-journal button:focus-visible,.health-journal summary:focus-visible{outline:2px solid var(--active);outline-offset:2px;caret-color:var(--pine)}
+.hj-editor footer{position:sticky;bottom:0;background:white;z-index:3;border-top:1px solid var(--rule);padding-block:12px;flex-wrap:wrap}
+.hj-editor summary,.hj-quick summary{cursor:pointer;font-weight:650;color:var(--pine)}
+.hj-editor summary{min-height:38px;line-height:1.6;padding:5px 0}
+.hj-editor details[open]>*+*{margin-top:10px}
+.hj-editor details+details{border-top:1px solid var(--rule);padding-top:10px}
+@media(max-width:1150px){
+  .hj-water-actions{width:100%}
+  .hj-water-actions .work-button{padding-inline:9px}
+  .hj-pond{grid-row:1}
+}
+@media(max-width:865px){
+  .hj-grid{grid-template-columns:minmax(0,1fr)}
+  .hj-nav>div{gap:16px}
+  .hj-pond{grid-row:1}
+  .hj-quick .hj-actions button{min-height:42px}
+  .hj-water{gap:12px}
+}
+@media(max-width:680px){
+  .hj-nav>div{gap:0;justify-content:space-between}
+  .hj-nav button{font-size:clamp(12px,3.6vw,15px);min-height:43px}
+  .hj-nav button.hj-copy{display:none}
+  .hj-grid{gap:var(--gap)}
+  .hj-water{gap:14px 0}
+  .hj-fluid span{margin-left:0}
+  .hj-water-actions{grid-template-columns:repeat(4,minmax(0,1fr));gap:5px}
+  .hj-water-actions .work-button{padding:0 2px;font-size:clamp(12px,3.5vw,15px);gap:1px}
+  .hj-water-actions .hj-icon{width:1em}
+  .hj-editor>header{padding:8px 12px 8px 16px;min-height:54px}
+  .hj-editor form,.hj-editor .hr-copy{padding:14px 16px 0}
+  .hj-editor{max-height:calc(100dvh - var(--sat) - var(--sab) - 18px);width:calc(100vw - 16px);max-width:calc(100vw - 16px)}
+  .hj-fields,.hj-pair{gap:10px}
+  .hj-panel{padding:16px}
+  .hj-meal-list small{font-size:.82em}
+  .hj-quick{gap:10px}
+  .hj-quick .work-button{padding-inline:10px;font-size:.93em}
+  .hj-picks>button{min-height:40px;padding:6px 10px}
+  .hj-bottom{display:grid;grid-template-columns:minmax(0,1fr)}
+}
+@media(max-width:365px){
+  .hj-water-actions{grid-template-columns:1fr 1fr}
+  .hj-editor form,.hj-editor .hr-copy{padding:12px 10px 0}
+  .hj-editor :is(input,select){padding-inline:6px}
+}
+@media(min-width:866px) and (max-width:1050px){
+  .hj-water-total strong{font-size:2.2em}
+  .hj-water-actions{display:grid;grid-template-columns:repeat(4,minmax(0,1fr))}
+  .hj-water-actions .work-button{padding-inline:3px;font-size:.9em;gap:2px}
+}
+@media(max-width:490px){
+  .hj-vacation{grid-template-columns:minmax(0,1fr) auto}
+  .hj-vacation label{grid-column:1}
+  .hj-meal-list button:has(small){display:flex;flex-wrap:wrap}
+  .hj-meal-list button:has(small) span{flex-basis:100%}
+}
+
+.hj-grid:empty{display:none}
+.hj-food-list{padding:14px 22px}
+.hj-food-list p{margin-bottom:12px}
+.hj-food-list button{border-top:1px solid var(--rule);padding-block:12px;width:100%;text-align:left}
+.hj-food-list button b{flex:none;color:var(--active)}
+.hj-food-list button:hover{background:#f2f8f4}
+.hj-water h2 small{font-weight:550;font-size:.75em;color:#326377}
+.hj-water-hours{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-top:10px}
+.hj-water-hours strong{display:block;color:var(--ink)}
+.hj-bar .hj-mobile-copy{display:none}
+.hj-quick [role=alert]{color:#a33125}
+@media(max-width:680px){
+  .hj-bar .hj-mobile-copy{display:inline-flex;margin-left:auto;padding-inline:9px;min-height:36px;font-size:.9em}
+  .hj-mobile-copy+.hj-preferences{margin-left:0}
+  .hj-water-hours{grid-template-columns:1fr 1fr}
+}
+@media (pointer:coarse), (max-width:680px){
+  .hj-editor,.hj-editor.hj-large{
+    position:fixed;
+    inset:calc(var(--hj-view-top,0px) + var(--sat)) var(--sar)
+      calc(100dvh - var(--hj-view-top,0px) - var(--hj-view-height,100dvh) + var(--sab)) var(--sal);
+    max-width:calc(100vw - var(--sal) - var(--sar) - 16px);
+    max-height:calc(var(--hj-view-height,100dvh) - var(--sat) - var(--sab) - 16px);
+  }
+  .hj-editor[data-short]>header,.hj-editor[data-short] footer,.hj-editor[data-short] .ex-timer{position:static}
+  .hj-editor[data-short],.hj-editor.hj-large[data-short]:has(.ex-timer){scroll-padding:8px}
+  .hj-days input,.hj-editor select{font-size:max(16px,1rem)}
+  .hj-editor header button{width:44px;height:44px}
+  .hj-editor>header{padding-block:7px}
+  .hj-quick .hj-actions button,.hj-editor footer button,.hj-nav button,.hj-days button,.hj-days label{min-height:44px}
+}
+@media (max-width:680px){
+  .hj-editor>header{padding-block:5px}
+}
+@media (pointer:coarse) and (max-height:550px) and (orientation:landscape){
+  .health-journal .hj-summary,.health-journal .hj-grid,.health-journal .hr-columns,.health-journal .ex-journal{grid-template-columns:minmax(0,1fr)}
+  .hj-body{max-width:720px}
+  .hj-scroll{flex:none;width:100%}
 }

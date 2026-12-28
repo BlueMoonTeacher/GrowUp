@@ -124,6 +124,7 @@ export interface ScheduleSettings {
 }
 
 export interface ScheduleEvent {
+    healthTag?: string; // 사용자가 직접 선택한 개인 건강 일정
   id: string;
   date: string; // YYYY-MM-DD
   endDate?: string; // 마지막 날 포함. 비어 있거나 없으면 하루 일정

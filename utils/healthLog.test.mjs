@@ -31,3 +31,43 @@ test('invalid times and nonfinite or negative amounts are rejected', () => {
     assert.equal(readHealthSettings({ ...defaultHealthSettings, waterGoal: 0 }), undefined);
     assert.equal(readHealthSettings({ ...defaultHealthSettings, mgPerShot: Infinity }), undefined);
 });
+
+import { goalsAt, updateSettings, hippoMessage, seoulTime, seoulDate, weekStart } from './healthLog.ts';
+
+test('Korean midnight, Monday and week crossing a year are independent of the browser time zone', () => {
+    const midnight = new Date('2026-12-27T15:00:00Z');
+    assert.equal(seoulTime(midnight), '00:00');
+    assert.equal(seoulDate(midnight), '2026-12-28');
+    assert.equal(weekStart('2027-01-03'), '2026-12-28');
+    assert.equal(weekStart('2027-01-04'), '2027-01-04');
+});
+
+test('upgrading preferences preserves custom amounts and changing a goal keeps historical denominators', () => {
+    const old = readHealthSettings({waterGoal:1900, cupMl:300, coffeeMl:420, shots:1, mgPerShot:55});
+    assert.equal(old.cupMl, 300);
+    assert.equal(old.coffeeMl, 420);
+    assert.equal(old.proteinGoal, 120);
+    const next = updateSettings(old, {waterGoal:1800,disabled:['proteinGoal']}, '2026-12-28');
+    const last = updateSettings(next, {calendar:true,waterGoal:1700}, '2026-12-29');
+    assert.equal(goalsAt(last, '2026-12-25').waterGoal, 1900);
+    assert.deepEqual(goalsAt(last, '2026-12-27').disabled, []);
+    assert.equal(goalsAt(last, '2026-12-28').waterGoal, 1800);
+    assert.equal(goalsAt(last, '2026-12-29').waterGoal, 1700);
+    assert.deepEqual(goalsAt(last, '2026-12-29').disabled, ['proteinGoal']);
+    assert.equal(updateSettings(last, {minWeight:80,maxWeight:75}), undefined);
+    assert.equal(updateSettings(last, {sleepGoal:0}), undefined);
+});
+
+test('body composition is never seeded and scale inputs cannot be interpreted as InBody', () => {
+    const body = {kind:'body',time:'11:02',source:'scale'};
+    assert.equal(readHealthInput(body), undefined);
+    assert.deepEqual(readHealthInput({...body,weight:70,muscle:27,student:'private'}), {...body,weight:70});
+    assert.equal(readHealthInput({...body,source:'inbody',fatRate:101}), undefined);
+    assert.equal(readHealthInput({...body,source:'inbody',waist:79}).waist, 79);
+});
+
+test('water message changes through each interval including completion', () => {
+    assert.equal(new Set([0, 1, 26, 51, 76, 100].map(hippoMessage)).size, 6);
+    for (const n of [25,50,75,99]) assert.equal(hippoMessage(n), hippoMessage(n-1));
+    assert.equal(hippoMessage(100), hippoMessage(120));
+});

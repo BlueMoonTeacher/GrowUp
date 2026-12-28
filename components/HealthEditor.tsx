@@ -1,152 +1,511 @@
 import React, { useEffect, useRef, useState } from 'react';
-import type { HealthInput, HealthSettings } from '../utils/healthLog';
+import {
+    readHealthInput,
+    seoulDate,
+    type HealthInput,
+    type HealthEntry,
+    type HealthSettings,
+    type BodyInput,
+} from '../utils/healthLog';
+import { exerciseHasWork } from '../utils/healthExercise';
+import { bodyMetrics, metrics } from '../utils/healthReports';
+import { DailyFields } from './HealthDaily';
+import { useLunchDefault } from './HealthLunch';
+import { lunchDraft } from '../utils/healthLunch';
+import { ExerciseFields } from './HealthExercise';
+import { HealthPhoto } from './HealthPhoto';
+import { HealthPreferences } from './HealthPreferences';
+import { newHealthEntryId, type EntryChange } from '../hooks/useHealthLog';
 
-export type HealthEdit = { date: string; input: HealthInput | null; id?: string };
-
-interface EditorProps {
+export type HealthEdit = {
+    date: string;
+    input: HealthInput | null;
+    id?: string;
+    originalDate?: string;
+    requestId?: string;
+    scheduleId?: string;
+    markComplete?: boolean;
+    autoLunch?: boolean;
+};
+export const titles = {
+    water: '물',
+    coffee: '커피와 음료',
+    exercise: '운동',
+    meal: '식사와 단백질',
+    sleep: '수면 및 컨디션',
+    pain: '통증 및 회복',
+    alcohol: '음주',
+    body: '체성분',
+};
+type Props = {
     edit: HealthEdit;
     settings: HealthSettings;
+    history: HealthEntry[];
+    imageModel: string;
     busy: boolean;
     onClose: () => void;
-    saveEntry: (input: HealthInput, id?: string) => Promise<void>;
-    saveSettings: (settings: HealthSettings) => Promise<void>;
-    removeEntry: (id: string) => Promise<void>;
-}
-
-function NumberField({ label, name, value, unit, min = 1, max = 9999, onChange }: {
-    label: string; name: string; value: number | string; unit: string;
-    min?: number; max?: number; onChange?: (value: string) => void;
+    onSaved: (date: string) => void;
+    onDraft: (draft: HealthEdit | null) => boolean;
+    commit: (change: EntryChange, remove?: boolean) => Promise<void>;
+    loadPhoto: (id: string) => Promise<string>;
+    saveSettings: (patch: Partial<HealthSettings>) => Promise<void>;
+};
+export function HealthDialog({
+    title,
+    children,
+    busy,
+    onClose,
+    large = false,
+}: {
+    title: string;
+    children: React.ReactNode;
+    busy?: boolean;
+    onClose: () => void;
+    large?: boolean;
 }) {
-    return <label>{label}
-        <span className="hj-unit">
-            <input type="number" inputMode="numeric" name={name} min={min} max={max} required
-                {...(onChange ? {value, onChange: (e: React.ChangeEvent<HTMLInputElement>) => onChange(e.target.value)}
-                    : {defaultValue: value})}/>
-            <span>{unit}</span>
-        </span>
-    </label>;
-}
-
-function Preferences({ value }: { value: HealthSettings }) {
-    return <>
-        <h3>물 마시기</h3>
-        <div className="hj-pair">
-            <NumberField label="하루 물 목표" name="waterGoal" value={value.waterGoal} unit="mL"/>
-            <NumberField label="내 컵 용량" name="cupMl" value={value.cupMl} unit="mL"/>
-        </div>
-        <p>물만 목표에 포함해요. 필요한 수분량은 식사와 활동량에 따라 다르니 내게 맞게 조절하세요. <a href="https://www.nhs.uk/live-well/eat-well/food-guidelines-and-food-labels/water-drinks-nutrition/" target="_blank" rel="noopener noreferrer">수분 섭취 안내</a></p>
-        <h3>브레빌 아메리카노</h3>
-        <div className="hj-pair">
-            <NumberField label="한 잔 용량" name="coffeeMl" value={value.coffeeMl} unit="mL"/>
-            <NumberField label="에스프레소" name="shots" value={value.shots} unit="샷" max={20}/>
-        </div>
-        <NumberField label="한 샷당 카페인" name="mgPerShot" value={value.mgPerShot} unit="mg" min={0}/>
-        <p>기본값은 한 샷(30 mL)에 약 63 mg이에요. 원두와 추출 방식에 맞춰 바꿀 수 있어요. <a href="https://www.mayoclinic.org/healthy-lifestyle/nutrition-and-healthy-eating/in-depth/caffeine/art-20049372" target="_blank" rel="noopener noreferrer">카페인 함량표</a></p>
-    </>;
-}
-
-const coffeeNames = ['아메리카노', '라떼', '디카페인'];
-const activities = ['근력 운동', '배구', '트레드밀', '걷기', '휴식'];
-
-function EntryFields({ input, settings }: { input: HealthInput; settings: HealthSettings }) {
-    const [name, setName] = useState(input.kind === 'water' ? '' : input.name);
-    const [caffeine, setCaffeine] = useState(input.kind === 'coffee' ? String(input.caffeine) : '');
-    const [shots, setShots] = useState(input.kind === 'coffee' ? String(input.shots) : '');
-    const exercise = input.kind === 'exercise';
-    const changeShots = (n: string, drink: string) => {
-        setShots(n);
-        setCaffeine(n === '' ? '' : String(Number(n) * (drink === '디카페인' ? 1 : settings.mgPerShot)));
-    };
-    return <>
-        {input.kind !== 'water' && <>
-            <div className="hj-presets" role="group" aria-label={exercise ? '자주 하는 운동' : '커피 종류'}>
-                {(exercise ? activities : coffeeNames).map(option => <button type="button" key={option}
-                    aria-pressed={name === option} onClick={() => {
-                        setName(option);
-                        if (!exercise && name !== option) changeShots(shots, option);
-                    }}>{option}</button>)}
-            </div>
-            <label>{exercise ? '운동 이름' : '커피 이름'}
-                <input name="name" required maxLength={60} value={name} onChange={e => setName(e.target.value)} />
-            </label>
-        </>}
-        <div className="hj-pair">
-            {exercise
-                ? name !== '휴식' && <NumberField label="운동 시간" name="minutes" value={input.minutes || ''} unit="분" min={0} max={1440}/>
-                : <NumberField label="마신 양" name="ml" value={input.ml} unit="mL"/>}
-            <label>기록 시각<input type="time" name="time" required defaultValue={input.time}/></label>
-        </div>
-        {input.kind === 'coffee' && <>
-            <div className="hj-pair">
-                <NumberField label="에스프레소" name="shots" value={shots} min={0} max={20} unit="샷" onChange={n => changeShots(n, name)}/>
-                <NumberField label="카페인 추정량" name="caffeine" value={caffeine} min={0} unit="mg" onChange={setCaffeine}/>
-            </div>
-            <p>샷 수를 바꾸면 예상량을 다시 계산해요. 제품에 표시된 값이 있으면 직접 입력하세요.</p>
-        </>}
-        {exercise && <label>메모 (선택)
-            <textarea name="note" rows={3} maxLength={1200} defaultValue={input.note}
-                placeholder={name === '휴식' ? '오늘의 컨디션' : name === '배구' ? '포지션, 연습한 동작, 경기 소감' :
-                    name === '트레드밀' || name === '걷기' ? '거리, 속도, 경사도' : '예) 랫풀다운 32kg × 12회 × 3세트'}/>
-        </label>}
-    </>;
-}
-
-export default function HealthEditor({ edit, settings, busy, onClose, saveEntry, saveSettings, removeEntry }: EditorProps) {
-    const dialog = useRef<HTMLDialogElement>(null);
-    const [error, setError] = useState('');
-    const [deleting, setDeleting] = useState(false);
-    const { input, id } = edit;
-    const title = input ? ({water:'물',coffee:'커피',exercise:'운동'}[input.kind] + (id ? ' 기록 수정' : ' 기록')) : '목표 설정';
+    const ref = useRef<HTMLDialogElement>(null);
     useEffect(() => {
-        const node = dialog.current!;
-        node.showModal();
-        return () => node.close();
+        const dialog = ref.current!;
+        dialog.showModal();
+        const viewport = window.visualViewport;
+        if (!viewport || !navigator.maxTouchPoints) return () => dialog.close();
+
+        // iOS 키보드가 열리면 화면에서 실제로 보이는 영역 안에 입력창을 둔다.
+        let frame = 0;
+        const fit = () => {
+            cancelAnimationFrame(frame);
+            frame = requestAnimationFrame(() => {
+                if (!dialog.open || Math.abs(viewport.scale - 1) > 0.01) return;
+                dialog.style.setProperty('--hj-view-height', viewport.height + 'px');
+                dialog.style.setProperty('--hj-view-top', viewport.offsetTop + 'px');
+                const short = viewport.height < 350;
+                dialog.toggleAttribute('data-short', short);
+                const field = document.activeElement;
+                if (!field?.matches('input,textarea,select') || !dialog.contains(field)) return;
+                const box = dialog.getBoundingClientRect();
+                const rect = field.getBoundingClientRect();
+                const height = (selector: string) => dialog.querySelector<HTMLElement>(selector)?.offsetHeight || 0;
+                const top = box.top + 8 + (short ? 0 : height('header') + height('.ex-timer'));
+                const bottom = box.bottom - 8 - (short ? 0 : height('footer'));
+                if (rect.top < top) dialog.scrollTop += rect.top - top;
+                else if (rect.bottom > bottom) dialog.scrollTop += Math.min(rect.top - top, rect.bottom - bottom);
+            });
+        };
+        fit();
+        viewport.addEventListener('resize', fit);
+        viewport.addEventListener('scroll', fit);
+        dialog.addEventListener('focusin', fit);
+        return () => {
+            cancelAnimationFrame(frame);
+            viewport.removeEventListener('resize', fit);
+            viewport.removeEventListener('scroll', fit);
+            dialog.removeEventListener('focusin', fit);
+            dialog.close();
+        };
     }, []);
-    const save = async (e: React.FormEvent<HTMLFormElement>) => {
-        e.preventDefault();
-        if (busy) return;
-        const data = new FormData(e.currentTarget);
-        const text = (key: string) => String(data.get(key) ?? '').trim();
-        const num = (key: string) => Number(text(key));
-        const time = text('time');
-        const name = text('name');
-        setError('');
-        try {
-            if (deleting && id) await removeEntry(id);
-            else if (!input) await saveSettings({waterGoal:num('waterGoal'), cupMl:num('cupMl'),
-                coffeeMl:num('coffeeMl'), shots:num('shots'), mgPerShot:num('mgPerShot')});
-            else if (input.kind === 'water') await saveEntry({kind:'water', ml:num('ml'), time}, id);
-            else if (!name) { setError('이름을 입력해 주세요.'); return; }
-            else if (input.kind === 'coffee') await saveEntry({kind:'coffee', name, ml:num('ml'),
-                shots:num('shots'), caffeine:num('caffeine'), time}, id);
-            else await saveEntry({kind:'exercise', name, minutes:num('minutes'), note:text('note'), time}, id);
-            onClose();
-        } catch {
-            setError('변경하지 못했어요. 연결 상태를 확인하고 다시 시도해 주세요.');
-        }
-    };
-    return <dialog className="hj-editor" ref={dialog} aria-labelledby="hj-title"
-        onCancel={e => { e.preventDefault(); if (!busy) onClose(); }}>
-        <form onSubmit={save}>
+    return (
+        <dialog
+            className={'hj-editor' + (large ? ' hj-large' : '')}
+            ref={ref}
+            aria-labelledby="hj-title"
+            onCancel={(e) => {
+                e.preventDefault();
+                if (!busy) onClose();
+            }}
+        >
             <header>
-                <h2 id="hj-title">{deleting ? '이 기록을 삭제할까요?' : title}</h2>
+                <h2 id="hj-title">{title}</h2>
                 <button type="button" aria-label="닫기" disabled={busy} onClick={onClose} autoFocus>
-                    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><path d="M5 5l14 14M19 5 5 19"/></svg>
+                    <svg
+                        width="22"
+                        height="22"
+                        viewBox="0 0 24 24"
+                        fill="none"
+                        stroke="currentColor"
+                        strokeWidth="2"
+                        aria-hidden="true"
+                    >
+                        <path d="M5 5l14 14M19 5 5 19" />
+                    </svg>
                 </button>
             </header>
-            <fieldset hidden={deleting} disabled={deleting || busy}>
-                {input ? <EntryFields input={input} settings={settings}/> : <Preferences value={settings}/>}
-            </fieldset>
-            {deleting && input && <p>{edit.date}　{input.time}　{input.kind === 'water' ? '물 ' + input.ml + ' mL' : input.name}</p>}
-            {error && <p role="alert">{error}</p>}
-            <footer>
-                {id && !deleting && <button className="hj-delete" type="button" disabled={busy}
-                    onClick={() => {setError(''); setDeleting(true);}}>삭제</button>}
-                <button className="work-button" type="button" disabled={busy} onClick={() => {
-                    if (deleting) {setError(''); setDeleting(false);} else onClose();
-                }}>취소</button>
-                <button className="work-primary" type="submit" disabled={busy}>{busy ? '처리 중' : deleting ? '삭제하기' : '저장하기'}</button>
-            </footer>
-        </form>
-    </dialog>;
+            {children}
+        </dialog>
+    );
+}
+function BodyFields({
+    value,
+    onChange,
+    photo,
+}: {
+    value: BodyInput;
+    onChange: (v: BodyInput) => void;
+    photo: React.ReactNode;
+}) {
+    const change = (patch: Partial<BodyInput>) => onChange({ ...value, ...patch });
+    const groups = [['기상 직후'], ['공복'], ['식사 전', '식사 후'], ['운동 전', '운동 후'], ['전날 음주', '전날 금주']];
+    const selected = value.conditions || [];
+    return (
+        <>
+            <div className="hj-picks">
+                {(['scale', 'inbody'] as const).map((key) => (
+                    <button
+                        key={key}
+                        type="button"
+                        aria-pressed={value.source === key}
+                        onClick={() => change({ source: key })}
+                    >
+                        {key === 'scale' ? '일반 체중계' : '인바디'}
+                    </button>
+                ))}
+            </div>
+            <div className="hj-fields">
+                {metrics
+                    .filter((k) => value.source === 'inbody' || k === 'weight' || k === 'waist')
+                    .map((k) => {
+                        const [title, unit] = bodyMetrics[k];
+                        return (
+                            <label key={k}>
+                                {title}
+                                {unit ? ' (' + unit + ')' : ''}
+                                <input
+                                    type="number"
+                                    min={k === 'weight' ? 0.1 : 0}
+                                    step="any"
+                                    inputMode="decimal"
+                                    value={value[k] ?? ''}
+                                    onChange={(e) =>
+                                        change({ [k]: e.target.value === '' ? undefined : e.target.valueAsNumber })
+                                    }
+                                />
+                            </label>
+                        );
+                    })}
+            </div>
+            <h3>측정 환경</h3>
+            <div className="hj-picks">
+                {groups.map((group) =>
+                    group.map((v) => (
+                        <button
+                            key={v}
+                            type="button"
+                            aria-pressed={selected.includes(v)}
+                            onClick={() =>
+                                change({
+                                    conditions: selected.includes(v)
+                                        ? selected.filter((s) => s !== v)
+                                        : [...selected.filter((s) => !group.includes(s)), v],
+                                })
+                            }
+                        >
+                            {v}
+                        </button>
+                    ))
+                )}
+            </div>
+            <label>
+                측정 기기 또는 장소
+                <input value={value.device ?? ''} maxLength={100} onChange={(e) => change({ device: e.target.value })} />
+            </label>
+            <label>
+                메모
+                <textarea
+                    rows={2}
+                    maxLength={1200}
+                    value={value.note ?? ''}
+                    onChange={(e) => change({ note: e.target.value })}
+                />
+            </label>
+            {photo}
+        </>
+    );
+}
+
+const problem = {
+    water: '마신 양을 확인해 주세요.',
+    coffee: '이름과 용량, 카페인 추정량을 확인해 주세요.',
+    meal: '음식명과 섭취량을 확인해 주세요.',
+    sleep: '수면이나 컨디션을 한 가지 이상 기록해 주세요.',
+    pain: '통증 정도를 선택해 주세요. 통증이 없으면 0점을 선택하세요.',
+    alcohol: '음주량과 도수를 확인해 주세요.',
+    body: '측정값을 하나 이상 입력하고 단위를 확인해 주세요.',
+    exercise: '운동 이름과 세트별 입력값을 확인해 주세요.',
+};
+export function PainAdvice({ signs = [] }: { signs?: string[] }) {
+    const urgent =
+        signs.some((s) => ['심한 부종', '체중 부하 어려움', '무릎 걸림·잠김', '무릎에 힘 빠짐'].includes(s)) ||
+        (signs.includes('열감') && signs.includes('발열'));
+    return (
+        <p role={urgent ? 'alert' : undefined}>
+            {urgent
+                ? '이 증상은 신속한 진료가 필요할 수 있어요. 바로 의료진과 상담하세요.'
+                : '통증이 계속되거나 심해지면 의료진과 상담하세요.'}{' '}
+            <a href="https://www.nhs.uk/symptoms/knee-pain/" rel="noreferrer" target="_blank">
+                무릎 통증 안내
+            </a>
+        </p>
+    );
+}
+
+export default function HealthEditor({
+    edit,
+    settings,
+    history,
+    busy,
+    onClose,
+    onSaved,
+    onDraft,
+    commit,
+    saveSettings,
+    loadPhoto,
+    imageModel,
+}: Props) {
+    const [input, setInput] = useState(edit.input);
+    const [date, setDate] = useState(edit.date);
+    const [autoLunch, setAutoLunch] = useState(!!edit.autoLunch && !edit.id);
+    const offered = useLunchDefault(autoLunch ? date : '', settings);
+    const meal = input?.kind === 'meal' ? input.meal : '';
+    useEffect(() => {
+        if (autoLunch) setInput(current => current?.kind === 'meal' ? lunchDraft(current, offered) : current);
+    }, [offered, autoLunch, meal, date]);
+    const [mark, setMark] = useState(
+        edit.markComplete ?? !!(edit.input && 'calendarMark' in edit.input && edit.input.calendarMark)
+    );
+    const [deleting, setDeleting] = useState(false);
+    const [error, setError] = useState('');
+    const [draftFailed, setDraftFailed] = useState(false);
+    const old = edit.id && history.find((e) => e.id === edit.id && e.date === (edit.originalDate || edit.date));
+    const [photo, setPhoto] = useState<string | null>();
+    const [stored, setStored] = useState<string>();
+    const [reading, setReading] = useState(!!old?.photo);
+    const [processing, setProcessing] = useState(false);
+    const locked = busy || processing;
+    const [requestId] = useState(() => edit.id || edit.requestId || newHealthEntryId());
+    useEffect(() => {
+        if (!old?.photo) return;
+        let active = true;
+        loadPhoto(old.id)
+            .then((url) => {
+                if (active) setStored(url);
+            })
+            .catch(() => {
+                if (active) setError('사진을 불러오지 못했어요. 기존 사진은 그대로 유지해요.');
+            })
+            .finally(() => {
+                if (active) setReading(false);
+            });
+        return () => {
+            active = false;
+        };
+    }, [edit.id]);
+    const change = (next: HealthInput, day = date, complete = mark) => {
+        setError('');
+        if (next.kind === 'meal' && input?.kind === 'meal' &&
+            (next.school !== input.school || next.name !== input.name)) setAutoLunch(false);
+        setInput(next);
+        setDate(day);
+        setMark(complete);
+        if (next.kind === 'exercise')
+            setDraftFailed(
+                !onDraft({ ...edit, requestId, date: day, input: next, markComplete: complete })
+            );
+    };
+    if (!input)
+        return (
+            <HealthDialog title="목표 설정" busy={busy} onClose={onClose}>
+                <HealthPreferences
+                    settings={settings}
+                    busy={busy}
+                    onSave={saveSettings}
+                    history={history}
+                    onClose={onClose}
+                />
+            </HealthDialog>
+        );
+    const exercise = input.kind === 'exercise';
+    const linked =
+        exercise && settings.calendar && exerciseHasWork(input) && ['헬스', '배구', '농구 지도'].includes(input.name);
+    const save = async (e: React.FormEvent) => {
+        e.preventDefault();
+        if (locked) return;
+        const data = readHealthInput(input);
+        if (!deleting && !data) {
+            setError(problem[input.kind]);
+            return;
+        }
+        if (
+            !deleting &&
+            input.kind === 'body' &&
+            history.some(
+                (row) =>
+                    row.kind === 'body' &&
+                    row.id !== edit.id &&
+                    row.date === date &&
+                    row.time === input.time &&
+                    row.source === input.source &&
+                    metrics.every((key) => row[key] === input[key])
+            )
+        ) {
+            setError('같은 날짜에 동일한 측정값이 있어요. 기존 기록을 확인해 주세요.');
+            return;
+        }
+        if (
+            !deleting &&
+            input.kind === 'sleep' &&
+            history.some((row) => row.kind === 'sleep' && row.id !== edit.id && row.date === date)
+        ) {
+            setError('그날의 수면 기록이 있어요. 기존 수면 기록을 수정해 주세요.');
+            return;
+        }
+        if (
+            !deleting &&
+            input.kind === 'alcohol' &&
+            history.some(
+                (row) =>
+                    row.kind === 'alcohol' &&
+                    row.id !== edit.id &&
+                    row.date === date &&
+                    (row.name === '금주' || input.name === '금주')
+            )
+        ) {
+            setError('같은 날의 금주와 음주 기록이 겹쳐요. 기존 기록을 확인해 주세요.');
+            return;
+        }
+        try {
+            await commit(
+                {
+                    input: deleting ? edit.input! : data!,
+                    date: deleting ? edit.originalDate || edit.date : date,
+                    id: requestId,
+                    originalDate: edit.originalDate,
+                    photo,
+                    scheduleId: edit.scheduleId,
+                    markComplete: !!linked && mark,
+                },
+                deleting
+            );
+            if (exercise) onDraft(null);
+            onSaved(deleting ? edit.originalDate || edit.date : date);
+        } catch {
+            setError('처리하지 못했어요. 연결 상태와 원본 기록을 확인하고 다시 시도해 주세요.');
+        }
+    };
+    const photoField = (input.kind === 'meal' || input.kind === 'body') && (
+        <HealthPhoto
+            value={input}
+            onChange={change}
+            photo={photo === undefined ? stored : photo}
+            onPhoto={setPhoto}
+            model={imageModel}
+            loading={reading}
+            onBusy={setProcessing}
+        />
+    );
+    const fields = { history, settings, onSettings: saveSettings, onChange: (v: HealthInput) => change(v) };
+    return (
+        <HealthDialog
+            title={deleting ? '이 기록을 삭제할까요?' : titles[input.kind] + (edit.id ? ' 기록 수정' : ' 기록')}
+            onClose={onClose}
+            busy={locked}
+            large={exercise}
+        >
+            <form onSubmit={save}>
+                <fieldset disabled={locked || deleting} hidden={deleting}>
+                    <div className="hj-pair">
+                        <label>
+                            {input.kind === 'sleep' ? '기상 날짜' : '기록 날짜'}
+                            <input
+                                type="date"
+                                max={seoulDate()}
+                                required
+                                value={date}
+                                onChange={(e) => change(input, e.target.value)}
+                            />
+                        </label>
+                        <label>
+                            {exercise || input.kind === 'alcohol' ? '시작 시각' : '기록 시각'}
+                            <input
+                                type="time"
+                                required
+                                value={input.time}
+                                onChange={(e) => change({ ...input, time: e.target.value })}
+                            />
+                        </label>
+                    </div>
+                    {input.kind === 'water' ? (
+                        <label>
+                            마신 양 (mL)
+                            <input
+                                type="number"
+                                required
+                                min={1}
+                                max={9999}
+                                value={input.ml || ''}
+                                onChange={(e) => change({ ...input, ml: Number(e.target.value) })}
+                            />
+                        </label>
+                    ) : input.kind === 'body' ? (
+                        <BodyFields value={input} onChange={change} photo={photoField} />
+                    ) : input.kind === 'exercise' ? (
+                        <ExerciseFields {...fields} value={input} date={date} id={edit.id} />
+                    ) : (
+                        <DailyFields {...fields} value={input} photo={photoField} />
+                    )}
+                    {input.kind === 'pain' && <PainAdvice signs={input.symptoms} />}
+                    {linked && (
+                        <label className="hj-check">
+                            <input type="checkbox" checked={mark} onChange={(e) => change(input, date, e.target.checked)} />
+                            {edit.scheduleId ? '연결된 개인 일정도 완료로 표시' : '개인 캘린더에 운동 완료 표시'}
+                        </label>
+                    )}
+                    {exercise && (
+                        <p>
+                            {draftFailed
+                                ? '이 탭에서 임시 저장할 수 없어요. 창을 닫기 전에 저장해 주세요.'
+                                : '변경한 운동은 이 탭에 임시 저장돼요. 닫았다가 이어 쓸 수 있어요.'}
+                        </p>
+                    )}
+                </fieldset>
+                {deleting && (
+                    <p>
+                        {edit.originalDate || edit.date}　{edit.input.time}　{titles[input.kind]}
+                        {old?.photo ? ' 및 첨부 사진' : ''}
+                    </p>
+                )}
+                {error && <p role="alert">{error}</p>}
+                <footer>
+                    {edit.id && !deleting && (
+                        <button
+                            type="button"
+                            className="hj-delete"
+                            disabled={locked}
+                            onClick={() => {
+                                setError('');
+                                setDeleting(true);
+                            }}
+                        >
+                            삭제
+                        </button>
+                    )}
+                    <button
+                        className="work-button"
+                        type="button"
+                        disabled={locked}
+                        onClick={() => {
+                            if (deleting) setDeleting(false);
+                            else {
+                                if (exercise) onDraft(null);
+                                onClose();
+                            }
+                        }}
+                    >
+                        {exercise && !deleting ? '작성 취소' : '취소'}
+                    </button>
+                    <button className="work-primary" type="submit" disabled={locked}>
+                        {busy ? '처리 중' : deleting ? '삭제하기' : '저장하기'}
+                    </button>
+                </footer>
+            </form>
+        </HealthDialog>
+    );
 }

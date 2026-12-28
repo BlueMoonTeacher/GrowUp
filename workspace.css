@@ -57,7 +57,7 @@
 .site-popover button{display:flex;align-items:center;gap:12px;width:100%}
 .app-main{min-height:0;flex:1;overflow:hidden}
 .app-entry{padding:1rem}
-@media (display-mode:standalone){
+@media (display-mode:standalone), (pointer:coarse){
  /* iOS가 상태 표시줄 배경을 인식하도록 헤더 자체를 화면 맨 위까지 채운다. */
  .site-header{
    position:sticky;top:0;

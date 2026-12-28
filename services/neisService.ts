@@ -32,23 +32,13 @@ async function fetchNeisApi<T>(endpoint: string, params: Record<string, string>)
             return null;
         }
         const data = await response.json();
-        const resultKey = Object.keys(data)[0]; 
-
-        if (!data[resultKey]) {
-            // This case can happen for meal info on days with no meals, which is not an error
-             if (data.RESULT && data.RESULT.CODE === 'INFO-200') {
-                return null; // No data found, which is a valid response.
-             }
-             console.log(`NEIS API: No data found or error.`, data.RESULT?.MESSAGE);
-             return null;
-        }
-        
-        if (data[resultKey] && data[resultKey][0].head[1].RESULT.CODE === 'INFO-000') {
-            return data[resultKey][1].row as T;
-        } else {
-             console.log(`NEIS API: No data found or error.`, data[resultKey]?.[0]?.head[1]?.RESULT.MESSAGE);
-            return null;
-        }
+        // No-service days (including vacations) return a top-level RESULT without a table.
+        const table = data?.[endpoint];
+        const result = data?.RESULT ?? table?.[0]?.head?.[1]?.RESULT;
+        if (result?.CODE === 'INFO-200') return null;
+        if (result?.CODE === 'INFO-000' && Array.isArray(table?.[1]?.row)) return table[1].row as T;
+        console.warn('NEIS API', endpoint, result?.CODE ?? 'unexpected response');
+        return null;
     } catch (error) {
         console.error('Error fetching from NEIS API:', error);
         return null;

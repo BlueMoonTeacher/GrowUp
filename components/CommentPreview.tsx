@@ -10,6 +10,7 @@ import type { Status } from './CommentStudio';
 import ComposeSubjectsDialog, { compositionChanged } from './ComposeSubjectsDialog';
 import { StudentNumber } from './StudentNumber';
 import { CommentField } from './CommentField';
+import { CommentFormat, ObservationComment } from './ObservationComment';
 import { OptionSelect } from './SubjectSelect';
 
 interface PreviewProps {
@@ -48,7 +49,8 @@ export default function CommentPreview({
     }, [chosen, subjects, scope.subject]);
     const subject = names.includes(activeSubject) ? activeSubject : names[0];
     const busy = !!pending || picker;
-    const edited = [...sessions].filter(([, state]) => Object.keys(state.edits).length).map(([name]) => name);
+    const edited = [...sessions].filter(([, state]) => Object.keys(state.edits).length ||
+        Object.values(state.observations ?? {}).some(draft => draft.text.trim())).map(([name]) => name);
     const dirty = !!edited.length;
     useLayoutEffect(() => setStatus({dirty, busy}), [dirty, busy, setStatus]);
 
@@ -97,6 +99,7 @@ export default function CommentPreview({
     const {items, common, rows, selected} = active;
     const multiple = previews.length > 1;
     const ready = rows.filter(row => row.ready);
+    const awaiting = rows.filter(row => row.observation.enabled && !row.ready).length;
     const allChecked = selected.length === ready.length && !!ready.length;
     const total = previews.reduce((sum, p) => sum + p.selected.length, 0);
 
@@ -140,33 +143,40 @@ export default function CommentPreview({
 
     const uncheckedOnly = (state: PreviewState) => Object.fromEntries(Object.entries(state.checked).filter(([, v]) => !v));
     const change = async (changes: Partial<Preferences>, reroll = false) => {
-        if (busy || (edited.includes(subject) &&
-            !await showConfirm(subject + '에서 직접 수정한 미리보기를 초기화하고 다시 조합할까요?'))) return;
+        const resetScope = changes.omitted !== undefined;
+        const resetEdits = !!Object.keys(edits).length || (resetScope && edited.includes(subject));
+        if (busy || (resetEdits && !await showConfirm(resetScope
+            ? subject + '에서 직접 작성한 내용과 관찰 평어를 초기화하고 평가 요소를 바꿀까요?'
+            : subject + '에서 직접 수정한 일반 평어를 초기화하고 다시 조합할까요? 관찰 평어는 유지합니다.'))) return;
         if (reroll) {
             const next = makeCandidates(items, rows.map(r => r.student), evaluations, bank, prefs.length, seed + 1);
             const proposed = composeClass(next, common, prefs.count, seed + 1);
-            if (!edited.includes(subject) && proposed.every(({lines}, i) =>
-                lines.length === rows[i].lines.length && lines.every((line, j) =>
-                    line.domain === rows[i].lines[j].domain && line.text === rows[i].lines[j].text))) {
+            if (!resetEdits && proposed.every(({lines}, i) => rows[i].observation.enabled ||
+                (lines.length === rows[i].lines.length && lines.every((line, j) =>
+                    line.domain === rows[i].lines[j].domain && line.text === rows[i].lines[j].text)))) {
                 showToast('다른 표현이 없습니다. 자료실에서 같은 수준의 문장을 더 추가해 주세요.');
                 return;
             }
         } else commit(new Map([[subject, {...prefs, ...changes}]]));
-        patch({seed: reroll ? seed + 1 : 0, edits: {}, checked: uncheckedOnly(current)});
+        patch({seed: reroll ? seed + 1 : 0, edits: {}, checked: uncheckedOnly(current),
+            observations: resetScope ? undefined : current.observations});
     };
 
     const save = async () => {
         if (busy || !total) return;
         const targets = previews.filter(p => p.selected.length);
         const ignored = previews.reduce((sum, p) => sum + p.rows.filter(r =>
-            !r.selected && sessions.get(p.name)?.edits[r.student.id]).length, 0);
+            (sessions.get(p.name)?.edits[r.student.id] && (!r.selected || r.observation.enabled)) ||
+            (r.observation.text.trim() && (!r.selected || !r.observation.enabled))).length, 0);
+        const incomplete = previews.reduce((sum, p) => sum + p.rows.filter(r => r.observation.enabled && !r.ready).length, 0);
         const review = targets.reduce((sum, p) => sum + p.selected.filter(r => r.review).length, 0);
         const message = [
             multiple ? scope.semester + '학기 평어 ' + total + '건을 저장할까요?' :
                 scope.semester + '학기 ' + subject + ' 평어를 미작성 학생 ' + total + '명에게 저장할까요?',
             multiple && targets.map(p => p.name + ' ' + p.selected.length + '명').join(' · '),
             review ? '확인이 필요한 평어 ' + review + '건이 포함됩니다.' : '',
-            ignored ? '선택하지 않은 평어 ' + ignored + '건의 수정 내용은 사라집니다.' : '',
+            incomplete ? '관찰 내용을 입력하지 않은 ' + incomplete + '건은 미작성으로 남습니다.' : '',
+            ignored ? '현재 선택에서 빠진 수정안 ' + ignored + '건은 저장 후 사라집니다.' : '',
             '이미 작성된 평어는 그대로 유지합니다.',
         ].filter(Boolean).join('\n');
         if (!await showConfirm(message, '교과평어 저장', '저장')) return;
@@ -188,8 +198,9 @@ export default function CommentPreview({
                     const state = pendingNext.get(name);
                     if (state) {
                         const edits = {...state.edits};
-                        finished.forEach(id => delete edits[id]);
-                        pendingNext.set(name, {...state, edits});
+                        const observations = {...state.observations};
+                        finished.forEach(id => { delete edits[id]; delete observations[id]; });
+                        pendingNext.set(name, {...state, edits, observations});
                     }
                 }
                 setSessions(pendingNext);
@@ -245,6 +256,8 @@ export default function CommentPreview({
             <details className="studio-evidence">
                 <summary>조합 기준</summary>
                 <p>한 학생의 문장마다 끝맺음이 다르도록 고릅니다. 성취 수준이 같은 영역은 학생별로 고르게 조합합니다.</p>
+                <p>평가 결과 중 ‘노력요함’이 2개 이상이고 절반 이상이면 관찰 중심으로 열립니다. 학생별로 형식을 바꿀 수 있습니다.</p>
+                <p>관찰 중심은 문장 수와 공통 영역 설정을 적용하지 않고, 직접 선택하거나 입력한 평어만 저장합니다.</p>
                 <p>영역 안의 모든 평가를 종합합니다. 평가 요소를 펼치면 반영할 항목을 고를 수 있습니다.</p>
                 <p>미입력·미실시는 제외합니다. 자료실에서 선택한 길이에 가까운 문장을 우선 사용하고, 문장이 없으면 평가 기준을 활용합니다. 근거가 부족한 영역은 건너뜁니다.</p>
             </details>
@@ -255,7 +268,7 @@ export default function CommentPreview({
                 <button className="work-button" disabled={busy} onClick={openPicker}>
                     {pending === 'load' ? '불러오는 중…' : '과목 선택 조합'}
                 </button>
-                <button className="work-button" disabled={busy || !rows.some(r => r.choices.length)}
+                <button className="work-button" disabled={busy || !rows.some(r => !r.observation.enabled && r.choices.length)}
                     onClick={() => change({}, true)}>다시 조합</button>
                 <button className="work-primary" disabled={busy || !total} onClick={save}>
                     {pending === 'save' ? '저장 중…' : total + (multiple ? '건 저장' : '명 저장')}
@@ -278,6 +291,7 @@ export default function CommentPreview({
                         patch({checked: Object.fromEntries(ready.map(r => [r.student.id, value]))});
                     }} />전체 선택</label>
                 <span>기작성 {students.length - rows.length}명 제외 · 이 기기에서 조합
+                    {awaiting > 0 && ' · 관찰 입력 대기 ' + awaiting + '명'}
                     {combined && ' · ' + scope.semester + '학기에 저장'}</span>
                 <label className="review-check preview-evidence-toggle">
                     <input type="checkbox" checked={showEvidence}
@@ -286,9 +300,15 @@ export default function CommentPreview({
             </div>
             <div className="studio-scroll" key={subject + combined}>
                 {!rows.length && <div className="ev-empty">모든 학생의 평어를 작성했습니다.</div>}
-                {rows.map(({student, choices, lines, comment, ready, selected, review, missing, short}) => {
+                {rows.map(({student, choices, lines, comment, ready, selected, review, missing, short, evidence, observation}) => {
                     const {id, name, number} = student;
                     const title = number + '번 ' + name.hangul;
+                    const changeObservation = (enabled: boolean, text = observation.text) => {
+                        const checked = {...current.checked};
+                        // A check on an observation is not approval of a generated replacement.
+                        if (enabled !== observation.enabled && checked[id]) delete checked[id];
+                        patch({checked, observations: {...current.observations, [id]: {enabled, text}}});
+                    };
                     const edit = (index: number, value: Line) => {
                         const updated = lines.map((l, i) => i === index ? value : l);
                         patch({edits: {...edits, [id]: updated}});
@@ -302,10 +322,15 @@ export default function CommentPreview({
                             {review && !!lines.length && <strong>확인 필요</strong>}
                             {missing.length > 0 && !!lines.length && <span>공통 영역 미반영 · {missing.join(', ')}</span>}
                             {short && lines.length > 0 && <span>사용 가능한 영역 {lines.length}개</span>}
-                            {edits[id] && <button className="studio-link" disabled={busy}
+                            {observation.enabled && <span>{ready ? comment.length + '자' : '관찰 입력 대기'}</span>}
+                            {edits[id] && !observation.enabled && <button className="studio-link" disabled={busy}
                                 onClick={() => {const next = {...edits}; delete next[id]; patch({edits: next});}}>원래 조합</button>}
+                            {!!evidence.length && <CommentFormat title={title} active={observation.enabled}
+                                regular="일반 조합" busy={busy} onChange={enabled => changeObservation(enabled)}/>}
                         </div>
-                        {!lines.length && <p>조합할 근거가 없습니다. 입력한 평가 결과와 자료실 문장, 평가 기준을 확인하세요.</p>}
+                        {observation.enabled ? <ObservationComment key={subject + id} title={title} evidence={evidence}
+                            text={observation.text} onChange={value => changeObservation(true, value)} busy={busy}/>
+                            : !lines.length && <p>조합할 근거가 없습니다. 입력한 평가 결과와 자료실 문장, 평가 기준을 확인하세요.</p>}
                         {lines.map((line, i) => {
                             const choice = choices.find(c => c.domain === line.domain)!;
                             const {variants, evidence, fallback} = choice;

@@ -23,6 +23,9 @@ export function endingFamily(sentence: string) {
     return text.match(/(?:보임|갖춤|드러남|나타남|있음|없음|필요함|함|[가-힣])$/)?.[0] ?? '';
 }
 
+// 도움을 받거나 일부만 수행한 기록은 어미를 바꿔도 성취의 의미가 달라질 수 있다.
+const qualified = /일부|부분적|제한적|간신히|다소|가끔|조금|미흡|어려움|도움|안내|지원|힌트|지도(?:를\s*받|에\s*따|\s*하에)|시범을?\s*(?:보고|본|따라)|교사와\s*함께|순서\s*카드를\s*보며/;
+
 // The original stays first and is always available for manual selection.
 export function expressionVariants(sentence: string): string[] {
     const variants = [sentence];
@@ -30,14 +33,14 @@ export function expressionVariants(sentence: string): string[] {
     if (!match) return variants;
     const [, space, word, ending, punctuation] = match;
     const prefix = sentence.slice(0, match.index) + space;
-    if (/(?:않|못|아닐|필요|가능성|기대|우려|예정|바람)\s*$/.test(prefix) ||
+    if (qualified.test(prefix) || /(?:않|못|아닐|필요|가능성|기대|우려|예정|바람)\s*$/.test(prefix) ||
         /(?:다면|라면|으면|하면|되면|할 경우|향후|앞으로|장차|할 때에는)\s/.test(prefix)) return variants;
     if (ending === '하는 모습을 보임') {
         if (actions.has(word)) variants.push(prefix + word + '함' + punctuation);
         return variants;
     }
     if (ending === '함') {
-        if (actions.has(word) && !/(?:모습|태도|노력|일부|도움|어려움)/.test(prefix)) {
+        if (actions.has(word) && !/(?:모습|태도|노력)/.test(prefix)) {
             variants.push(prefix + word + '하는 모습을 보임' + punctuation);
         }
         return variants;
@@ -45,14 +48,11 @@ export function expressionVariants(sentence: string): string[] {
     const noun = word.endsWith('할') ? word.slice(0, -1) : '';
     const active = actions.has(noun) ? noun + '하는' : verbs.get(word);
     if (!active) return variants;
-    // Preserve ability, including any assistance or scope qualifiers in the original clause.
     if (ending.endsWith('앎')) {
         variants.push(prefix + word + ' 수 있음' + punctuation);
         return variants;
     }
-    if (!/(?:일부|부분적|도움|안내|지원|간신히|다소|제한적|가끔|조금|미흡|어려움)/.test(prefix)) {
-        variants.push(prefix + active + ' 능력을 갖춤' + punctuation);
-    }
+    variants.push(prefix + active + ' 능력을 갖춤' + punctuation);
     if (noun !== '이해' && noun !== '파악') variants.push(prefix + word + ' 줄 앎' + punctuation);
     return variants;
 }

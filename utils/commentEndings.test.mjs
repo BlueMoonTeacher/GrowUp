@@ -17,6 +17,8 @@ const items = source.map((high, i) => ({
 const students = Array.from({length: 24}, (_, i) => ({id: 'student' + i}));
 const levels = Object.fromEntries(students.map(s => [s.id, {level: 'high'}]));
 const evaluations = Object.fromEntries(items.map(item => [item.id, levels]));
+// Exercise the ordinary composer even when the teacher is offered an observation instead.
+const ordinary = {observations: Object.fromEntries(students.map(({id}) => [id, {enabled: false, text: ''}]))};
 const draft = (seed = 0, common = [], count = 2, bank = {}, scores = evaluations, changes = {}) =>
     previewRows(makeCandidates(items, students, scores, bank, 'normal', seed), common, count,
         {...emptyPreview(), seed, ...changes});
@@ -30,11 +32,53 @@ test('vary ability descriptions without claiming observed success, keeping known
         ]);
     }
     assert.equal(endingFamily('알맞은 내용을 쓸 수 있음.'), endingFamily('지도에 따라 해결할 수 있음.'));
-    assert.deepEqual(expressionVariants('도움을 받아 낱말을 읽을 수 있음.'),
-        ['도움을 받아 낱말을 읽을 수 있음.', '도움을 받아 낱말을 읽을 줄 앎.']);
+    assert.equal(expressionVariants('지도를 보고 경로를 설명할 수 있음.').length, 3);
+    assert.deepEqual(expressionVariants('도움을 받아 낱말을 읽을 수 있음.'), ['도움을 받아 낱말을 읽을 수 있음.']);
     for (const text of ['관심이 필요함.', '계속 연습하면 해결할 수 있음.', '가능할 수 있음.',
         '쉽지 않을 수 있음.', '생각을 표현하지 못함.', '글을 쓸 수 없음.', '노력이 필요할 수 있음.']) {
         assert.deepEqual(expressionVariants(text), [text]);
+    }
+});
+
+const qualified = [
+    '안내된 절차에 따라 실험을 수행할 수 있음.',
+    '교사의 도움을 받아 낱말을 읽을 수 있음.',
+    '친구의 도움으로 짧은 글을 쓸 수 있음.',
+    '시범을 보고 악기를 연주할 수 있음.',
+    '교사와 함께 식을 세울 수 있음.',
+    '순서 카드를 보며 활동을 수행할 수 있음.',
+    '글의 내용을 일부 설명할 수 있음.',
+    '제한적으로 의견을 표현할 수 있음.',
+    '교사의 지도에 따라 문제를 해결할 수 있음.',
+    '표현 방법을 부분적으로 활용할 줄 앎.',
+    '주어진 힌트를 참고해 자료를 분류함.',
+    '안내에 따라 활동을 수행하는 모습을 보임.',
+    '친구와 생각을 나누어 봄.',
+    '소리 내어 읽는 낱말을 따라 짚음.',
+];
+
+test('keep support conditions and teacher observations intact when polishing repeated endings', () => {
+    for (const text of qualified) assert.deepEqual(expressionVariants(text), [text]);
+    const unchanged = qualified.join(' ');
+    const result = polishComments([
+        {id: 'protected', text: unchanged},
+        {id: 'mixed', text: qualified[0] + ' ' + source[1]},
+    ]);
+    assert.equal(result.has('protected'), false);
+    assert.ok(expressionVariants(source[1]).slice(1).some(text => result.get('mixed') === qualified[0] + ' ' + text));
+});
+
+test('ordinary composition and rerolls offer only the original qualified text, including library observations', () => {
+    const low = Object.fromEntries(students.map(s => [s.id, {level: 'low'}]));
+    const scores = Object.fromEntries(items.map(item => [item.id, low]));
+    const domains = items.map(item => item.domain);
+    const texts = [qualified[0], qualified[3], ...qualified.slice(-2)];
+    const bank = Object.fromEntries(items.map((item, i) => [phraseKey([item], ['low']), [texts[i]]]));
+    for (const seed of [0, 1, 2]) {
+        for (const row of draft(seed, domains, domains.length, bank, scores, ordinary)) {
+            assert.equal(row.comment, texts.join(' '));
+            for (const choice of row.choices) assert.deepEqual(choice.variants, [texts[domains.indexOf(choice.domain)]]);
+        }
     }
 });
 
@@ -61,9 +105,9 @@ test('equally rated domains produce varied pairs, non-repeated endings, and stab
 test('keep common domains in order and never trade achievement for a different ending', () => {
     const low = Object.fromEntries(students.map(s => [s.id, {level:'low'}]));
     const scores = {...evaluations, q1:low, q2:low};
-    for (const row of draft(0, ['매체'], 3, {}, scores)) {
+    for (const row of draft(0, ['매체'], 3, {}, scores, ordinary)) {
         assert.equal(row.lines[0].domain, '매체');
-        assert.match(row.lines[0].text, /^도움을 받아 단서를/);
+        assert.equal(row.lines[0].text, '도움을 받아 단서를 찾을 수 있음.');
         assert.deepEqual(row.lines.slice(1).map(l=>l.domain).sort(), ['듣기','쓰기']);
     }
     const fixed = ['매체','쓰기'];

@@ -9,6 +9,8 @@ import { byStudentNumber } from '../utils/studentOrder';
 import { entryOptions } from '../utils/evaluationEntry';
 import CommentCopyDialog from './CommentCopyDialog';
 import CommentPolishDialog from './CommentPolishDialog';
+import { CommentFormat, ObservationComment } from './ObservationComment';
+import { observationEvidence, suggestObservation, type ObservationDraft } from '../utils/observationComment';
 import { applyScores, copyScores, isUnrecorded, planPaste, type EntryChange } from '../utils/evaluationCopy';
 import { useBasicSchedule } from '../hooks/useBasicSchedule';
 import { StudentNumber } from './StudentNumber';
@@ -1319,7 +1321,7 @@ const SubjectCommentManager = ({ students, assessments, evaluations, settings, n
     const [comments, setComments] = useState<Record<string, string>>({});
     const [loadState, setLoadState] = useState<'loading' | 'error' | 'ready'>('loading');
     const [retry, setRetry] = useState(0);
-    const [draft, setDraft] = useState<{ id: string; text: string } | null>(null);
+    const [draft, setDraft] = useState<{ id: string; text: string; observation: ObservationDraft } | null>(null);
     const [pending, setPending] = useState<'save' | 'delete' | 'copy' | null>(null);
     const [copySubjects, setCopySubjects] = useState(false);
     const [polishScope, setPolishScope] = useState('');
@@ -1347,7 +1349,11 @@ const SubjectCommentManager = ({ students, assessments, evaluations, settings, n
     const scopeKey = JSON.stringify(scope);
     const visible = onlyBlank ? blank : sorted;
     const half = Math.ceil(visible.length / 2);
-    const dirty = draft && draft.text !== (comments[draft.id] || '');
+    const dirty = draft && (draft.text !== (comments[draft.id] || '') || !!draft.observation.text.trim());
+    const draftText = draft?.observation.enabled ? draft.observation.text.trim() : draft?.text ?? '';
+    const subjectItems = useMemo(() => assessments.filter(a => a.subject === subject &&
+        !a.isExcluded && (a.semester === semester || !semesterSubjects.includes(subject))).sort(sortAssessments),
+        [assessments, semester, semesterSubjects, subject]);
 
     const openSubject = (next: string, mode: StudioMode | null) => {
         if (next !== subject) {
@@ -1393,15 +1399,27 @@ const SubjectCommentManager = ({ students, assessments, evaluations, settings, n
     const handleSave = async (student: Student) => {
         if (busy || !draft || draft.id !== student.id) return;
         const expected = comments[student.id] || '';
-        if (expected && !draft.text.trim() && !await showConfirm('작성된 평어를 지울까요?', '평어 삭제', '삭제')) return;
+        if (draft.observation.enabled && !draftText) return;
+        const deleting = expected && !draftText.trim();
+        const replacing = draft.observation.enabled && expected && expected !== draftText;
+        const otherDraft = draft.observation.enabled
+            ? draft.text !== expected && draft.text.trim() !== draftText
+            : draft.observation.text.trim() && draft.observation.text.trim() !== draftText.trim();
+        if (deleting || replacing || otherDraft) {
+            const message = deleting ? '작성된 평어를 지울까요?' : replacing
+                ? '기존 평어를 지금 작성한 관찰 평어로 바꿀까요?' : '화면에 보이는 평어를 저장할까요?';
+            const warning = otherDraft ? '\n다른 형식에서 편집한 내용은 사라집니다.' : '';
+            if (!await showConfirm(message + warning, deleting ? '평어 삭제' : draft.observation.enabled
+                ? '관찰 평어 저장' : '평어 저장', deleting ? '삭제' : '저장')) return;
+        }
         setPending('save');
         try {
-            const saved = await saveComments(scope, [{ student, comment: draft.text }], { expected });
+            const saved = await saveComments(scope, [{ student, comment: draftText }], { expected });
             if (!saved.length) {
                 await showAlert('다른 기기에서 작성했거나 다른 학년도의 평어가 있어 저장하지 않았습니다. 수정 내용을 복사해 두고 다시 열어 주세요.');
                 return;
             }
-            setComments(prev => ({ ...prev, [student.id]: draft.text }));
+            setComments(prev => ({ ...prev, [student.id]: draftText }));
             setDraft(null);
             showToast(student.name.hangul + ' 학생의 세특을 저장했습니다.');
         } catch {
@@ -1464,13 +1482,25 @@ const SubjectCommentManager = ({ students, assessments, evaluations, settings, n
         const text = comments[id] || '';
         const filled = !!text.trim();
         const title = number + '번 ' + name.hangul;
-        const edit = () => leave(() => setDraft({ id, text }));
+        const edit = () => leave(() => {
+            const suggested = suggestObservation(observationEvidence(subjectItems, evaluations, id));
+            setDraft({ id, text, observation: { enabled: suggested && (!filled || /수\s*있음/.test(text)), text: '' } });
+        });
         return <article key={id} className="comment-row" aria-label={title}>
             <h3><StudentNumber student={student}/>{name.hangul}</h3>
             {draft?.id === id ? <div className="comment-editor">
-                <textarea autoFocus rows={4} aria-label={title + ' 세특'} value={draft.text} readOnly={busy}
+                <CommentFormat title={title} busy={busy} regular="직접 작성" active={draft.observation.enabled}
+                    onChange={enabled => setDraft({...draft, observation: {...draft.observation, enabled}})} />
+                {draft.observation.enabled ? <>
+                    {filled && <details className="ob-source ob-note" open>
+                        <summary>기존 평어</summary><p>{text}</p>
+                    </details>}
+                    <ObservationComment title={title} evidence={observationEvidence(subjectItems, evaluations, id)}
+                        busy={busy} text={draft.observation.text}
+                        onChange={value => setDraft({...draft, observation: {enabled: true, text: value}})} />
+                </> : <textarea autoFocus rows={4} aria-label={title + ' 세특'} value={draft.text} readOnly={busy}
                     placeholder="학생의 성취 수준과 수업 중 관찰한 특징을 적어 주세요."
-                    onChange={e => setDraft({ id, text: e.currentTarget.value })}
+                    onChange={e => setDraft({ ...draft, text: e.currentTarget.value })}
                     onKeyDown={e => {
                         if (e.nativeEvent.isComposing || busy) return;
                         if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
@@ -1478,11 +1508,12 @@ const SubjectCommentManager = ({ students, assessments, evaluations, settings, n
                             void handleSave(student);
                         }
                         if (e.key === 'Escape') setDraft(null);
-                    }} />
+                    }} />}
                 <div className="comment-actions">
-                    <span>{draft.text.length}자</span>
+                    <span>{draftText.length}자</span>
                     <button className="work-button" disabled={busy} onClick={() => setDraft(null)}>취소</button>
-                    <button className="work-primary" disabled={busy} title="⌘ 또는 Ctrl + Enter" onClick={() => handleSave(student)}>
+                    <button className="work-primary" disabled={busy || (draft.observation.enabled && !draftText)}
+                        title={draft.observation.enabled ? undefined : '⌘ 또는 Ctrl + Enter'} onClick={() => handleSave(student)}>
                         {pending === 'save' ? '저장 중…' : '저장'}
                     </button>
                 </div>

@@ -1,6 +1,7 @@
 import type { Assessment, EvaluationRecord, Student } from '../types';
 import { composeDomains, domainRank, pickDomains, type Bank, type DomainChoice, type Length } from './commentComposer.ts';
 import { createComposer, endingFamily, wordingOptions } from './commentEndings.ts';
+import { observationEvidence, suggestObservation, type ObservationDraft } from './observationComment.ts';
 
 export type Preferences = {
     combined: boolean;
@@ -15,6 +16,7 @@ export type PreviewState = {
     seed: number;
     edits: Record<string, Line[]>;
     checked: Record<string, boolean>;
+    observations?: Record<string, ObservationDraft>;
 };
 
 export function emptyPreview(): PreviewState {
@@ -34,6 +36,7 @@ export function makeCandidates(
 ) {
     return students.map(student => ({
         student, choices: composeDomains(items, evaluations, student.id, bank, length, seed),
+        evidence: observationEvidence(items, evaluations, student.id),
     }));
 }
 
@@ -43,7 +46,7 @@ export function composeClass(
     candidates: ReturnType<typeof makeCandidates>, common: string[], count: number, seed: number,
 ) {
     const compose = createComposer(seed);
-    return candidates.map(({student, choices}) => {
+    return candidates.map(({student, choices, evidence}) => {
         const slots = pickDomains(choices, common, count);
         const choicesByRank = new Map<number, DomainChoice[]>();
         const options = new Map(choices.map(c => [c.domain, wordingOptions(c.domain, c.variants)]));
@@ -61,7 +64,7 @@ export function composeClass(
         const expanded = choices.map(c => ({
             ...c, variants: options.get(c.domain)!.map(o => o.text),
         }));
-        return {student, choices: expanded, lines};
+        return {student, choices: expanded, lines, evidence, suggested: suggestObservation(evidence)};
     });
 }
 
@@ -76,17 +79,19 @@ export function alternateLine(choice: DomainChoice, lines: Line[], index: number
 }
 
 export function previewRows(
-    candidates: ReturnType<typeof makeCandidates>, common: string[], count: number, {edits, checked, seed}: PreviewState,
+    candidates: ReturnType<typeof makeCandidates>, common: string[], count: number, {edits, checked, seed, observations}: PreviewState,
     proposals = composeClass(candidates, common, count, seed),
 ) {
-    return proposals.map(({student, choices, lines: proposed}) => {
+    return proposals.map(({student, choices, lines: proposed, evidence, suggested}) => {
         const {id} = student;
-        const lines = edits[id] ?? proposed;
-        const missing = common.filter(name => !lines.some(l => l.domain === name));
-        const short = lines.length < count;
-        const comment = lines.map(l => l.text.trim()).join(' ');
-        const ready = !!lines.length && lines.every(l => l.text.trim());
-        const review = !!missing.length || (short && lines.length === 1);
-        return {student, choices, lines, comment, ready, missing, short, review, selected: ready && (checked[id] ?? !review)};
+        const observation = observations?.[id] ?? {enabled: suggested, text: ''};
+        const lines = observation.enabled ? [] : edits[id] ?? proposed;
+        const missing = observation.enabled ? [] : common.filter(name => !lines.some(l => l.domain === name));
+        const short = !observation.enabled && lines.length < count;
+        const comment = observation.enabled ? observation.text.trim() : lines.map(l => l.text.trim()).join(' ');
+        const ready = observation.enabled ? !!evidence.length && !!comment : !!lines.length && lines.every(l => l.text.trim());
+        const review = !observation.enabled && (suggested || !!missing.length || (short && lines.length === 1));
+        return {student, choices, lines, comment, ready, missing, short, review, evidence, observation, suggested,
+            selected: ready && (checked[id] ?? !review)};
     });
 }

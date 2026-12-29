@@ -1,10 +1,11 @@
-import React, { useId, useMemo, useRef, useState } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import { goalsAt, seoulTime, shiftDay, type HealthEntry, type HealthInput, type HealthSettings } from '../utils/healthLog';
 import { bodyMetrics, metrics, valueText, type BodyRecord, type Metric } from '../utils/healthReports';
 import {
-    bodyChange, bodyGoal, bodySeries, bodyTicks, environment, periods, startForPeriod, type Period,
+    bodyChange, bodyGoal, bodySeries, bodyTicks, environment, periodComparison, periods, startForPeriod, type Period,
 } from '../utils/healthBodyReport';
 import { HealthDialog } from './HealthEditor';
+import { SummaryValue } from './HealthSummaryMetrics';
 import HealthSymbol from './HealthSymbol';
 import './HealthBodyReport.css';
 
@@ -26,12 +27,17 @@ const groups: [string, Metric[]][] = [
     ['기타 지표', ['metabolic', 'score']],
 ];
 const colors: Partial<Record<Metric, string>> = {
-    muscle: '#2c6ba5', fat: '#b36224', fatRate: '#a84d60', score: '#7354a0', water: '#147697', visceral: '#a75032',
+    muscle: '#256697', fat: '#93501b', fatRate: '#a34256', score: '#694c95', water: '#126987', visceral: '#a75032',
+};
+const symbols: Record<Metric, React.ComponentProps<typeof HealthSymbol>['name']> = {
+    weight: 'body', muscle: 'exercise', fat: 'fat', fatRate: 'fatRate', score: 'score', water: 'water',
+    visceral: 'fat', waist: 'tape', bmi: 'body', abdomen: 'tape', protein: 'protein', minerals: 'minerals', metabolic: 'metabolic',
 };
 const tint = (key: Metric) => ({ '--hb-ink': colors[key] || '#087564' } as React.CSSProperties);
 const sourceName = (record: BodyRecord) => record.source === 'inbody' ? '인바디' : '체중계';
 const monthDay = (date: string) => date.slice(5).replace('-', '.');
 const fullDate = (date: string) => date.replaceAll('-', '.');
+const measuredAt = (entry: BodyRecord) => fullDate(entry.date) + ' ' + entry.time;
 const stamp = (e: BodyRecord) => Date.parse(e.date + 'T' + e.time + ':00Z');
 const format = (e: BodyRecord, key: Metric) => valueText(e[key], bodyMetrics[key][1]);
 const icons = {
@@ -80,11 +86,37 @@ function ChooseMetrics({ pins, busy, saveSettings, onClose }: Pick<Props, 'busy'
     </HealthDialog>;
 }
 
-function Sparkline({ points, metric }: { points: BodyRecord[]; metric: Metric }) {
-    if (points.length < 2) return <span/>;
+type Measure = ReturnType<typeof bodySeries> & {
+    metric: Metric;
+    comparison: ReturnType<typeof periodComparison>;
+};
+
+function MetricButton({ data: { metric, current, previous }, selected, latest, choose }: {
+    data: Measure; selected: boolean; latest: BodyRecord; choose: () => void;
+}) {
+    const [name, unit] = bodyMetrics[metric];
+    if (!current) return null;
+    return <button type="button" style={tint(metric)} aria-pressed={selected} onClick={choose}
+        title={measuredAt(current) + ' · ' + environment(current) + (previous ? ' / ' + measuredAt(previous) + ' 대비' : '')}>
+        <HealthSymbol name={symbols[metric]}/>
+        <span className="hb-key">{name}</span>
+        <strong><SummaryValue value={current[metric]} unit={unit}/></strong>
+        <span className="hb-delta">{previous
+            ? <>직전 대비 <b>{bodyChange(current[metric], previous[metric], metric)}</b></>
+            : '첫 측정'}</span>
+        {current !== latest && <time dateTime={current.date + 'T' + current.time}>
+            {current.date === latest.date ? current.time : fullDate(current.date)} 측정
+        </time>}
+    </button>;
+}
+
+function Sparkline({ points, metric }: Pick<Measure, 'points' | 'metric'>) {
+    if (points.length < 2) return null;
     const values = points.map(p => p[metric]);
     const lo = Math.min(...values), hi = Math.max(...values);
-    const path = values.map((v, i) => (i ? 'L' : 'M') + (i * 100 / (values.length - 1)) + ' ' +
+    const start = stamp(points[0]), span = stamp(points.at(-1)!) - start;
+    const x = (i: number) => span ? (stamp(points[i]) - start) / span : i / (values.length - 1);
+    const path = values.map((v, i) => (i ? 'L' : 'M') + x(i) * 100 + ' ' +
         (hi === lo ? 12 : 21 - (v - lo) / (hi - lo) * 18)).join(' ');
     return <svg viewBox="0 0 100 24" preserveAspectRatio="none" aria-hidden="true">
         <path d={path} stroke="currentColor" strokeWidth="1.8" vectorEffect="non-scaling-stroke"
@@ -92,27 +124,45 @@ function Sparkline({ points, metric }: { points: BodyRecord[]; metric: Metric })
     </svg>;
 }
 
-function MetricRow({ metric, data: { current, previous, points }, selected, latestDate, choose }: {
-    metric: Metric; data: ReturnType<typeof bodySeries>; selected: boolean; latestDate: string; choose: () => void;
+function PeriodOverview({ measures, selected, choose, period }: {
+    measures: Measure[]; selected: Metric; choose: (metric: Metric) => void; period: Period;
 }) {
-    const [name, unit] = bodyMetrics[metric];
-    const delta = previous && bodyChange(current[metric], previous[metric], metric);
-    return <button style={tint(metric)} aria-pressed={selected} onClick={choose}>
-        <span className="hb-key">{name}{current && current.date !== latestDate && <small>{fullDate(current.date)}</small>}</span>
-        <Sparkline points={points} metric={metric}/>
-        {current ? <strong>{valueText(current[metric])}<small>{unit}</small></strong> : <small>미기록</small>}
-        <span className="hb-delta" title={previous ? fullDate(previous.date) + ' ' + previous.time + ' 대비' : undefined}>
-            {delta || '—'}
-        </span>
-    </button>;
+    const different = measures.filter(m => m.comparison?.differentEnvironment);
+    return <section className="hb-period">
+        <div className="hb-line">
+            <h3>{period === '전체' ? '전체 기간' : period} 변화</h3>
+            <span>기간 내 첫 측정 대비</span>
+        </div>
+        <table aria-label="기간 내 지표별 변화">
+            <thead><tr>
+                <th>지표</th><th>첫 측정</th><th className="hb-trend">추이</th><th>최근</th><th>증감</th>
+            </tr></thead>
+            <tbody>{measures.map(({ metric, points, current, comparison }) => current &&
+                <tr key={metric} style={tint(metric)} data-selected={selected === metric}>
+                    <th scope="row"><button type="button" aria-pressed={selected === metric} onClick={() => choose(metric)}
+                        title={comparison ? measuredAt(points[0]) + ' – ' + measuredAt(current) : measuredAt(current)}>
+                        {bodyMetrics[metric][0]}
+                    </button></th>
+                    <td>{comparison ? valueText(points[0][metric]) : '—'}</td>
+                    <td className="hb-trend"><Sparkline points={points} metric={metric}/></td>
+                    <td>{valueText(current[metric])}</td>
+                    <td>{comparison ? <b>{comparison.change}</b> : '1회 측정'}</td>
+                </tr>
+            )}</tbody>
+        </table>
+        {!!different.length && <p className="hb-warning">
+            {different.length < measures.length && <b>{different.map(m => bodyMetrics[m.metric][0]).join(' · ')} </b>}
+            첫 측정과 최근 측정의 조건이 달라요.
+        </p>}
+    </section>;
 }
 
-function BodyChart({ metric, data: { points, previous }, start, end, goal }: {
-    metric: Metric; data: ReturnType<typeof bodySeries>; start: string; end: string; goal: number[];
+function BodyChart({ metric, data: { points, previous }, goal, pinned }: {
+    metric: Metric; data: ReturnType<typeof bodySeries>; goal: number[]; pinned: boolean;
 }) {
     const [cursor, setCursor] = useState<number>();
-    const fillId = useId();
     if (!points.length) return <p className="hb-empty">이 기간에 측정한 {bodyMetrics[metric][0]} 수치가 없어요.</p>;
+    const start = points[0].date, end = points.at(-1)!.date;
     const ticks = bodyTicks([...points.map(p => p[metric]), ...goal], metric);
     const bottom = ticks[0], top = ticks.at(-1)!;
     const y = (value: number) => (top - value) * 100 / (top - bottom);
@@ -141,11 +191,11 @@ function BodyChart({ metric, data: { points, previous }, start, end, goal }: {
     }
     return <figure className="hb-figure">
         <figcaption>
-            <strong>{valueText(current[metric])}<small>{bodyMetrics[metric][1]}</small></strong>
-            <span>{fullDate(current.date)} {current.time}</span>
+            {(last > 0 || !pinned) && <strong><SummaryValue value={current[metric]} unit={bodyMetrics[metric][1]}/></strong>}
+            <span>{measuredAt(current)} · {last ? sourceName(current) : environment(current)}</span>
             {goal.length > 0 && <span className="hb-goal">목표 {goal.map(g => valueText(g)).join('–')}{bodyMetrics[metric][1]}</span>}
         </figcaption>
-        <div className="hb-graph">
+        {last > 0 && <div className="hb-graph">
             <div className="hb-axis">{ticks.map(tick => <span key={tick}>{valueText(tick)}</span>)}</div>
             <div className="hb-plot" role="slider" tabIndex={0} aria-label={bodyMetrics[metric][0] + ' 변화'}
                 aria-valuemin={1} aria-valuemax={points.length} aria-valuenow={index + 1}
@@ -157,13 +207,9 @@ function BodyChart({ metric, data: { points, previous }, start, end, goal }: {
                     if (next != null) { e.preventDefault(); setCursor(Math.min(last, Math.max(0, next))); }
                 }}>
                 <svg aria-hidden="true" viewBox="0 0 100 100" preserveAspectRatio="none">
-                    <defs><linearGradient id={fillId} x2="0" y2="1">
-                        <stop stopColor="currentColor" stopOpacity=".15"/><stop offset="1" stopColor="currentColor" stopOpacity=".01"/>
-                    </linearGradient></defs>
                     {ticks.map(t => <path key={t} d={'M0 ' + y(t) + 'H100'} stroke="#e0ebe6" vectorEffect="non-scaling-stroke"/>)}
                     {goal.length > 1 && <rect y={y(goal[1])} width="100" height={y(goal[0])-y(goal[1])} fill="#e6f5eb"/>}
                     {goal.map(g => <path key={g} d={'M0 ' + y(g) + 'H100'} stroke="#65a68a" strokeDasharray="5 4" vectorEffect="non-scaling-stroke"/>)}
-                    <path d={line + ' V100 H' + dots[0].x + 'Z'} fill={'url(#' + fillId + ')'}/>
                     <path d={line} fill="none" stroke="currentColor" strokeWidth="2.6" vectorEffect="non-scaling-stroke" strokeLinejoin="round"/>
                     <path d={'M' + dot.x + ' ' + dot.y + 'V100'} stroke="currentColor" opacity=".5" strokeDasharray="3 4" vectorEffect="non-scaling-stroke"/>
                 </svg>
@@ -171,13 +217,13 @@ function BodyChart({ metric, data: { points, previous }, start, end, goal }: {
                     <i key={i} data-current={index === i} style={{top:p.y + '%',left:p.x + '%'}}/>)}
             </div>
             <div className="hb-labels">{[...new Set(labels)].map(label => <span key={label}>{label}</span>)}</div>
-        </div>
+        </div>}
         <div className="hb-compare">
             {before ? <>
                 <span>{fullDate(before.date)} {before.time} 대비</span>
                 <b>{bodyChange(current[metric], before[metric], metric)}</b>
                 {environment(before) !== environment(current) && <span className="hb-warning">측정 조건이 달라요.</span>}
-            </> : <span>{index === 0 && last ? '조회 기간의 첫 측정' : '첫 측정'}</span>}
+            </> : <span>{last ? '조회 기간의 첫 측정' : '두 번째 측정부터 변화가 그래프로 표시돼요.'}</span>}
         </div>
     </figure>;
 }
@@ -263,7 +309,13 @@ export default function BodyReport({ date, history, settings, open, initialMetri
     const keys = pins.length ? pins : available.slice(0, 5);
     const metric = selected ?? keys[0] ?? 'weight';
     const [label, unit] = bodyMetrics[metric];
-    const data = bodySeries(records, metric, start);
+    const measures = keys.map(key => {
+        const series = bodySeries(records, key, start);
+        return { metric: key, ...series, comparison: periodComparison(series.points, key) };
+    });
+    const data = measures.find(m => m.metric === metric) ?? bodySeries(records, metric, start);
+    const single = measures.length === 1 ? measures[0] : undefined;
+    const showComparison = !single && measures.some(m => m.comparison);
     const custom = !['weight', 'muscle', 'fatRate'].includes(metric);
     const target = Number(targets[metric]);
     const goal = custom && Number.isFinite(target) && target > 0 ? [target] : bodyGoal(metric, goalsAt(settings, date));
@@ -273,7 +325,9 @@ export default function BodyReport({ date, history, settings, open, initialMetri
         requestAnimationFrame(() => {
             const plot = chart.current;
             const scroller = plot?.closest('.hj-scroll');
-            if (!scroller || plot.getBoundingClientRect().bottom <= scroller.getBoundingClientRect().bottom) return;
+            if (!scroller) return;
+            const bounds = plot.getBoundingClientRect(), windowBounds = scroller.getBoundingClientRect();
+            if (bounds.top >= Math.max(windowBounds.top, 0) && bounds.bottom <= Math.min(windowBounds.bottom, window.innerHeight)) return;
             plot.scrollIntoView({ block: 'nearest', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
         });
     }
@@ -284,20 +338,22 @@ export default function BodyReport({ date, history, settings, open, initialMetri
     return <div className="hb-report">
         <section className="hj-panel hb-paper">
             <header className="hb-bar">
-                <h2><HealthSymbol name="body"/>체성분 변화</h2>
+                <h2>체성분 변화</h2>
+                {latest && <span className="hb-latest">최근 측정 {fullDate(latest.date)}</span>}
                 {body.length > 0 && <select aria-label="측정 환경" className="hb-source" value={filter}
                     onChange={e => { setSource(e.target.value); select(undefined); }}>
                     {[...filters].map(([value, title]) => <option key={value} value={value}>{title}</option>)}
                 </select>}
+                {latest && <button className="hj-text" onClick={() => setPicking(true)}><Icon name="adjust"/>지표 선택</button>}
                 <div className="hb-actions">
-                    <button className="work-button" aria-label="인바디 파일 가져오기" onClick={onImport}>
-                        <Icon name="upload"/><span><span className="hb-source-name">인바디 </span>파일 가져오기</span>
+                    <button className="work-primary" onClick={() => open({ kind: 'body', time: seoulTime(), source: 'inbody' })}>
+                        <Icon name="plus"/>인바디 기록
                     </button>
                     <button className="work-button" onClick={() => open({ kind: 'body', time: seoulTime(), source: 'scale' })}>
                         체중 기록
                     </button>
-                    <button className="work-primary" onClick={() => open({ kind: 'body', time: seoulTime(), source: 'inbody' })}>
-                        <Icon name="plus"/>인바디 기록
+                    <button className="work-button" aria-label="인바디 파일 가져오기" onClick={onImport}>
+                        <Icon name="upload"/><span><span className="hb-source-name">인바디 </span>파일 가져오기</span>
                     </button>
                 </div>
             </header>
@@ -308,40 +364,41 @@ export default function BodyReport({ date, history, settings, open, initialMetri
                 {body.length ? <button className="hj-text" onClick={() => { setPeriod('전체'); setSource(''); select(undefined); }}>
                     전체 기록 보기
                 </button> : <p>체중만 입력하거나 인바디 엑셀 파일로 지난 측정을 한 번에 불러올 수 있어요.</p>}
-            </div> : <div className="hb-overview" data-compact={keys.length < 3}>
-                <section className="hb-summary-list">
-                    <div className="hb-line">
-                        <h3>최근 측정 <small>{fullDate(latest.date)}</small></h3>
-                        <button className="hj-text" onClick={() => setPicking(true)}><Icon name="adjust"/>지표 선택</button>
-                    </div>
-                    <div className="hb-rows" role="group" aria-label="최근 측정 지표">
-                        {keys.map(key => <MetricRow key={key} metric={key} selected={metric === key}
-                            choose={() => focusMetric(key)} data={bodySeries(records, key, start)} latestDate={latest.date}/>)}
-                    </div>
-                    {!pins.length && settings.bodyPins && <p className="hb-substitute">
-                        선택한 지표의 값이 없어 이 기간에 측정한 항목을 표시했어요.
-                    </p>}
-                </section>
-                <section className="hb-chart" style={tint(metric)} ref={chart}>
-                    <div className="hb-line">
-                        <label className="hb-metric">{label}<Icon name="down"/>
-                            <select aria-label="체성분 지표" value={metric} onChange={e => select(e.target.value as Metric)}>
-                                {groups.map(([title, items]) => <optgroup key={title} label={title}>
-                                    {items.map(key => <option key={key} value={key}>{bodyMetrics[key][0]}</option>)}
-                                </optgroup>)}
-                            </select>
-                        </label>
-                        {ranges}
-                    </div>
-                    <BodyChart key={chartKey} metric={metric} data={data} goal={goal}
-                        start={period === '전체' && data.points.length ? data.points[0].date : start}
-                        end={period === '전체' && data.current ? data.current.date : date}/>
-                    {custom && <label className="hb-target">임시 목표선
-                        <input type="number" inputMode="decimal" step="any" min="0" placeholder="입력" value={targets[metric] ?? ''}
-                            onChange={e => setTargets({ ...targets, [metric]: e.target.value })}/>{unit}
-                    </label>}
-                </section>
-            </div>}
+            </div> : <>
+                <div className="hb-measures" role="group" aria-label="최근 측정 지표"
+                    style={{ '--hb-count': keys.length } as React.CSSProperties}>
+                    {measures.map(item => <MetricButton key={item.metric} data={item} selected={metric === item.metric}
+                        choose={() => focusMetric(item.metric)} latest={latest}/>)}
+                    {single?.comparison && <div className="hb-net" style={tint(single.metric)}>
+                        <span>{period} · 측정 {single.points.length}회</span>
+                        <span>첫 측정 {format(single.points[0], single.metric)} 대비 <b>{single.comparison.change}</b></span>
+                        {single.comparison.differentEnvironment && <span className="hb-warning">첫 측정과 최근 측정의 조건이 달라요.</span>}
+                    </div>}
+                </div>
+                {!pins.length && settings.bodyPins && <p className="hb-substitute">
+                    선택한 지표의 값이 없어 이 기간에 측정한 항목을 표시했어요.
+                </p>}
+                <div className="hb-overview" data-compact={keys.length < 3 || !showComparison}>
+                    <section className="hb-chart" style={tint(metric)} ref={chart}>
+                        <div className="hb-line">
+                            <label className="hb-metric">{label} 추이<Icon name="down"/>
+                                <select aria-label="체성분 지표" value={metric} onChange={e => select(e.target.value as Metric)}>
+                                    {groups.map(([title, items]) => <optgroup key={title} label={title}>
+                                        {items.map(key => <option key={key} value={key}>{bodyMetrics[key][0]}</option>)}
+                                    </optgroup>)}
+                                </select>
+                            </label>
+                            {ranges}
+                        </div>
+                        <BodyChart key={chartKey} metric={metric} data={data} goal={goal} pinned={keys.includes(metric)}/>
+                        {custom && <label className="hb-target">임시 목표선
+                            <input type="number" inputMode="decimal" step="any" min="0" placeholder="입력" value={targets[metric] ?? ''}
+                                onChange={e => setTargets({ ...targets, [metric]: e.target.value })}/>{unit}
+                        </label>}
+                    </section>
+                    {showComparison && <PeriodOverview measures={measures} selected={metric} choose={focusMetric} period={period}/>}
+                </div>
+            </>}
         </section>
         {!!latest && <Readings key={date + period + filter} records={visible} pins={keys} open={open}/>}
         {picking && <ChooseMetrics pins={settings.bodyPins ?? (keys.length ? keys : defaults)} saveSettings={saveSettings} busy={busy}

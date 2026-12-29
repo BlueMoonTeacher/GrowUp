@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { defaultHealthSettings, goalsAt, updateSettings } from './healthLog.ts';
 import { metrics, sortByStamp } from './healthReports.ts';
-import { bodyChange, bodyGoal, bodySeries, bodyTicks, environment, periods, startForPeriod } from './healthBodyReport.ts';
+import { bodyChange, bodyGoal, bodySeries, bodyTicks, environment, periodComparison, periods, startForPeriod } from './healthBodyReport.ts';
 
 const record = (id, date, values) => ({ kind: 'body', source: 'inbody', id, date, time: '07:00', ...values });
 
@@ -60,6 +60,21 @@ test('series use the previous valid reading even before the start, preserving sa
     assert.deepEqual(bodySeries(records, 'score', '2025-01-01'), { points: [morning], previous: undefined, current: morning });
     assert.deepEqual(bodySeries(records, 'weight', '2025-01-05'), { points: [], previous: undefined, current: undefined });
     assert.deepEqual(bodySeries([], 'weight', '2025-01-05').points, []);
+});
+
+test('period comparison uses the first and last available measurements of each metric inside the range', () => {
+    const records = [
+        record('a', '2025-01-01', { fatRate: 19, score: 81 }),
+        record('b', '2025-01-02', { fatRate: 17, score: 0 }),
+        record('c', '2025-01-03', { fatRate: 18.2, weight: 66 }),
+        record('d', '2025-01-03', { time: '14:00', fatRate: 16.8, conditions: ['운동 후'] }),
+    ];
+    const compare = key => periodComparison(bodySeries(records, key, '2025-01-02').points, key);
+    assert.deepEqual(compare('fatRate'), { change: '−0.2%p', differentEnvironment: true });
+    assert.equal(compare('score'), undefined);
+    assert.equal(compare('weight'), undefined);
+    assert.equal(compare('waist'), undefined);
+    assert.deepEqual(periodComparison(records.slice(0, 2), 'score'), { change: '−81점', differentEnvironment: false });
 });
 
 test('changes distinguish percentage points, ratios and unchanged readings', () => {

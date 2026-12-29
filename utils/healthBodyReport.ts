@@ -53,6 +53,16 @@ export function bodyChange(current: number, previous: number, metric: Metric): s
     return (difference > 0 ? '+' : '−') + valueText(amount, unit);
 }
 
+// 기간 비교는 직전값과 달리 조회 시작일 이전의 측정값을 사용하지 않는다.
+export function periodComparison(points: BodyRecord[], metric: Metric) {
+    if (points.length < 2) return undefined;
+    const first = points[0], last = points.at(-1)!;
+    return {
+        change: bodyChange(last[metric], first[metric], metric),
+        differentEnvironment: environment(first) !== environment(last),
+    };
+}
+
 export function bodyTicks(values: number[], metric: Metric): number[] {
     // 작은 비율 변화는 0.01 단위로, 점수와 레벨은 정수로 표시한다.
     const precision = metric === 'abdomen' || metric === 'minerals' ? 100

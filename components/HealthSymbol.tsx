@@ -75,9 +75,39 @@ const shapes = {
         <rect x="4" y="4" width="22" height="22" rx="6" fill="#c9edda"/>
         <path d="M9 10q6-4 12 0l-3 5h-6Z" fill="white"/>
         <path d="m15 15 2-4"/>
+    </>,
+    fat: <>
+        <circle cx="14.5" cy="9" r="6" fill="#ffedc9"/>
+        <circle cx="9" cy="20" r="6" fill="#ffdc95"/>
+        <circle cx="21" cy="20" r="6" fill="#fff4d7"/>
+        <path d="M12 8.5a2.5 2.5 0 0 1 2-2M6.5 19.5a2.5 2.5 0 0 1 2-2" stroke="white"/>
+    </>,
+    fatRate: <>
+        <circle cx="15" cy="15" r="11.8" fill="#ffe1da"/>
+        <path d="M10 21 20 9"/>
+        <circle cx="10.5" cy="10.5" r="2.2" fill="white"/>
+        <circle cx="19.5" cy="19.5" r="2.2" fill="white"/>
+    </>,
+    tape: <>
+        <path d="M3 11v8a8 5 0 0 0 8 5h16V14H11Z" fill="#ffebbb"/>
+        <ellipse cx="11" cy="10.5" rx="8" ry="4.5" fill="#fff6df"/>
+        <path d="M9 10.5h4M10 21v3m5-5v5m5-3v3"/>
+    </>,
+    minerals: <>
+        <path d="m4 18 3-9 6 3 5-9 7 7-3 14-11 3Z" fill="#daeffa"/>
+        <path d="m13 12-2 15m0 0 7-13 7-4m-7 4V3"/>
+    </>,
+    metabolic: <>
+        <path d="M15 27C5 27 2 17 9 11l2 4c4-4 5-9 4-13 14 10 13 25 0 25Z" fill="#ffc18e"/>
+        <path d="M15 26c-4 0-5-5 0-10 5 5 4 10 0 10Z" fill="#fff2bd" stroke="none"/>
+    </>,
+    score: <>
+        <rect x="5" y="5" width="20" height="22" rx="4" fill="#e6e1ff"/>
+        <rect x="10" y="3" width="10" height="5" rx="2" fill="white"/>
+        <path d="m10 17 3.4 3.4L20 14" strokeWidth="2.3"/>
     </>
 } satisfies Record<HealthInput['kind'] | 'protein' | 'beverages' | 'activeDays' | 'stopwatch' | 'cardio' |
-    'volleyball' | 'basketball' | 'rest', React.ReactNode>;
+    'volleyball' | 'basketball' | 'rest' | 'fat' | 'fatRate' | 'tape' | 'minerals' | 'metabolic' | 'score', React.ReactNode>;
 
 export default function HealthSymbol({name}: {name: keyof typeof shapes}) {
     return <svg className="hj-symbol" viewBox="0 0 30 30" aria-hidden="true" focusable="false"

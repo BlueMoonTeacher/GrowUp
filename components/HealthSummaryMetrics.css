@@ -1,0 +1,61 @@
+.hj-summary-panel {
+    container: summary-panel / inline-size;
+    font-variant-numeric: tabular-nums;
+    --summary-gap: clamp(16px, 2vw, 30px);
+}
+.hj-metrics {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    margin: .35em 0 1.25em;
+}
+.hj-metrics > div {
+    display: grid;
+    align-content: center;
+    position: relative;
+    padding-left: 3.1em;
+    min-height: 3.7em;
+}
+.hj-metrics > div + div {
+    padding-left: calc(3.1em + var(--summary-gap));
+    border-left: 1px solid var(--rule);
+}
+.hj-metrics dt { color: var(--muted); font-size: .95em; font-weight: 620; }
+.hj-metrics dt .hj-symbol {
+    position: absolute;
+    left: var(--summary-gap);
+    top: 50%;
+    transform: translateY(-50%);
+    width: 2.2em;
+    height: 2.2em;
+    stroke-width: 1.65;
+}
+.hj-metrics > div:first-child .hj-symbol { left: 0; color: var(--pond); }
+.hj-metrics dd {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 0 .22em;
+    font-size: 1.65em;
+    line-height: 1.25;
+    letter-spacing: -.035em;
+    font-weight: 750;
+    min-height: 1.25em;
+}
+.hj-metrics dd > span { white-space: nowrap; }
+.hj-summary-panel small { margin-left: .23em; font-size: .9em; font-weight: 550; color: var(--muted); }
+.hj-metrics dd small { font-size: .58em; letter-spacing: -.01em; }
+.hj-summary-panel .hj-unlogged { color: var(--muted); font-weight: 500; }
+.hj-metrics dd .hj-unlogged { font-size: .7em; }
+@container summary-panel (max-width: 46em) {
+    .hj-metrics { grid-template-columns: repeat(2, minmax(0,1fr)); row-gap: 1em; }
+    .hj-metrics > div:nth-child(odd) { border: 0; padding-left: 3.1em; }
+    .hj-metrics > div:nth-child(odd) .hj-symbol { left: 0; }
+}
+@container summary-panel (max-width: 32em) {
+    .hj-metrics { margin-bottom: 1em; }
+    .hj-metrics > div:nth-child(n) { padding: 0; min-height: 0; align-content: start; }
+    .hj-metrics > div:nth-child(even) { padding-left: 1em; }
+    .hj-metrics dt { display: flex; align-items: center; gap: .35em; font-size: .9em; }
+    .hj-metrics dt .hj-symbol { position: static; transform: none; width: 1.5em; height: 1.5em; }
+    .hj-metrics dd { font-size: 1.4em; margin-top: .18em; }
+}

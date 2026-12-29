@@ -178,6 +178,27 @@ export function summarizePeriod(history: HealthEntry[], settings: HealthSettings
 }
 export type Report = ReturnType<typeof summarizePeriod>;
 
+// Report.days is sparse. Keep every weekday in place, even in a partial week.
+export function weeklyMeasures(report: Report, settings: HealthSettings, today: string) {
+    return Array.from({ length: 7 }, (_, index) => {
+        const date = shiftDay(report.start, index);
+        const day = report.days.find(d => d.date === date);
+        const goals = goalsAt(settings, date);
+        function reading(key: 'waterGoal' | 'proteinGoal' | 'sleepGoal', value?: number) {
+            const goal = goals.disabled.includes(key) ? undefined : goals[key];
+            const state = date > today ? 'future' : goal == null ? 'off' : value == null ? 'missing'
+                : value >= goal ? 'met' : 'below';
+            return { value: date > today ? undefined : value, goal, state } as const;
+        }
+        return {
+            date,
+            water: reading('waterGoal', day?.water),
+            protein: reading('proteinGoal', day?.protein),
+            sleep: reading('sleepGoal', day?.sleep),
+        };
+    });
+}
+
 // 시점 태그가 있는 관찰만 연결한다. 운동이 여러 건이면 날짜 단위로 한 줄에 모은다.
 export function followingDays(history: HealthEntry[], start: string, end: string, area: string) {
     const days = dailySeries(history, shiftDay(start, -1), shiftDay(end, 1));

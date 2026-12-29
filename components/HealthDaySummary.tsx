@@ -1,6 +1,6 @@
 import React from 'react';
-import { durationParts, valueText, waterByTime, type Report, type healthDay } from '../utils/healthReports';
-import HealthSymbol from './HealthSymbol';
+import { waterByTime, type Report, type healthDay } from '../utils/healthReports';
+import HealthSummaryMetrics, { SummaryValue } from './HealthSummaryMetrics';
 import './HealthDaySummary.css';
 
 type Props = {
@@ -9,14 +9,6 @@ type Props = {
     today: boolean;
     onWeekly: () => void;
 };
-
-function SummaryValue({value, unit}: {value?: number; unit: string}) {
-    if (value == null) return <span className="hj-unlogged">미기록</span>;
-    const parts = unit === '분' ? durationParts(value) : [{value, unit}];
-    return <>{parts.map(part => (
-        <span key={part.unit}>{valueText(part.value)}<small>{part.unit}</small></span>
-    ))}</>;
-}
 
 function RecentAverages({recent}: {recent: Report}) {
     const rows = [
@@ -68,14 +60,8 @@ function WaterHours({day}: Pick<Props, 'day'>) {
 }
 
 export default function HealthDaySummary({day, recent, today, onWeekly}: Props) {
-    const metrics = [
-        {key: 'water', label: '순수 물', unit: 'mL'},
-        {key: 'beverages', label: '전체 음료', unit: 'mL'},
-        {key: 'protein', label: '단백질', unit: 'g'},
-        {key: 'sleep', label: '수면', unit: '분'},
-    ] as const;
     const title = today ? '오늘의 건강 요약' : '건강 요약';
-    return <section className="hj-panel hj-day-summary" aria-label={title}>
+    return <section className="hj-panel hj-summary-panel hj-day-summary" aria-label={title}>
         <div className="hj-row">
             <h2>{title}</h2>
             <button className="hj-text" onClick={onWeekly}>주간 리포트
@@ -84,12 +70,12 @@ export default function HealthDaySummary({day, recent, today, onWeekly}: Props) 
                 </svg>
             </button>
         </div>
-        {day.entries.length ? <dl>
-            {metrics.map(({key, label, unit}) => <div key={key}>
-                <dt><HealthSymbol name={key}/>{label}</dt>
-                <dd><SummaryValue value={day[key]} unit={unit}/></dd>
-            </div>)}
-        </dl> : <p>기록한 항목을 모아 보여드려요.</p>}
+        {day.entries.length ? <HealthSummaryMetrics metrics={[
+            {key: 'water', label: '순수 물', value: day.water, unit: 'mL'},
+            {key: 'beverages', label: '전체 음료', value: day.beverages, unit: 'mL'},
+            {key: 'protein', label: '단백질', value: day.protein, unit: 'g'},
+            {key: 'sleep', label: '수면', value: day.sleep, unit: '분'},
+        ]}/> : <p>기록한 항목을 모아 보여드려요.</p>}
         <div className="hj-day-detail">
             <RecentAverages recent={recent}/>
             {day.water != null && <WaterHours day={day}/>}

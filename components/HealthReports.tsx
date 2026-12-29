@@ -7,6 +7,8 @@ import {
     sectionKeys, summarizePeriod, valueText, type Metric, type Report, type Section,
 } from '../utils/healthReports';
 import './HealthReports.css';
+import HealthSymbol from './HealthSymbol';
+import HealthWeekSummary from './HealthWeekSummary';
 
 type Props = {
     date: string;
@@ -18,8 +20,6 @@ type Props = {
 const short = (date: string) => date.slice(5).replace('-', '.');
 const mark = (value: number, unit: string) => valueText(value, unit);
 const signed = (value: number, unit: string) => (value > 0 ? '+' : '') + mark(value, unit);
-const rangeLabel = (start: string, end: string) => start.slice(0, 4) === end.slice(0, 4)
-    ? short(start) + ' ~ ' + short(end) : start + ' ~ ' + end;
 
 type Dot = { date: string; time?: string; value?: number };
 type ChartProps = {
@@ -96,7 +96,7 @@ function TrendChart({ title, start, end, series, unit, limits, goal = [], daily 
 type Row = [string, (r: Report) => React.ReactNode];
 const mean = (stats: Report['water'], unit: string) => stats.count ? <>
     {unit === '분' ? duration(stats.mean) : mark(stats.mean, unit)}
-    <small>7일 중 {stats.count}일 기록</small>
+    <small>{stats.count}일 기록</small>
 </> : '미기록';
 const sessions = (r: Report, n: number, unit = '회') => r.exerciseDays ? mark(n, unit) : '미기록';
 const drinking = (r: Report, n: number) => r.sober || r.drank ? mark(n, '일') : '미기록';
@@ -105,45 +105,45 @@ const recent = (r: Report, key: Metric) => {
     return last ? <>{mark(last[key], bodyMetrics[key][1])}<small>{last.date}</small></> : '미기록';
 };
 
-function Compare({ title, now, previous, rows, children }: {
-    title: string; now: Report; previous?: Report; rows: Row[]; children?: React.ReactNode;
+function ReportSection({ icon, title, children, expanded = false, hint }: {
+    icon: React.ComponentProps<typeof HealthSymbol>['name']; title: string;
+    children: React.ReactNode; expanded?: boolean; hint?: React.ReactNode;
 }) {
-    return <section className="hj-panel hr-table">
-        <h2>{title}</h2>
-        <table>
-            <thead><tr><th scope="col">항목</th><th scope="col">선택한 주</th>{previous && <th scope="col">지난주</th>}</tr></thead>
-            <tbody>{rows.map(([label, get]) => <tr key={label}>
-                <th scope="row">{label}</th><td>{get(now)}</td>{previous && <td>{get(previous)}</td>}
-            </tr>)}</tbody>
-        </table>
-        {children}
-    </section>;
+    return <details className="hw-section" open={expanded}>
+        <summary><HealthSymbol name={icon}/>{title}{hint && <small>{hint}</small>}</summary>
+        <div className="hr-table">{children}</div>
+    </details>;
+}
+
+function Compare({ now, previous, rows }: { now: Report; previous?: Report; rows: Row[] }) {
+    return <table>
+        <thead><tr><th scope="col">항목</th><th scope="col">선택한 주</th>{previous && <th scope="col">지난주</th>}</tr></thead>
+        <tbody>{rows.map(([label, get]) => <tr key={label}>
+            <th scope="row">{label}</th><td>{get(now)}</td>{previous && <td>{get(previous)}</td>}
+        </tr>)}</tbody>
+    </table>;
 }
 
 function PainComparison({ rows, area }: { rows: ReturnType<typeof followingDays>; area: string }) {
     const workouts = rows.filter(r => r.day.activities.length && (r.before.length || r.after.length || r.morning.length));
     const score = (values: number[]) => values.length ? values.join(', ') + '점' : '미기록';
-    return <section className="hj-panel hr-table">
-        <h2>운동 전후와 다음 날 아침</h2>
-        {workouts.length ? <>
-            <p>{area} 통증을 기록한 시점별로 모았어요. 점수 변화만으로 원인을 알 수는 없어요.</p>
-            <table>
-                <thead><tr><th scope="col">운동</th><th scope="col">운동 전</th><th scope="col">직후</th><th scope="col">다음 아침</th></tr></thead>
-                <tbody>{workouts.map(({ day, before, after, morning }) => <tr key={day.date}>
-                    <th scope="row">{short(day.date)}
-                        {day.activities.map((a, i) => <small key={i}>{a.name} {a.minutes ? duration(a.minutes) : ''}</small>)}
-                    </th>
-                    <td>{score(before)}</td><td>{score(after)}</td><td>{score(morning)}</td>
-                </tr>)}</tbody>
-            </table>
-        </> : <p>운동한 날과 다음 날 아침에 {area} 통증을 기록하면 점수를 함께 볼 수 있어요.</p>}
-    </section>;
+    return workouts.length ? <>
+        <p>{area} 통증을 기록한 시점별로 모았어요. 점수 변화만으로 원인을 알 수는 없어요.</p>
+        <table>
+            <thead><tr><th scope="col">운동</th><th scope="col">운동 전</th><th scope="col">직후</th><th scope="col">다음 아침</th></tr></thead>
+            <tbody>{workouts.map(({ day, before, after, morning }) => <tr key={day.date}>
+                <th scope="row">{short(day.date)}
+                    {day.activities.map((a, i) => <small key={i}>{a.name} {a.minutes ? duration(a.minutes) : ''}</small>)}
+                </th>
+                <td>{score(before)}</td><td>{score(after)}</td><td>{score(morning)}</td>
+            </tr>)}</tbody>
+        </table>
+    </> : <p>운동한 날과 다음 날 아침에 {area} 통증을 기록하면 점수를 함께 볼 수 있어요.</p>;
 }
 
 function WeeklyContext({ report, rows }: { report: Report; rows: ReturnType<typeof followingDays> }) {
     const symptoms = report.days.filter(d => d.symptoms.length);
-    return <section className="hj-panel hr-table">
-        <h2>전날 활동과 다음 날 컨디션</h2>
+    return <>
         {rows.length ? <table>
             <thead><tr><th scope="col">전날 기록</th><th scope="col">다음 날 수면</th><th scope="col">컨디션</th></tr></thead>
             <tbody>{rows.map(({ day, next }) => <tr key={day.date}>
@@ -157,10 +157,10 @@ function WeeklyContext({ report, rows }: { report: Report; rows: ReturnType<type
             <summary>요일별 근육통과 피로 등 증상 보기</summary>
             {symptoms.map(d => <p key={d.date}>{short(d.date)}　{d.symptoms.join(' · ')}</p>)}
         </details>}
-    </section>;
+    </>;
 }
 
-function AlcoholSummary({ history, date }: Pick<Props, 'history' | 'date'>) {
+function AlcoholSummary({ history, date, children }: Pick<Props, 'history' | 'date'> & {children?: React.ReactNode}) {
     const today = seoulDate();
     const through = weekThrough(date, today);
     const stats = useMemo(() => alcoholStats(history, through), [history, through]);
@@ -171,21 +171,22 @@ function AlcoholSummary({ history, date }: Pick<Props, 'history' | 'date'>) {
         ['다음 날 평균 수면', duration(stats.sleep.mean), stats.sleep.count],
         ['다음 날 평균 컨디션', mark(stats.condition.mean, '/5'), stats.condition.count],
     ] as const;
-    return <section className="hr-alcohol" aria-label="음주 통계">
-        <div className="hj-row">
-            <h3>음주 통계</h3>
-            <span>{short(through)} 기준</span>
+    return <ReportSection icon="alcohol" title="음주 통계"
+        hint={stats.monthMarked ? '최근 30일 ' + stats.monthDays + '일' : '미기록'}>
+        <div className="hr-alcohol">
+            <p>{short(through)} 기준</p>
+            <dl>
+                {items.map(([name, value, count]) => <div key={name}>
+                    <dt>{name}</dt>
+                    <dd data-empty={value === '미기록'}>
+                        {value}{count > 0 && <small>{count}건 기준</small>}
+                    </dd>
+                </div>)}
+            </dl>
+            <p>미기록일은 금주로 세지 않아요.{stats.monthDays > 0 && ' 다음 날 평균은 최근 30일 중 음주 다음 날에 기록한 값만 반영해요.'}</p>
         </div>
-        <dl>
-            {items.map(([name, value, count]) => <div key={name}>
-                <dt>{name}</dt>
-                <dd data-empty={value === '미기록'}>
-                    {value}{count > 0 && <small>{count}건 기준</small>}
-                </dd>
-            </div>)}
-        </dl>
-        <p>미기록일은 금주로 세지 않아요.{stats.monthDays > 0 && ' 다음 날 평균은 최근 30일 중 음주 다음 날에 기록한 값만 반영해요.'}</p>
-    </section>;
+        {children}
+    </ReportSection>;
 }
 
 export function WeeklyReport({ date, history, settings }: Props) {
@@ -206,84 +207,97 @@ export function WeeklyReport({ date, history, settings }: Props) {
             .every(s => s.disabled.includes(key))) return '목표 꺼짐';
         return mark(r[field], '일');
     };
-    const insights: string[] = [];
-    if (now.waterHits) insights.push('물 목표를 ' + now.waterHits + '일 달성했어요.');
-    if (now.proteinHits) insights.push('단백질 목표를 ' + now.proteinHits + '일 달성했어요.');
-    if (compare && now.sleep.count >= 2 && last.sleep.count >= 2) {
-        const diff = Math.round(now.sleep.mean - last.sleep.mean);
-        if (diff) insights.push('지난주보다 평균 수면 시간이 ' + duration(Math.abs(diff)) + (diff > 0 ? ' 늘었어요.' : ' 줄었어요.'));
-    }
     const lunches = now.days.filter(d => {
         const lunch = d.entries.filter(e => e.kind === 'meal').filter(e => e.meal === '점심' && e.status !== '미기록');
         return lunch.length && lunch.every(e => e.status === '결식');
     });
-    if (lunches.length) insights.push('점심을 ' + lunches.length + '번 거른 기록이 있어요.');
     const empty = !now.days.length && (!compare || !last.days.length);
-    return <div className="hr-report">
-        <section className="hj-panel hr-lead">
-            <div className="hj-row">
-                <h2>{rangeLabel(start, end)} 주간 리포트</h2>
-                <label><input type="checkbox" checked={compare} onChange={e => setCompare(e.target.checked)}/> 지난주와 비교</label>
+    return <div className="hr-report hw-report">
+        <HealthWeekSummary {...props} settings={settings} onCompare={setCompare}/>
+        {!empty && <div className="hj-panel hw-tables">
+            <div>
+                <ReportSection icon="meal" title="영양과 생활 습관" expanded>
+                    <Compare {...props} rows={[
+                        ['평균 순수 물', r => mean(r.water, 'mL')], ['물 목표 달성', r => goalResult(r, 'waterHits')],
+                        ['평균 전체 음료', r => mean(r.beverages, 'mL')], ['평균 추정 카페인', r => mean(r.caffeine, 'mg')],
+                        ['평균 단백질', r => mean(r.protein, 'g')], ['단백질 목표 달성', r => goalResult(r, 'proteinHits')],
+                        ['결식', r => r.mealDays ? mark(r.skipped, '회') : '미기록'],
+                        ['평균 야간 수면', r => mean(r.sleep, '분')], ['평균 컨디션', r => mean(r.condition, '/5')],
+                    ]}/>
+                    {lunches.length > 0 && <p>점심을 {lunches.length}번 거른 기록이 있어요.</p>}
+                </ReportSection>
+                <ReportSection icon="body" title="체성분">
+                    <Compare {...props} rows={[
+                        ['평균 체중', r => mean(r.weight, 'kg')], ['최근 골격근량', r => recent(r, 'muscle')],
+                        ['최근 체지방률', r => recent(r, 'fatRate')], ['최근 허리둘레', r => recent(r, 'waist')],
+                    ]}/>
+                    {compare && now.weight.count > 0 && last.weight.count > 0 &&
+                        <p>지난주 대비 평균 체중 {signed(now.weight.mean - last.weight.mean, 'kg')}</p>}
+                </ReportSection>
             </div>
-            {insights.length > 0 && <strong>{insights.join(' ')}</strong>}
-            <p>월요일부터 일요일까지 기록한 날만 평균에 반영해요.{compare && ' 지난주 ' + rangeLabel(last.start, last.end)}</p>
-            <AlcoholSummary history={history} date={date}/>
-            {empty && <p className="hr-blank">이 기간에는 건강 기록이 없어요. 날짜를 바꾸거나 오늘 탭에서 첫 기록을 남겨 보세요.</p>}
-        </section>
-        {!empty && <div className="hr-columns">
-            <Compare {...props} title="영양과 생활 습관" rows={[
-                ['평균 순수 물', r => mean(r.water, 'mL')], ['물 목표 달성', r => goalResult(r, 'waterHits')],
-                ['평균 전체 음료', r => mean(r.beverages, 'mL')], ['평균 추정 카페인', r => mean(r.caffeine, 'mg')],
-                ['평균 단백질', r => mean(r.protein, 'g')], ['단백질 목표 달성', r => goalResult(r, 'proteinHits')],
-                ['결식', r => r.mealDays ? mark(r.skipped, '회') : '미기록'],
-                ['평균 야간 수면', r => mean(r.sleep, '분')], ['평균 컨디션', r => mean(r.condition, '/5')],
-            ]}/>
-            <Compare {...props} title="운동과 휴식" rows={[
-                ['헬스', r => sessions(r, r.gym)], ['배구', r => sessions(r, r.volleyball)], ['농구 지도', r => sessions(r, r.basketball)],
-                ['총운동 시간', r => duration(r.minutes.count ? r.minutes.total : undefined)],
-                ['유산소 시간', r => r.cardio ? duration(r.cardio) : '미기록'],
-                ['완료한 근력 세트', r => r.sets ? mark(r.sets, '세트') : '미기록'],
-                ['기록한 휴식', r => sessions(r, r.rest, '일')],
-            ]}>
-                {(!goals.disabled.includes('gymGoal') || !goals.disabled.includes('volleyballGoal')) && <p>주간 목표　{
-                    [!goals.disabled.includes('gymGoal') && '헬스 ' + goals.gymGoal + '회',
-                    !goals.disabled.includes('volleyballGoal') && '배구 ' + goals.volleyballGoal + '회'].filter(Boolean).join(' · ')}</p>}
-                {!!now.regions.length && <p>완료한 부위별 세트<br/>{now.regions.map(([region, n]) => region + ' ' + n + '세트').join(' · ')}</p>}
-                {now.activeDays > 0 && <details>
-                    <summary>날짜별 운동 보기</summary>
-                    {now.days.filter(d => d.activities.length).map(d =>
-                        <p key={d.date}>{short(d.date)}　{d.activities.map(a => a.name + (a.minutes ? ' ' + duration(a.minutes) : '')).join(' · ')}</p>)}
-                </details>}
-            </Compare>
-            <Compare {...props} title="회복" rows={[
-                ['평균 왼쪽 무릎 통증', r => mean(r.knee, '점')], ['최대 왼쪽 무릎 통증', r => mark(r.kneeMax, '점')],
-                ['평균 왼쪽 발바닥 통증', r => mean(r.leftFoot, '점')], ['평균 오른쪽 발바닥 통증', r => mean(r.rightFoot, '점')],
-            ]}/>
-            <Compare {...props} title="체성분" rows={[
-                ['평균 체중', r => mean(r.weight, 'kg')], ['최근 골격근량', r => recent(r, 'muscle')],
-                ['최근 체지방률', r => recent(r, 'fatRate')], ['최근 허리둘레', r => recent(r, 'waist')],
-            ]}>
-                {compare && now.weight.count > 0 && last.weight.count > 0 &&
-                    <p>지난주 대비 평균 체중 {signed(now.weight.mean - last.weight.mean, 'kg')}</p>}
-            </Compare>
-            {hasAlcohol && <Compare {...props} title="음주 상세 기록" rows={[
-                ['음주한 날', r => drinking(r, r.drank)], ['금주한 날', r => drinking(r, r.sober)],
-                ['추정 순수 알코올', r => r.alcohol.count ? '약 ' + mark(r.alcohol.total, 'g') : '미기록'],
-                ['주종별 섭취량', r => r.drinks.length ? r.drinks.map(([name, ml]) => <div key={name}>{name} {mark(ml, 'mL')}</div>) : '미기록'],
-            ]}>
-                <p>{Number(date.slice(5, 7))}월 음주 일수 {month.some(d => d.drank || d.sober) ? monthCount + '일' : '미기록'}</p>
-            </Compare>}
-            <PainComparison rows={paired} area="왼쪽 무릎"/>
-            <section className="hj-panel hr-table">
-                <h2>야간 수면</h2>
-                <TrendChart daily title="야간 수면" start={start} end={end} series={now.days.map(d => ({ date: d.date, value: d.sleep }))}
-                    unit="분" goal={goals.disabled.includes('sleepGoal') ? [] : [goals.sleepGoal]}/>
-                <h2>컨디션</h2>
-                <TrendChart daily title="컨디션" start={start} end={end} series={now.days.map(d => ({ date: d.date, value: d.condition }))}
-                    unit="/5" limits={[1, 5]}/>
-            </section>
-            <WeeklyContext report={now} rows={paired}/>
+            <div>
+                <ReportSection icon="exercise" title="운동과 휴식" expanded>
+                    <Compare {...props} rows={[
+                        ['헬스', r => sessions(r, r.gym)], ['배구', r => sessions(r, r.volleyball)], ['농구 지도', r => sessions(r, r.basketball)],
+                        ['총운동 시간', r => duration(r.minutes.count ? r.minutes.total : undefined)],
+                        ['유산소 시간', r => r.cardio ? duration(r.cardio) : '미기록'],
+                        ['완료한 근력 세트', r => r.sets ? mark(r.sets, '세트') : '미기록'],
+                        ['기록한 휴식', r => sessions(r, r.rest, '일')],
+                    ]}/>
+                    {(!goals.disabled.includes('gymGoal') || !goals.disabled.includes('volleyballGoal')) && <p>주간 목표　{
+                        [!goals.disabled.includes('gymGoal') && '헬스 ' + goals.gymGoal + '회',
+                        !goals.disabled.includes('volleyballGoal') && '배구 ' + goals.volleyballGoal + '회'].filter(Boolean).join(' · ')}</p>}
+                    {!!now.regions.length && <p>부위별 세트　{now.regions.map(([region, n]) => region + ' ' + n + '세트').join(' · ')}</p>}
+                    {now.activeDays > 0 && <details>
+                        <summary>날짜별 운동 보기</summary>
+                        {now.days.filter(d => d.activities.length).map(d =>
+                            <p key={d.date}>{short(d.date)}　{d.activities.map(a => a.name + (a.minutes ? ' ' + duration(a.minutes) : '')).join(' · ')}</p>)}
+                    </details>}
+                </ReportSection>
+                <ReportSection icon="pain" title="회복">
+                    <Compare {...props} rows={[
+                        ['평균 왼쪽 무릎 통증', r => mean(r.knee, '점')], ['최대 왼쪽 무릎 통증', r => mark(r.kneeMax, '점')],
+                        ['평균 왼쪽 발바닥 통증', r => mean(r.leftFoot, '점')], ['평균 오른쪽 발바닥 통증', r => mean(r.rightFoot, '점')],
+                    ]}/>
+                </ReportSection>
+            </div>
         </div>}
+        <div className="hj-panel hw-more">
+            {!empty && <>
+                <ReportSection icon="sleep" title="수면과 컨디션 변화">
+                    <div className="hw-charts">
+                        <section>
+                            <h3>야간 수면</h3>
+                            <TrendChart daily title="야간 수면" start={start} end={end}
+                                series={now.days.map(d => ({ date: d.date, value: d.sleep }))}
+                                unit="분" goal={goals.disabled.includes('sleepGoal') ? [] : [goals.sleepGoal]}/>
+                        </section>
+                        <section>
+                            <h3>컨디션</h3>
+                            <TrendChart daily title="컨디션" start={start} end={end}
+                                series={now.days.map(d => ({ date: d.date, value: d.condition }))}
+                                unit="/5" limits={[1, 5]}/>
+                        </section>
+                    </div>
+                </ReportSection>
+                <ReportSection icon="coffee" title="전날 활동과 다음 날 컨디션">
+                    <WeeklyContext report={now} rows={paired}/>
+                </ReportSection>
+                <ReportSection icon="pain" title="운동 전후와 다음 날 아침">
+                    <PainComparison rows={paired} area="왼쪽 무릎"/>
+                </ReportSection>
+            </>}
+            <AlcoholSummary history={history} date={date}>
+                {hasAlcohol && <>
+                    <Compare {...props} rows={[
+                        ['음주한 날', r => drinking(r, r.drank)], ['금주한 날', r => drinking(r, r.sober)],
+                        ['추정 순수 알코올', r => r.alcohol.count ? '약 ' + mark(r.alcohol.total, 'g') : '미기록'],
+                        ['주종별 섭취량', r => r.drinks.length ? r.drinks.map(([name, ml]) => <div key={name}>{name} {mark(ml, 'mL')}</div>) : '미기록'],
+                    ]}/>
+                    <p>{Number(date.slice(5, 7))}월 음주 일수 {month.some(d => d.drank || d.sober) ? monthCount + '일' : '미기록'}</p>
+                </>}
+            </AlcoholSummary>
+        </div>
     </div>;
 }
 
@@ -319,7 +333,10 @@ export function PainReport({ date, history, settings, open }: Props) {
                 daily series={series} unit="점" limits={[0, 10]}/>
         </section>
         <div className="hr-columns">
-            <PainComparison area={area} rows={followingDays(history, start, date, area)}/>
+            <section className="hj-panel hr-table">
+                <h2>운동 전후와 다음 날 아침</h2>
+                <PainComparison area={area} rows={followingDays(history, start, date, area)}/>
+            </section>
             <section className="hj-panel hr-entries">
                 <h2>{area} 상세 기록</h2>
                 {observations.length ? observations.map(e => <button key={e.date + e.id} onClick={() => open(e, e.id, e.date)}>

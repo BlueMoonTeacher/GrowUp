@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { defaultHealthSettings as settings, weekStart, weekThrough, shiftDay, updateSettings } from './healthLog.ts';
-import { alcoholStats, duration, durationParts, followingDays, healthCopy, healthMetadata, sectionKeys, summarizePeriod, waterByTime } from './healthReports.ts';
+import { alcoholStats, duration, durationParts, followingDays, healthCopy, healthMetadata, sectionKeys, summarizePeriod, waterByTime, weeklyMeasures } from './healthReports.ts';
 
 const first = '2026-12-28';
 const second = '2026-12-29';
@@ -37,6 +37,23 @@ test('weekly totals run through Sunday for past weeks and through today in a cur
     assert.equal(weekThrough(first, second), second);
     assert.equal(weekThrough(first, end), end);
     assert.equal(weekThrough(second, shiftDay(end, 3)), end);
+});
+
+test('weekly grid keeps weekday alignment, dated goals, zeroes and unrecorded days across years', () => {
+    const thursday = shiftDay(first, 3);
+    const changed = updateSettings(settings, {waterGoal: 500, disabled: ['proteinGoal']}, thursday);
+    const history = [water, {...water, date: thursday}, {...shake, protein: 0},
+        sleep(second, {bed: '22:00', wake: '05:30'}), {...coffee, date: second}, {...shake, date: thursday}];
+    const report = summarizePeriod(history, changed, first, end);
+    const week = weeklyMeasures(report, changed, '2027-01-01');
+    assert.deepEqual(week.map(d => d.water.state), ['below','missing','missing','met','missing','future','future']);
+    assert.equal(week[6].date, end);
+    assert.equal(week[1].sleep.state, 'met');
+    assert.equal(week[0].protein.value, 0);
+    assert.equal(week[0].protein.state, 'below');
+    assert.equal(week[3].protein.state, 'off');
+    assert.equal(week[3].protein.value, 24);
+    assert.equal(week.filter(d => d.water.state === 'met').length, report.waterHits);
 });
 
 test('alcohol counts distinct dates from Monday and in the inclusive trailing 30 days, not future dates', () => {

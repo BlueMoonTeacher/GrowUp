@@ -18,9 +18,8 @@
   font-size:max(1rem,.95em);min-height:var(--control-height);max-width:100%;padding:0 10px;font-weight:600
 }
 .hr-filters input[type=number]{width:6em}
-.hr-alcohol{border-top:1px solid var(--rule);padding-top:12px;container-type:inline-size}
-.hr-alcohol h3{font-size:1.02em;font-weight:750}
-.hr-alcohol .hj-row span,.hr-alcohol dd small,.hr-alcohol p{font-size:max(.875rem,.86em);font-weight:500;color:var(--muted)}
+.hr-alcohol{container-type:inline-size}
+.hr-alcohol dd small,.hr-alcohol p{font-size:max(.875rem,.86em);font-weight:500;color:var(--muted)}
 .hr-alcohol dl{display:grid;grid-template-columns:repeat(3,minmax(0,1fr)) repeat(2,minmax(0,1.25fr));margin:12px 0;gap:10px}
 .hr-alcohol dl>div+div{border-left:1px solid var(--rule);padding-left:clamp(12px,2cqw,26px)}
 .hr-alcohol dt{font-size:.93em;color:var(--muted)}

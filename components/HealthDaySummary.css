@@ -1,54 +1,6 @@
-.hj-day-summary {
-    container: day-summary / inline-size;
-    font-variant-numeric: tabular-nums;
-    --summary-gap: clamp(16px, 2vw, 30px);
-}
 .hj-day-summary > .hj-row { margin-block: -.4em .65em; flex-wrap: wrap; gap: 0 .4em; }
 .hj-day-summary .hj-text { margin-left: auto; gap: .2em; min-height: 42px; }
 .hj-day-summary > p { padding-bottom: 1em; color: var(--muted); }
-.hj-day-summary dl {
-    display: grid;
-    grid-template-columns: repeat(4, minmax(0, 1fr));
-    margin: .35em 0 1.25em;
-}
-.hj-day-summary dl > div {
-    display: grid;
-    align-content: center;
-    position: relative;
-    padding-left: 3.1em;
-    min-height: 3.7em;
-}
-.hj-day-summary dl > div + div {
-    padding-left: calc(3.1em + var(--summary-gap));
-    border-left: 1px solid var(--rule);
-}
-.hj-day-summary dt { color: var(--muted); font-size: .95em; font-weight: 620; }
-.hj-day-summary dt .hj-symbol {
-    position: absolute;
-    left: var(--summary-gap);
-    top: 50%;
-    transform: translateY(-50%);
-    width: 2.2em;
-    height: 2.2em;
-    stroke-width: 1.65;
-}
-.hj-day-summary dl > div:first-child .hj-symbol { left: 0; color: var(--pond); }
-.hj-day-summary dd {
-    display: flex;
-    align-items: center;
-    flex-wrap: wrap;
-    gap: 0 .22em;
-    font-size: 1.65em;
-    line-height: 1.25;
-    letter-spacing: -.035em;
-    font-weight: 750;
-    min-height: 1.25em;
-}
-.hj-day-summary dd > span { white-space: nowrap; }
-.hj-day-summary small { margin-left: .23em; font-size: .9em; font-weight: 550; color: var(--muted); }
-.hj-day-summary dd small { font-size: .58em; letter-spacing: -.01em; }
-.hj-day-summary .hj-unlogged { color: var(--muted); font-weight: 500; }
-.hj-day-summary dd .hj-unlogged { font-size: .7em; }
 .hj-day-detail {
     border-top: 1px solid var(--rule);
     display: grid;
@@ -114,39 +66,28 @@
 .hj-hour-track > span { display: block; height: 100%; background: #19839c; border-radius: inherit; }
 .hj-water-hours strong { text-align: right; color: var(--ink); font-weight: 700; }
 .hj-hour-share { text-align: right; font-size: .92em; color: var(--pond); }
-@container day-summary (max-width: 54em) {
+@container summary-panel (max-width: 54em) {
     .hj-day-detail { grid-template-columns: minmax(0,1fr); }
     .hj-day-detail details:first-child:not(:only-child) { padding: 0 0 .45em; }
     .hj-day-detail details + details { padding: .4em 0 0; border-left: 0; border-top: 1px solid var(--rule); }
 }
-@container day-summary (max-width: 46em) {
-    .hj-day-summary dl { grid-template-columns: repeat(2, minmax(0,1fr)); row-gap: 1em; }
-    .hj-day-summary dl > div:nth-child(odd) { border: 0; padding-left: 3.1em; }
-    .hj-day-summary dl > div:nth-child(odd) .hj-symbol { left: 0; }
-}
-@container day-summary (max-width: 32em) {
-    .hj-day-summary dl { margin-bottom: 1em; }
-    .hj-day-summary dl > div:nth-child(n) { padding: 0; min-height: 0; align-content: start; }
-    .hj-day-summary dl > div:nth-child(even) { padding-left: 1em; }
-    .hj-day-summary dt { display: flex; align-items: center; gap: .35em; font-size: .9em; }
-    .hj-day-summary dt .hj-symbol { position: static; transform: none; width: 1.5em; height: 1.5em; }
-    .hj-day-summary dd { font-size: 1.4em; margin-top: .18em; }
+@container summary-panel (max-width: 32em) {
     .hj-day-detail summary { gap: .35em; font-size: .95em; }
     .hj-day-detail th, .hj-day-detail td { padding-inline: .4em; }
     .hj-day-detail table, .hj-water-hours { font-size: max(.875rem, .9em); }
     .hj-water-hours li { grid-template-columns: 5em minmax(0,1fr) 5.5em 2.8em; gap: .45em; }
 }
-@container day-summary (max-width: 22em) {
+@container summary-panel (max-width: 22em) {
     .hj-day-summary > .hj-row h2 { font-size: 1.05em; }
     .hj-day-summary .hj-text { font-size: .88em; }
     .hj-day-detail th, .hj-day-detail td { padding-inline: .23em; }
 }
-@container day-summary (max-width: 19em) {
+@container summary-panel (max-width: 19em) {
     .hj-day-detail summary span, .hj-hour-share { display: none; }
     .hj-day-detail summary::after { margin-left: auto; }
     .hj-water-hours li { grid-template-columns: 5em minmax(0,1fr) 5.5em; }
 }
-@container day-summary (max-width: 16em) {
+@container summary-panel (max-width: 16em) {
     .hj-day-detail table { font-size: max(.875rem, .8em); }
 }
 @media (prefers-reduced-motion: no-preference) {

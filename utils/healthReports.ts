@@ -81,7 +81,7 @@ export function waterByTime(entries: HealthEntry[]) {
 
 export function healthDay(date: string, entries: HealthEntry[]) {
     const exercise = entries.filter(e => e.kind === 'exercise').filter(exerciseHasWork)
-        .map(e => ({ ...exerciseStats(e), name: e.name, time: e.time }));
+        .map(e => ({ ...exerciseStats(e), name: e.name, otherName: e.otherName, time: e.time }));
     const activities = exercise.filter(e => !e.rest);
     const water = measure(entries.filter(e => e.kind === 'water').map(e => e.ml));
     const sleeps = entries.filter(e => e.kind === 'sleep');
@@ -177,6 +177,27 @@ export function summarizePeriod(history: HealthEntry[], settings: HealthSettings
     };
 }
 export type Report = ReturnType<typeof summarizePeriod>;
+
+export function exerciseBreakdown(report: Report) {
+    const byActivity = new Map<string, number>();
+    const days = Array.from({ length: report.length }, (_, index) => {
+        const date = shiftDay(report.start, index);
+        const day = report.days.find(item => item.date === date);
+        let minutes = 0;
+        for (const activity of day?.activities ?? []) {
+            if (!activity.minutes) continue;
+            const name = activity.gym ? '헬스' : activity.otherName || activity.name;
+            minutes += activity.minutes;
+            byActivity.set(name, (byActivity.get(name) ?? 0) + activity.minutes);
+        }
+        const sets = day?.activities.reduce((total, item) => total + item.sets, 0);
+        const status = day?.activities.length ? '운동' : day?.exercise.some(item => item.rest) ? '휴식'
+            : day?.entries.some(entry => entry.kind === 'exercise') ? '예정' : '미기록';
+        return { date, minutes: minutes || undefined, sets: sets || undefined, status };
+    });
+    const descending = (a: [string, number], b: [string, number]) => b[1] - a[1];
+    return { days, times: Array.from(byActivity).sort(descending), sets: [...report.regions].sort(descending) };
+}
 
 // Report.days is sparse. Keep every weekday in place, even in a partial week.
 export function weeklyMeasures(report: Report, settings: HealthSettings, today: string) {

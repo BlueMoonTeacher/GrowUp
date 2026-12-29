@@ -517,7 +517,7 @@ export default function HealthJournal({ uid, imageModel, school }: { uid: string
                         {tab === 1 ? (
                             <WeeklyReport {...report} />
                         ) : tab === 2 ? (
-                            <ExerciseJournal {...report} />
+                            <ExerciseJournal {...report} recent={recent} />
                         ) : tab === 3 ? (
                             <BodyReport {...report} key={imported?.at} initialMetric={imported?.metric}
                                 onImport={() => setImporting(true)} busy={saving} saveSettings={saveSettings} />

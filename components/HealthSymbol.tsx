@@ -24,6 +24,32 @@ const shapes = {
         <rect fill="#abdfc5" x="19.5" y="7" width="5.5" height="16" rx="2"/>
         <path d="M2 12v6m26-6v6"/>
     </g>,
+    activeDays: <>
+        <rect x="3.5" y="5.5" width="23" height="21" rx="4" fill="#e5f7fb"/>
+        <path d="M4 11h22M9 3v5m12-5v5"/>
+        <path d="m10 18 3.2 3.2L20 15" strokeWidth="2.4"/>
+    </>,
+    stopwatch: <>
+        <circle cx="15" cy="17" r="10.5" fill="#fff4d7"/>
+        <path d="M12 2.5h6M15 3v3m8 3 2-2M15 11v6l4 2"/>
+    </>,
+    cardio: <>
+        <path d="M3 17 5 8c.4-1.6 1.8-1.7 2.6-.5 2.5 3.9 4.5 4 7.6 1.3l5.4 6c1.6 1.8 6.4 1.2 6.4 5.2v2a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z" fill="#dddffb"/>
+        <path d="M3 18c6 0 9 3 15 3h9M16.8 11l-2.4 2.2M20 14l-2.4 2.2"/>
+    </>,
+    volleyball: <>
+        <circle cx="15" cy="15" r="12" fill="#fff"/>
+        <path d="M15 15c-5.7-.3-9.1-1.9-11-5.1A12 12 0 0 1 17 3.2C20 7 17.8 12 15 15Z" fill="#fde39b" stroke="none"/>
+        <path d="M15 15c4.3-5.7 3.6-9 2-11.8M15 15c4 1.2 8 4.4 8.6 8.3M15 15c-4.2 3.5-7.7 3.4-11.5 3.3M4 10c5 5 12 4 13 4M9 5c1 3 4 5 8 5M7 24c10-1 13-6 13-6M22 6c1.8 3.3 1 7.9-1.2 11.8" strokeWidth="1.45"/>
+    </>,
+    basketball: <>
+        <circle cx="15" cy="15" r="12" fill="#ffd2a2"/>
+        <path d="m6.5 6.5 17 17m0-17-17 17M3.3 12A12 12 0 0 1 12 26.7M18 3.3A12 12 0 0 0 26.7 18" strokeWidth="1.5"/>
+    </>,
+    rest: <>
+        <path d="M15 24c-7 0-11-5-11-11 5 0 9 2 11 7 2-5 6-7 11-7 0 6-4 11-11 11Z" fill="#b8e6d2"/>
+        <path d="M10 14c0-4 2-7 5-10 3 3 5 6 5 10m-5 6v4"/>
+    </>,
     meal: <>
         <path d="M6 14a5 5 0 0 1 4.7-5 5.7 5.7 0 0 1 9.5.5A4.4 4.4 0 0 1 25 14" fill="white"/>
         <path d="M3 14h24c-.6 6.9-5.5 11-12 11S3.7 21 3 14Z" fill="#ace1c9"/>
@@ -50,7 +76,8 @@ const shapes = {
         <path d="M9 10q6-4 12 0l-3 5h-6Z" fill="white"/>
         <path d="m15 15 2-4"/>
     </>
-} satisfies Record<HealthInput['kind'] | 'protein' | 'beverages', React.ReactNode>;
+} satisfies Record<HealthInput['kind'] | 'protein' | 'beverages' | 'activeDays' | 'stopwatch' | 'cardio' |
+    'volleyball' | 'basketball' | 'rest', React.ReactNode>;
 
 export default function HealthSymbol({name}: {name: keyof typeof shapes}) {
     return <svg className="hj-symbol" viewBox="0 0 30 30" aria-hidden="true" focusable="false"

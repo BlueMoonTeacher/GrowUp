@@ -1,5 +1,8 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { seoulTime, type HealthEntry, type HealthSettings } from '../utils/healthLog';
+import { valueText, type Report } from '../utils/healthReports';
+import HealthSymbol from './HealthSymbol';
+import HealthExerciseSummary from './HealthExerciseSummary';
 import {
     activities, cardioSummary, coachingLevels, combinedCardio, conditions, defaultLibrary, elapsedMinutes,
     exerciseHasWork, exerciseStats, exerciseSummary, intensities, modes, plannedMovement,
@@ -452,70 +455,110 @@ function VolleyballTrend({ records }: { records: Session[] }) {
     const [choice, setChoice] = useState('전체 만족도');
     const skill = available.includes(choice) ? choice : available[0];
     const points = records.filter(e => e.scores?.[skill] !== undefined).slice(0, 8).reverse();
-    return <section className="hj-panel ex-trend">
+    const mean = points.length && points.reduce((sum, e) => sum + e.scores![skill], 0) / points.length;
+    return <section className="hj-panel ex-trend" data-empty={!points.length}>
         <div className="ex-line">
-            <h2>배구 경기력 변화</h2>
+            <h2><HealthSymbol name="volleyball"/>배구 경기력 변화</h2>
             {available.length > 0 && <select aria-label="경기력 평가 항목" value={skill} onChange={e => setChoice(e.target.value)}>
                 {available.map(name => <option key={name}>{name}</option>)}
             </select>}
         </div>
         {points.length ? <>
-            <p>선택한 날까지 최근 {points.length}회 · 5점 만점</p>
-            <ol className="ex-bars" aria-label={skill + ' 기록'}>
+            <div className="ej-score">
+                <span>최근 {points.length}회 평균</span><strong>{valueText(mean)}<small> / 5점</small></strong>
+                <span>최근 평가 <b>{points[points.length - 1].scores![skill]}점</b></span>
+            </div>
+            <ol className="ej-ratings" aria-label={skill + ' 기록'}>
                 {points.map(e => <li key={e.date + e.id}>
-                    <time dateTime={e.date}>{e.date.slice(5).replace('-', '/')} {e.time}</time>
-                    <span aria-hidden="true"><span style={{ width: (e.scores![skill] * 20) + '%' }}/></span>
+                    <time dateTime={e.date + 'T' + e.time} title={e.date}>{e.date.slice(5).replace('-', '.')} <span>{e.time}</span></time>
+                    <span aria-hidden="true">
+                        {[1, 2, 3, 4, 5].map(n => <i key={n} data-filled={n <= e.scores![skill]}/>)}
+                    </span>
                     <strong>{e.scores![skill]}점</strong>
                 </li>)}
             </ol>
-        </> : <p>배구 기록에서 경기력을 평가하면 항목별로 점수 변화를 볼 수 있어요.</p>}
+        </> : <p>배구 기록에서 경기력을 평가하면 항목별 점수 변화를 볼 수 있어요.</p>}
     </section>;
 }
 
-export function ExerciseJournal({ date, history, open }: {
-    date: string; history: HealthEntry[]; open: (entry: ExerciseInput, id?: string, date?: string) => void;
+function RecordContents({ entry }: { entry: Session }) {
+    const moves = entry.moves?.filter(move => move.sets.some(set => set.done));
+    if (!moves?.length) return <p>{exerciseSummary(entry)}</p>;
+    const cardio = combinedCardio(moves);
+    return <>
+        <p>{exerciseSummary({ ...entry, minutes: exerciseStats(entry).minutes, moves: undefined })}</p>
+        {moves.map((move, index) => {
+            const completed = move.sets.filter(set => set.done);
+            return <div key={index} className="ej-movement">
+                <strong>{move.name}</strong>
+                <span>{move.mode === 'cardio' ? cardioSummary(completed) : completed.length + '세트'}</span>
+                <ol>{completed.map((set, i) => <li key={i}>
+                    <span>{i + 1}{move.mode === 'cardio' ? '구간' : '세트'}</span>
+                    <span>{setSummary(move.mode, set)}</span>
+                </li>)}</ol>
+            </div>;
+        })}
+        {cardio && <strong>유산소 합계 {cardio}</strong>}
+    </>;
+}
+
+function ExerciseRecord({ entry, edit }: { entry: Session; edit: () => void }) {
+    const { minutes, sets, regions, rest, volleyball, basketball, cardio } = exerciseStats(entry);
+    const planned = !exerciseHasWork(entry);
+    const icon = rest ? 'rest' : volleyball ? 'volleyball' : basketball ? 'basketball'
+        : cardio && !sets ? 'cardio' : 'exercise';
+    const detail = volleyball ? entry.positions?.join(' · ') : basketball ? entry.coaching :
+        Object.keys(regions).join(' · ') || entry.intensity;
+    const amount = !planned && (volleyball && entry.games != null ? entry.games + '세트' : sets ? sets + '세트' : '');
+    return <details className="ex-record">
+        <summary>
+            <time dateTime={entry.date + 'T' + entry.time}>{entry.date.replaceAll('-', '.')}<span>{entry.time}</span></time>
+            <HealthSymbol name={icon}/>
+            <span className="ej-name">
+                <strong>{entry.otherName || entry.name}</strong>
+                {detail && <span>{detail}</span>}
+            </span>
+            <span className="ej-amount">
+                {planned ? '예정' : minutes ? <strong>{valueText(minutes, '분')}</strong> : null}
+                {amount && <span>{amount}</span>}
+            </span>
+        </summary>
+        <div className="ej-detail">
+            <RecordContents entry={entry}/>
+            <button type="button" className="work-button" onClick={edit}>기록 수정</button>
+        </div>
+    </details>;
+}
+
+export function ExerciseJournal({ date, history, recent, open }: {
+    date: string; history: HealthEntry[]; recent: Report;
+    open: (entry: ExerciseInput, id?: string, date?: string) => void;
 }) {
     const records = useMemo(() => sessions(history, date), [history, date]);
     const [limit, setLimit] = useState(8);
     const [filter, setFilter] = useState('');
-    const visible = records.filter(e => !filter || e.name === filter);
+    const names = [...new Set(records.map(e => e.name))];
+    const selected = names.includes(filter) ? filter : '';
+    const visible = selected ? records.filter(e => e.name === selected) : records;
     const start = (name: string, minutes = 0) => {
         open({ kind: 'exercise', name, minutes, note: '', time: seoulTime() }, undefined, date);
     };
     return <div className="ex-journal">
-        <section className="hj-panel ex-history">
+        <HealthExerciseSummary recent={recent} hasRecords={!!records.length} start={start}/>
+        {!!records.length && <section className="hj-panel ex-history">
             <div className="ex-line">
-                <h2>운동 일지</h2>
-                {records.length > 0 && <select aria-label="운동 종류로 보기" value={filter}
+                <h2>운동과 휴식 기록</h2>
+                <select aria-label="운동 종류로 보기" value={selected}
                     onChange={e => { setFilter(e.target.value); setLimit(8); }}>
                     <option value="">모든 운동</option>
-                    {[...new Set(records.map(e => e.name))].map(name => <option key={name}>{name}</option>)}
-                </select>}
+                    {names.map(name => <option key={name}>{name}</option>)}
+                </select>
             </div>
-            <div className="ex-actions">
-                <button type="button" className="work-primary" onClick={() => start('헬스')}>운동 기록</button>
-                <button type="button" className="work-button" onClick={() => start('배구')}>배구</button>
-                <button type="button" className="work-button" onClick={() => start('농구 지도', 40)}>농구 지도 40분</button>
-                <button type="button" className="work-button" onClick={() => start('휴식')}>휴식</button>
-            </div>
-            <p>{date}까지의 운동과 휴식</p>
-            {visible.length ? visible.slice(0, limit).map(entry => {
-                const { minutes, sets } = exerciseStats(entry);
-                return <details key={entry.date + entry.id} className="ex-record">
-                    <summary>
-                        <time dateTime={entry.date + 'T' + entry.time}>{entry.date}　{entry.time}</time>
-                        <span className="ex-overview">
-                            <strong>{entry.otherName || entry.name}</strong>
-                            <span>{!exerciseHasWork(entry) ? '예정' : [minutes ? +minutes.toFixed(2) + '분' : '',
-                                sets ? sets + '세트' : ''].filter(Boolean).join(' · ')}</span>
-                        </span>
-                    </summary>
-                    <p>{exerciseSummary(entry)}</p>
-                    <button type="button" className="work-button" onClick={() => open(entry, entry.id, entry.date)}>기록 수정</button>
-                </details>;
-            }) : <p className="hj-empty">운동이나 휴식을 기록하면 이곳에서 지난 기록을 다시 볼 수 있어요.</p>}
+            {visible.slice(0, limit).map(entry =>
+                <ExerciseRecord key={entry.date + entry.id} entry={entry} edit={() => open(entry, entry.id, entry.date)}/>
+            )}
             {visible.length > limit && <button type="button" className="work-button" onClick={() => setLimit(limit + 8)}>이전 기록 더 보기</button>}
-        </section>
-        <VolleyballTrend records={records.filter(e => e.name === '배구')}/>
+        </section>}
+        {!!records.length && <VolleyballTrend records={records.filter(e => e.name === '배구')}/>}
     </div>;
 }

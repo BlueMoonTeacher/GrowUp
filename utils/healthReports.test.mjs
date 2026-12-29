@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { defaultHealthSettings as settings, weekStart, weekThrough, shiftDay, updateSettings } from './healthLog.ts';
-import { alcoholStats, duration, durationParts, followingDays, healthCopy, healthMetadata, sectionKeys, summarizePeriod, waterByTime, weeklyMeasures } from './healthReports.ts';
+import { alcoholStats, duration, durationParts, exerciseBreakdown, followingDays, healthCopy, healthMetadata, sectionKeys, summarizePeriod, waterByTime, weeklyMeasures } from './healthReports.ts';
 
 const first = '2026-12-28';
 const second = '2026-12-29';
@@ -37,6 +37,32 @@ test('weekly totals run through Sunday for past weeks and through today in a cur
     assert.equal(weekThrough(first, second), second);
     assert.equal(weekThrough(first, end), end);
     assert.equal(weekThrough(second, shiftDay(end, 3)), end);
+});
+
+test('exercise breakdown sums sessions once, preserving rest, unmeasured, planned and missing days', () => {
+    const gym = {kind: 'exercise', name: '근력 운동', minutes: 45, moves: [
+        {region: '등', name: '랫풀다운', mode: 'weight', sets: [{done:true}, {done:false}]},
+        {region: '팔', name: '컬', mode: 'reps', sets: [{done:true}, {done:true}]},
+        {region: '유산소', name: '걷기', mode: 'cardio', sets: [{done:true, duration:15}]},
+    ]};
+    const history = [
+        workout, make(first, gym), make(second, {kind: 'exercise', name: '휴식', minutes: 0}),
+        make(shiftDay(first, 2), {...gym, moves:[{...gym.moves[0], sets:[{done:false}]}]}),
+        make(shiftDay(first, 3), {...gym, name: '헬스', minutes: 0, moves: []}),
+        make(shiftDay(first, 5), {kind: 'exercise', name:'기타 운동', otherName:'수영', minutes:30}),
+        make(end, {...gym, name: '헬스', minutes: 10}),
+        {...workout, date: shiftDay(end, 1)},
+    ];
+    const report = summarizePeriod(history, settings, first, end);
+    const weekly = exerciseBreakdown(report);
+    assert.equal(report.activeDays, 4);
+    assert.equal(report.cardio, 30);
+    assert.deepEqual(weekly.days.map(d => d.status), ['운동','휴식','예정','운동','미기록','운동','운동']);
+    assert.deepEqual(weekly.days.map(d => d.minutes), [135,undefined,undefined,undefined,undefined,30,10]);
+    assert.deepEqual(weekly.days.map(d => d.sets), [3,undefined,undefined,undefined,undefined,undefined,3]);
+    assert.deepEqual(weekly.times, [['배구',90],['헬스',55],['수영',30]]);
+    assert.deepEqual(weekly.sets, [['팔',4],['등',2]]);
+    assert.equal(weekly.times.reduce((n, [,time]) => n + time, 0), report.minutes.total);
 });
 
 test('weekly grid keeps weekday alignment, dated goals, zeroes and unrecorded days across years', () => {

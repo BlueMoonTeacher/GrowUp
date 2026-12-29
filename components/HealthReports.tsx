@@ -1,14 +1,15 @@
 import React, { useMemo, useRef, useState } from 'react';
 import { goalsAt, seoulDate, seoulTime, shiftDay, weekStart, weekThrough, type HealthEntry, type HealthInput, type HealthSettings } from '../utils/healthLog';
-import { dailySummary, defaultDaily, painAreas } from '../utils/healthDaily';
+import { defaultDaily, painAreas } from '../utils/healthDaily';
 import { isScheduleDate } from '../utils/scheduleRange';
 import {
-    alcoholStats, bodyMetrics, dailySeries, duration, followingDays, healthCopy, measure, periodLength, sections,
+    alcoholStats, bodyMetrics, dailySeries, duration, followingDays, healthCopy, painBreakdown, periodLength, sections,
     sectionKeys, summarizePeriod, valueText, type Metric, type Report, type Section,
 } from '../utils/healthReports';
 import './HealthReports.css';
 import HealthSymbol from './HealthSymbol';
 import HealthWeekSummary from './HealthWeekSummary';
+import { PainAreas, PainHistory, PainMetrics } from './HealthPainSummary';
 
 type Props = {
     date: string;
@@ -24,10 +25,10 @@ const signed = (value: number, unit: string) => (value > 0 ? '+' : '') + mark(va
 type Dot = { date: string; time?: string; value?: number };
 type ChartProps = {
     title: string; start: string; end: string; series: Dot[]; unit: string;
-    limits?: [number, number]; goal?: number[]; daily?: boolean;
+    limits?: [number, number]; goal?: number[]; daily?: boolean; showScores?: boolean;
 };
 
-function TrendChart({ title, start, end, series, unit, limits, goal = [], daily }: ChartProps) {
+function TrendChart({ title, start, end, series, unit, limits, goal = [], daily, showScores }: ChartProps) {
     const [cursor, setCursor] = useState<number>();
     const points = series.filter(d => d.value != null);
     if (!points.length) return <p className="hr-blank">이 기간에 기록한 {title} 수치가 없어요.</p>;
@@ -59,17 +60,21 @@ function TrendChart({ title, start, end, series, unit, limits, goal = [], daily 
         setCursor(coords.reduce((nearest, dot, i) =>
             Math.abs(x - dot.x) < Math.abs(x - coords[nearest].x) ? i : nearest, 0));
     }
-    return <figure className="hr-chart">
+    return <figure className="hr-chart" data-week={week}>
         <figcaption>
-            <span>{current.date} {current.time}</span><strong>{format(current.value)}</strong>
+            {showScores && <h3>날짜별 평균 <small>(점)</small></h3>}
+            <span>{showScores ? short(current.date) : current.date} {current.time}</span><strong>{format(current.value)}</strong>
             {goal.length > 0 && <span>목표 {goal.map(format).join(' ~ ')}</span>}
         </figcaption>
         <div className="hr-scale">
-            <span>{format(max)}</span><span>{format(min)}</span>
+            <span>{showScores ? max : format(max)}</span><span>{showScores ? min : format(min)}</span>
+            {showScores && <span className="hp-middle">{(max + min) / 2}</span>}
             <div className="hr-plot" role="slider" tabIndex={0} aria-label={title + ' 변화'}
                 aria-valuemin={1} aria-valuemax={coords.length} aria-valuenow={coords.indexOf(current) + 1}
                 aria-valuetext={current.date + ' ' + format(current.value)}
-                onPointerDown={inspect} onPointerMove={inspect} onKeyDown={e => {
+                onPointerDown={inspect} onPointerMove={inspect}
+                onPointerLeave={e => { if (showScores && e.pointerType === 'mouse') setCursor(undefined); }}
+                onKeyDown={e => {
                     const i = coords.indexOf(current);
                     const index = { ArrowLeft: i - 1, ArrowDown: i - 1, ArrowRight: i + 1, ArrowUp: i + 1, Home: 0, End: coords.length - 1 }[e.key];
                     if (index != null) {
@@ -84,10 +89,12 @@ function TrendChart({ title, start, end, series, unit, limits, goal = [], daily 
                         stroke="#687e73" strokeDasharray="5 4" vectorEffect="non-scaling-stroke"/>)}
                     <path d={line} fill="none" stroke="currentColor" strokeWidth="2.4" vectorEffect="non-scaling-stroke"/>
                 </svg>
-                {coords.map((dot, i) => <i key={i} data-current={current === dot} style={{ top: dot.y + '%', left: dot.x + '%' }}/>)}
+                {coords.map((dot, i) => <i key={i} data-current={current === dot}
+                    data-label={showScores && week ? valueText(dot.value) : undefined}
+                    style={{ top: dot.y + '%', left: dot.x + '%' }}/>)}
             </div>
             <div className="hr-axis">{labels.map((label, i) =>
-                <span key={i}>{week ? '일월화수목금토'[new Date(label).getUTCDay()] :
+                <span key={i}>{showScores && week && <b>{Number(label.slice(-2))}일 </b>}{week ? '일월화수목금토'[new Date(label).getUTCDay()] :
                     crossYear ? label.slice(2).replaceAll('-', '.') : short(label)}</span>)}</div>
         </div>
     </figure>;
@@ -124,8 +131,12 @@ function Compare({ now, previous, rows }: { now: Report; previous?: Report; rows
     </table>;
 }
 
+function hasWorkoutScores(row: ReturnType<typeof followingDays>[number]) {
+    return row.day.activities.length > 0 && !!(row.before.length || row.after.length || row.morning.length);
+}
+
 function PainComparison({ rows, area }: { rows: ReturnType<typeof followingDays>; area: string }) {
-    const workouts = rows.filter(r => r.day.activities.length && (r.before.length || r.after.length || r.morning.length));
+    const workouts = rows.filter(hasWorkoutScores);
     const score = (values: number[]) => values.length ? values.join(', ') + '점' : '미기록';
     return workouts.length ? <>
         <p>{area} 통증을 기록한 시점별로 모았어요. 점수 변화만으로 원인을 알 수는 없어요.</p>
@@ -135,7 +146,8 @@ function PainComparison({ rows, area }: { rows: ReturnType<typeof followingDays>
                 <th scope="row">{short(day.date)}
                     {day.activities.map((a, i) => <small key={i}>{a.name} {a.minutes ? duration(a.minutes) : ''}</small>)}
                 </th>
-                <td>{score(before)}</td><td>{score(after)}</td><td>{score(morning)}</td>
+                {[before, after, morning].map((values, i) =>
+                    <td key={i} data-missing={!values.length}>{score(values)}</td>)}
             </tr>)}</tbody>
         </table>
     </> : <p>운동한 날과 다음 날 아침에 {area} 통증을 기록하면 점수를 함께 볼 수 있어요.</p>;
@@ -305,45 +317,48 @@ export function PainReport({ date, history, settings, open }: Props) {
     const [area, setArea] = useState(settings.painAreas[0] ?? '왼쪽 무릎');
     const [period, setPeriod] = useState(7);
     const start = shiftDay(date, 1 - period);
-    const days = dailySeries(history, start, date);
-    const series = days.map(d => ({ date: d.date, value: d.painLevels(area).mean }));
-    const avg = measure(series.map(s => s.value));
-    const max = measure(days.map(d => d.painLevels(area).max)).max;
-    const observations = days.flatMap(d => d.pains.filter(p => p.area === area)).reverse();
-    const areas = new Set([...settings.painAreas, ...painAreas, ...days.flatMap(d => d.pains.map(p => p.area))]);
-    return <div className="hr-report">
-        <section className="hj-panel hr-lead">
-            <div className="hj-row">
-                <h2>통증 기록</h2>
-                <button className="work-primary" onClick={() => open({ ...defaultDaily('pain', seoulTime()), area })}>통증 추가</button>
-            </div>
-            <div className="hr-filters">
+    const days = useMemo(() => dailySeries(history, start, date), [history, start, date]);
+    const summary = painBreakdown(days, area, settings.painAreas);
+    const areas = new Set([...settings.painAreas, ...painAreas, ...summary.areas.map(a => a.name)]);
+    const paired = followingDays(history, start, date, area).reverse();
+    const recorded = summary.areas.some(a => a.days);
+    return <div className="hr-report hp-report">
+        <section className="hj-panel hj-summary-panel hp-overview">
+            <header className="hp-header">
+                <h2>통증 기록 <span>{short(start)} – {short(date)}</span></h2>
                 <select value={area} aria-label="통증 부위" onChange={e => setArea(e.target.value)}>
                     {[...areas].map(name => <option key={name}>{name}</option>)}
                 </select>
-                <div className="hj-picks">
-                    {[7, 30].map(n => <button key={n} aria-pressed={period === n} onClick={() => setPeriod(n)}>최근 {n}일</button>)}
+                <div role="group" aria-label="통증 조회 기간">
+                    {[7, 30].map(n => <button type="button" key={n} aria-pressed={period === n}
+                        onClick={() => setPeriod(n)}>최근 {n}일</button>)}
                 </div>
-            </div>
-            {avg.count > 0 && <>
-                <strong>{area} 평균 {mark(avg.mean, '점')} · 최고 {mark(max, '점')}</strong>
-                <p>{period}일 중 {avg.count}일 기록. 하루에 여러 번 기록한 점수는 그날의 평균으로 표시해요.</p>
-            </>}
-            <TrendChart key={area + date + period} title={area + ' 통증'} start={start} end={date}
-                daily series={series} unit="점" limits={[0, 10]}/>
+                <button type="button" className="work-primary" onClick={() => open({ ...defaultDaily('pain', seoulTime()), area })}>
+                    <svg width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
+                        <path d="M9 3v12M3 9h12"/>
+                    </svg>통증 추가
+                </button>
+            </header>
+            <PainMetrics summary={summary}/>
+            {recorded ? <div className="hp-visuals">
+                <TrendChart key={area + date + period} title={area + ' 통증'} start={start} end={date}
+                    daily showScores series={summary.series.map(d => ({ date: d.date, value: d.mean }))} unit="점" limits={[0, 10]}/>
+                <PainAreas areas={summary.areas} area={area} select={setArea}/>
+            </div> : <div className="hp-empty">
+                <HealthSymbol name="pain"/>
+                <h3>최근 {period}일 동안 통증 기록이 없어요.</h3>
+                <p>통증이 없는 날은 0점으로 기록하면 미기록과 구분할 수 있어요.</p>
+            </div>}
         </section>
-        <div className="hr-columns">
-            <section className="hj-panel hr-table">
-                <h2>운동 전후와 다음 날 아침</h2>
-                <PainComparison area={area} rows={followingDays(history, start, date, area)}/>
-            </section>
-            <section className="hj-panel hr-entries">
-                <h2>{area} 상세 기록</h2>
-                {observations.length ? observations.map(e => <button key={e.date + e.id} onClick={() => open(e, e.id, e.date)}>
-                    <span><small>{e.date}　{e.time}</small>{dailySummary(e)}</span><b>수정</b>
-                </button>) : <p>이 기간에 따로 입력한 통증 기록이 없어요.</p>}
-            </section>
-        </div>
+        {(summary.count > 0 || paired.some(hasWorkoutScores)) &&
+            <div className="hr-columns">
+                <section className="hj-panel hr-table hp-workouts">
+                    <h2>운동 전후와 다음 날 아침</h2>
+                    <PainComparison area={area} rows={paired}/>
+                </section>
+                {!!summary.observations.length && <PainHistory key={area + date + period} area={area}
+                    observations={summary.observations} open={open}/>}
+            </div>}
     </div>;
 }
 

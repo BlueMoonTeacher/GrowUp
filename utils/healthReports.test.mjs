@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { defaultHealthSettings as settings, weekStart, weekThrough, shiftDay, updateSettings } from './healthLog.ts';
-import { alcoholStats, duration, durationParts, exerciseBreakdown, followingDays, healthCopy, healthMetadata, sectionKeys, summarizePeriod, waterByTime, weeklyMeasures } from './healthReports.ts';
+import { alcoholStats, dailySeries, duration, durationParts, exerciseBreakdown, followingDays, healthCopy, healthMetadata, painBreakdown, sectionKeys, summarizePeriod, waterByTime, weeklyMeasures } from './healthReports.ts';
 
 const first = '2026-12-28';
 const second = '2026-12-29';
@@ -17,6 +17,30 @@ const pain = make(second, { kind: 'pain', area: '왼쪽 무릎', score: 4, timin
 
 const drink = (date, name = '맥주') => make(date, { kind: 'alcohol', name });
 const sleep = (date, values) => make(date, { kind: 'sleep', ...values });
+
+test('pain breakdown counts recorded days equally, keeps raw peaks and links the original entries', () => {
+    const knee = '왼쪽 무릎';
+    const foot = { ...pain, area: '왼쪽 발바닥', score: 0, id: 'foot' };
+    const zero = { ...pain, score: 0 };
+    const days = dailySeries([zero, workout, foot, make(end, {kind:'exercise', name:'휴식', beforePain:10}),
+        make(end, {kind:'exercise', name:'헬스', afterPain:9, moves:[{sets:[{done:false}]}]})], first, end);
+    const report = painBreakdown(days, knee, ['왼쪽 발바닥', knee, '허리']);
+    assert.deepEqual(report.series.map(d => d.mean), [2.5, 0]);
+    assert.equal(report.average, 1.25);
+    assert.equal(report.peak, 3);
+    assert.deepEqual(report.peakDays, [first]);
+    assert.equal(report.count, 3);
+    assert.deepEqual(report.observations, [zero, workout]);
+    assert.deepEqual(report.areas, [
+        {name:'왼쪽 발바닥', days:1, average:0}, {name:knee, days:2, average:1.25},
+        {name:'허리', days:0, average:undefined},
+    ]);
+    const custom = painBreakdown(days, '허리', []);
+    assert.equal(custom.average, undefined);
+    assert.deepEqual(custom.observations, []);
+    assert.deepEqual(custom.areas.map(r => r.name), ['허리', knee, '왼쪽 발바닥']);
+    assert.deepEqual(painBreakdown(days, foot.area, []).observations, [foot]);
+});
 
 test('time labels keep zero, missing, rounded and whole-hour durations distinct', () => {
     assert.deepEqual(durationParts(463), [{value: 7, unit: '시간'}, {value: 43, unit: '분'}]);

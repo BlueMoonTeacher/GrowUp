@@ -220,6 +220,31 @@ export function weeklyMeasures(report: Report, settings: HealthSettings, today: 
     });
 }
 
+// 하루에 여러 번 기록해도 기간 평균에는 그날의 평균을 한 번만 반영한다.
+export function painBreakdown(days: ReturnType<typeof dailySeries>, area: string, preferred: string[]) {
+    const names = new Set([...preferred, area, ...days.flatMap(d => [
+        ...d.pains.map(p => p.area),
+        ...(d.activities.some(a => a.beforePain != null || a.afterPain != null) ? ['왼쪽 무릎'] : []),
+    ])]);
+    const series = days.map(day => ({ date: day.date, ...day.painLevels(area) })).filter(d => d.count);
+    const average = measure(series.map(d => d.mean)).mean;
+    const peak = measure(series.map(d => d.max)).max;
+    const areas = Array.from(names, name => {
+        const stats = measure(days.map(d => d.painLevels(name).mean));
+        return { name, days: stats.count, average: stats.mean };
+    });
+    const observations = days.flatMap(d => d.entries).filter((e): e is Extract<HealthEntry, { kind: 'pain' | 'exercise' }> =>
+        e.kind === 'pain' ? e.area === area :
+            e.kind === 'exercise' && area === '왼쪽 무릎' && e.name !== '휴식' && exerciseHasWork(e)
+                && (e.beforePain != null || e.afterPain != null)
+    ).reverse();
+    return {
+        areas, series, average, peak, observations,
+        peakDays: series.filter(d => d.max === peak).map(d => d.date),
+        count: series.reduce((sum, day) => sum + day.count, 0),
+    };
+}
+
 // 시점 태그가 있는 관찰만 연결한다. 운동이 여러 건이면 날짜 단위로 한 줄에 모은다.
 export function followingDays(history: HealthEntry[], start: string, end: string, area: string) {
     const days = dailySeries(history, shiftDay(start, -1), shiftDay(end, 1));

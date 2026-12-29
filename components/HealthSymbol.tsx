@@ -67,6 +67,16 @@ const shapes = {
         <path fill="#f9d7d3" d="M15 26C10 22.4 3 17.5 3 11.5a6.6 6.6 0 0 1 12-4 6.6 6.6 0 0 1 12 4C27 17.5 20 22.4 15 26Z"/>
         <path d="M8 15h4l2-4 2.6 8 2-4H22"/>
     </>,
+    average: <>
+        <rect x="4" y="11" width="5" height="15" rx="1.5" fill="#c5ebdd"/>
+        <rect x="12.5" y="4" width="5" height="22" rx="1.5" fill="#99ddc7"/>
+        <rect x="21" y="15" width="5" height="11" rx="1.5" fill="#def5ed"/>
+        <path d="M2 11h26" strokeDasharray="2 3"/>
+    </>,
+    peak: <>
+        <path d="M3 25 13.5 5a1.6 1.6 0 0 1 3 0L27 25Z" fill="#ffdfa9"/>
+        <path d="m10 12 3 2 3-3 4 3" fill="none"/>
+    </>,
     alcohol: <>
         <path d="M8 4h14v7a7 7 0 0 1-14 0Zm7 14v8m-5 0h10"/>
         <path fill="#decce9" d="M8 10h14v1a7 7 0 0 1-14 0Z"/>
@@ -106,7 +116,7 @@ const shapes = {
         <rect x="10" y="3" width="10" height="5" rx="2" fill="white"/>
         <path d="m10 17 3.4 3.4L20 14" strokeWidth="2.3"/>
     </>
-} satisfies Record<HealthInput['kind'] | 'protein' | 'beverages' | 'activeDays' | 'stopwatch' | 'cardio' |
+} satisfies Record<HealthInput['kind'] | 'protein' | 'beverages' | 'activeDays' | 'stopwatch' | 'cardio' | 'average' | 'peak' |
     'volleyball' | 'basketball' | 'rest' | 'fat' | 'fatRate' | 'tape' | 'minerals' | 'metabolic' | 'score', React.ReactNode>;
 
 export default function HealthSymbol({name}: {name: keyof typeof shapes}) {
